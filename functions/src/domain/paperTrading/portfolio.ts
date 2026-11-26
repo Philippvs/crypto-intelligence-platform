@@ -55,22 +55,14 @@ export function availableQtyForSell(
     .filter((order) => {
       if (order.id === excludeOrderId) return false
       if (order.symbol !== symbol || order.side !== 'SELL' || order.status !== 'OPEN') return false
-      // Shared OCO pool: stop reservation does not block sibling TP fills in the same group.
-      if (
-        siblingOcoGroupId &&
-        order.ocoGroupId === siblingOcoGroupId &&
-        (order.role === 'STOP' || order.role === 'TAKE_PROFIT') &&
-        excluded?.role === 'TAKE_PROFIT'
-      ) {
-        return false
-      }
-      if (
-        siblingOcoGroupId &&
-        order.ocoGroupId === siblingOcoGroupId &&
-        order.role === 'TAKE_PROFIT' &&
-        excluded?.role === 'TAKE_PROFIT'
-      ) {
-        return false
+      // Shared OCO pool: sibling legs must not double-count reserved inventory.
+      if (siblingOcoGroupId && order.ocoGroupId === siblingOcoGroupId) {
+        if (order.role === 'TAKE_PROFIT' && (excluded?.role === 'TAKE_PROFIT' || excluded?.role === 'STOP')) {
+          return false
+        }
+        if (order.role === 'STOP' && excluded?.role === 'TAKE_PROFIT') {
+          return false
+        }
       }
       return true
     })

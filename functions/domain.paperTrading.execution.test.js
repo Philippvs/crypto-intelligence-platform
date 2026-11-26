@@ -550,3 +550,98 @@ test('eligibleActivationQty requires strictly later candle openTime', () => {
   assert.equal(eligibleActivationQty(lots, T0), '0')
   assert.equal(eligibleActivationQty(lots, T1), '2')
 })
+
+test('eligibleActivationQty FIFO nets prior leg fills against lots', () => {
+  const lots = [
+    { qty: '1', eligibleAfterOpenTime: T0 },
+    { qty: '1', eligibleAfterOpenTime: T1 },
+  ]
+  assert.equal(eligibleActivationQty(lots, T0 + FIFTEEN_MS * 2, '1'), '1')
+  assert.equal(eligibleActivationQty(lots, T0 + FIFTEEN_MS * 2, '0'), '2')
+})
+
+test('regression — new entry on stop-through candle exits prior slice only, not new slice', () => {
+  const { state, bracketId, entryId, stopId, tpId } = bracketHarness()
+  const entry2Id = 'entry-2'
+  state.orders.get(entryId).quantity = '1'
+  state.orders.get(entryId).reservedCash = '105.105'
+  state.orders.set(entry2Id, {
+    ...state.orders.get(entryId),
+    id: entry2Id,
+    quantity: '1',
+    limitPrice: '103',
+    reservedCash: '103.103',
+  })
+  state.brackets.get(bracketId).entryOrderIds = [entryId, entry2Id]
+  state.brackets.get(bracketId).takeProfits[0].px = '110'
+  state.orders.get(tpId).limitPrice = '110'
+
+  const candles = [
+    candle({ openTime: T0, open: '105', high: '105', low: '104', close: '104' }),
+    candle({ openTime: T1, open: '105', high: '135', low: '105', close: '132' }),
+    candle({
+      openTime: T1 + FIFTEEN_MS,
+      open: '105',
+      high: '115',
+      low: '80',
+      close: '100',
+    }),
+  ]
+
+  const result = processCandlesForSymbol({
+    symbol: 'BTC/USDT',
+    candles,
+    state,
+    existingFillIds: new Set(),
+    refreshId: 'r-fifo',
+    nowIso: '2026-11-26T11:00:00.000Z',
+    createCycleId: () => 'cycle-1',
+  })
+
+  const slice3Candle = T1 + FIFTEEN_MS
+  const slice3Fills = result.fills.filter(
+    (fill) => fill.candleTimestamp === new Date(slice3Candle).toISOString(),
+  )
+  assert.equal(slice3Fills.filter((fill) => fill.side === 'BUY').length, 1)
+  assert.equal(slice3Fills.filter((fill) => fill.side === 'SELL').length, 0)
+  assert.equal(result.state.brackets.get(bracketId).filledBase, '2')
+  assert.equal(result.state.brackets.get(bracketId).exitedBase, '1')
+})
+
+test('regression — partial stop when available < working blocks TP same candle', () => {
+  const { state, bracketId, entryId, stopId, tpId } = bracketHarness()
+  state.brackets.get(bracketId).takeProfits[0].px = '110'
+  state.orders.get(tpId).limitPrice = '110'
+  state.orders.set('foreign-sell', {
+    id: 'foreign-sell',
+    symbol: 'BTC/USDT',
+    side: 'SELL',
+    type: 'LIMIT',
+    limitPrice: '200',
+    quantity: '1',
+    status: 'OPEN',
+    reservedQuantity: '1',
+    createdAt: '2026-11-26T09:00:00.000Z',
+  })
+
+  const candles = [
+    candle({ openTime: T0, open: '105', high: '105', low: '104', close: '104' }),
+    candle({ openTime: T1, open: '100', high: '120', low: '80', close: '105' }),
+  ]
+
+  const result = processCandlesForSymbol({
+    symbol: 'BTC/USDT',
+    candles,
+    state,
+    existingFillIds: new Set(),
+    refreshId: 'r-partial-stop',
+    nowIso: '2026-11-26T11:05:00.000Z',
+    createCycleId: () => 'cycle-1',
+  })
+
+  const stopFill = result.fills.find((fill) => fill.orderId === stopId)
+  assert.ok(stopFill)
+  assert.equal(stopFill.quantity, '1')
+  assert.equal(result.fills.filter((fill) => fill.orderId === tpId).length, 0)
+  assert.equal(result.state.positions.get('BTC/USDT').quantity, '1')
+})

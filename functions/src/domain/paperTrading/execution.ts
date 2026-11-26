@@ -4,12 +4,12 @@ import {
   type PaperBracket,
   type PaperBracketActivationLot,
 } from './brackets'
+import { firstEligibleCandleOpenAfter, type DecimalOHLCVCandle } from './marketData'
 import { moneyAdd, moneyCmp, moneyIsPositive, moneyMul, moneySub } from './money'
 
 function moneyMinNonNegative(a: string, b: string): string {
   return moneyCmp(a, b) <= 0 ? a : b
 }
-import { firstEligibleCandleOpenAfter, type DecimalOHLCVCandle } from './marketData'
 import { applyFill, availableQtyForSell, canAffordBuy, type PortfolioState } from './portfolio'
 import {
   PAPER_EXECUTION_MODEL,
@@ -42,17 +42,29 @@ export function stopExecutionPrice(order: PaperOrder, candle: DecimalOHLCVCandle
   return trigger
 }
 
+/**
+ * Sum of lot quantity that is both time-eligible on this candle and not already
+ * consumed by prior exits (FIFO against `consumedQty`, typically leg filledQty).
+ */
 export function eligibleActivationQty(
   lots: PaperBracketActivationLot[],
   candleOpenTime: number,
+  consumedQty = '0',
 ): string {
-  let sum = '0'
+  let remainingConsume = consumedQty
+  let eligibleSum = '0'
   for (const lot of lots) {
-    if (candleOpenTime > lot.eligibleAfterOpenTime) {
-      sum = moneyAdd(sum, lot.qty)
+    let lotRemaining = lot.qty
+    if (moneyCmp(remainingConsume, '0') > 0) {
+      const consume = moneyMinNonNegative(remainingConsume, lotRemaining)
+      lotRemaining = moneySub(lotRemaining, consume)
+      remainingConsume = moneySub(remainingConsume, consume)
+    }
+    if (moneyCmp(lotRemaining, '0') > 0 && candleOpenTime > lot.eligibleAfterOpenTime) {
+      eligibleSum = moneyAdd(eligibleSum, lotRemaining)
     }
   }
-  return sum
+  return eligibleSum
 }
 
 export function isOrderEligibleForCandle(order: PaperOrder, candle: DecimalOHLCVCandle): boolean {
@@ -294,6 +306,7 @@ function tryFillBracketStop(input: {
   const eligibleQty = eligibleActivationQty(
     input.bracket.stop.activationLots ?? [],
     input.candle.openTime,
+    input.bracket.exitedBase,
   )
   if (!moneyIsPositive(eligibleQty)) return false
 
@@ -310,11 +323,13 @@ function tryFillBracketStop(input: {
     input.bracket.symbol,
     stopOrderId,
   )
-  if (moneyCmp(available, requestedQty) < 0) return false
+  if (moneyCmp(available, '0') <= 0) return false
+
+  const fillQty = moneyMinNonNegative(requestedQty, available)
 
   let bracket = input.bracket
   let orders = ordersListFromState(input.state)
-  const oco = applyOcoAfterExitFill(bracket, orders, 'STOP', requestedQty)
+  const oco = applyOcoAfterExitFill(bracket, orders, 'STOP', fillQty)
   if (!moneyIsPositive(oco.appliedFillQty)) return false
 
   const execPrice = stopExecutionPrice(stopOrder, input.candle)
@@ -375,7 +390,11 @@ function tryFillBracketTakeProfits(input: {
     const tpLeg = bracket.takeProfits.find((leg) => leg.workingOrderId === tp.id)
     if (!tpLeg) continue
 
-    const eligibleQty = eligibleActivationQty(tpLeg.activationLots ?? [], input.candle.openTime)
+    const eligibleQty = eligibleActivationQty(
+      tpLeg.activationLots ?? [],
+      input.candle.openTime,
+      tpLeg.filledQty,
+    )
     if (!moneyIsPositive(eligibleQty)) continue
     if (!wouldFillLimitOrder('SELL', tp.limitPrice, input.candle)) continue
 
@@ -391,9 +410,11 @@ function tryFillBracketTakeProfits(input: {
       bracket.symbol,
       tp.id,
     )
-    if (moneyCmp(available, requestedQty) < 0) continue
+    if (moneyCmp(available, '0') <= 0) continue
 
-    const oco = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', requestedQty, tpLeg.id)
+    const fillQty = moneyMinNonNegative(requestedQty, available)
+
+    const oco = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', fillQty, tpLeg.id)
     if (!moneyIsPositive(oco.appliedFillQty)) continue
 
     const fillId = fillIdFor(tp.id, input.candle.openTime)
