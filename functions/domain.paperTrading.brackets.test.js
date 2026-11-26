@@ -347,6 +347,25 @@ test('applyOcoAfterExitFill — TP shrinks stop; stop cancels TPs (table)', () =
   assert.equal(orders.find((order) => order.id === 'stop-1').status, 'FILLED')
 })
 
+test('partial stop trims TPs to pool instead of cancelling all', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '4'))
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'STOP', '1'))
+
+  assert.equal(bracket.exitedBase, '1')
+  const pool = Number(bracket.filledBase) - Number(bracket.exitedBase)
+  assert.equal(pool, 3)
+
+  const openTps = orders.filter(
+    (order) => order.role === 'TAKE_PROFIT' && order.status === 'OPEN',
+  )
+  const tpOrderSum = openTps.reduce((sum, order) => sum + Number(order.quantity), 0)
+  assert.ok(tpOrderSum > 0)
+  assert.ok(tpOrderSum <= pool)
+  assert.equal(orders.find((order) => order.id === 'stop-1').quantity, '3')
+})
+
 test('partial stop then later entry keeps tpSum within protectedBase', () => {
   let bracket = { ...bracketFixture }
   let orders = ordersFixture()
@@ -355,9 +374,7 @@ test('partial stop then later entry keeps tpSum within protectedBase', () => {
 
   assert.equal(bracket.filledBase, '2')
   assert.equal(bracket.exitedBase, '1')
-  assert.equal(bracket.takeProfits[0].filledQty, '1')
-  assert.equal(bracket.takeProfits[1].filledQty, '1')
-  assert.equal(workingTpQty(bracket.takeProfits[0]), 0)
+  assert.equal(orders.find((order) => order.id === 'tp-order-1').status, 'OPEN')
   assert.equal(orders.find((order) => order.id === 'stop-1').quantity, '1')
 
   ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2'))

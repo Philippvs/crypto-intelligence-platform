@@ -291,6 +291,70 @@ function bookOcoSupersededTpLeg(
   return { ...tp, filledQty: moneyAdd(tp.filledQty, bookedQty) }
 }
 
+function trimTakeProfitsToPool(
+  orders: PaperOrder[],
+  takeProfits: PaperBracketTakeProfit[],
+  poolBudget: string,
+  updatedAt: string,
+): { orders: PaperOrder[]; takeProfits: PaperBracketTakeProfit[] } {
+  const openLegs = takeProfits
+    .map((tp) => ({ tp, working: workingLegQty(tp.activatedQty, tp.filledQty) }))
+    .filter((row) => moneyCmp(row.working, '0') > 0)
+
+  if (openLegs.length === 0) {
+    return { orders, takeProfits }
+  }
+
+  const totalWorking = openLegs.reduce((sum, row) => moneyAdd(sum, row.working), '0')
+  let nextOrders = orders
+  let nextTakeProfits = takeProfits
+
+  if (moneyCmp(totalWorking, poolBudget) <= 0) {
+    for (const { tp, working } of openLegs) {
+      if (!tp.workingOrderId) continue
+      const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
+      if (!tpOrder || tpOrder.status === 'FILLED' || tpOrder.status === 'CONDITIONAL') continue
+      nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, working))
+    }
+    return { orders: nextOrders, takeProfits: nextTakeProfits }
+  }
+
+  let allocated = '0'
+  for (let i = 0; i < openLegs.length; i++) {
+    const { tp, working } = openLegs[i]
+    if (!tp.workingOrderId) continue
+    const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
+    if (!tpOrder || tpOrder.status === 'FILLED' || tpOrder.status === 'CONDITIONAL') continue
+
+    const share =
+      i === openLegs.length - 1
+        ? moneySub(poolBudget, allocated)
+        : moneyMul(poolBudget, moneyDiv(working, totalWorking))
+    if (i < openLegs.length - 1) {
+      allocated = moneyAdd(allocated, share)
+    }
+
+    const reducedBy = moneySub(working, share)
+    if (moneyCmp(reducedBy, '0') > 0) {
+      nextTakeProfits = nextTakeProfits.map((row) =>
+        row.id === tp.id ? bookOcoSupersededTpLeg(row, reducedBy) : row,
+      )
+    }
+
+    if (moneyCmp(share, '0') > 0) {
+      nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, share))
+    } else {
+      nextOrders = replaceOrder(
+        nextOrders,
+        tp.workingOrderId,
+        closeExitOrder(tpOrder, 'OCO_CANCELLED', updatedAt),
+      )
+    }
+  }
+
+  return { orders: nextOrders, takeProfits: nextTakeProfits }
+}
+
 type ReconcileOcoOrdersInput = {
   bracket: PaperBracket
   orders: PaperOrder[]
@@ -340,26 +404,10 @@ function reconcileOcoOrders(input: ReconcileOcoOrdersInput): {
   let takeProfits = bracket.takeProfits
 
   if (input.afterStopFill && stopHoldsPool) {
-    for (const tp of takeProfits) {
-      if (!tp.workingOrderId) continue
-      const tpOrder = orders.find((order) => order.id === tp.workingOrderId)
-      if (!tpOrder || tpOrder.status === 'CONDITIONAL' || tpOrder.status === 'FILLED') continue
-
-      const working = workingLegQty(tp.activatedQty, tp.filledQty)
-      if (moneyCmp(working, '0') <= 0) continue
-
-      takeProfits = takeProfits.map((row) =>
-        row.id === tp.id ? bookOcoSupersededTpLeg(row, working) : row,
-      )
-      orders = replaceOrder(
-        orders,
-        tp.workingOrderId,
-        closeExitOrder(tpOrder, 'OCO_CANCELLED', updatedAt),
-      )
-    }
+    const trimmed = trimTakeProfitsToPool(orders, takeProfits, protectedBase, updatedAt)
     return {
-      bracket: { ...bracket, takeProfits, updatedAt },
-      orders,
+      bracket: { ...bracket, takeProfits: trimmed.takeProfits, updatedAt },
+      orders: trimmed.orders,
     }
   }
 
