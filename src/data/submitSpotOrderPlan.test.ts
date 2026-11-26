@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { SpotOrderPlanOk } from './buildSpotOrderPlan'
 import type { ExchangeDocument } from './exchangeSchemas'
 import { submitSpotOrderPlan } from './submitSpotOrderPlan'
+import { validateOkxSpotPreview } from './validateOkxSpotPreview'
 
 const paperExchange: ExchangeDocument = {
   id: 'ex-paper',
@@ -94,5 +95,7 @@ describe('submitSpotOrderPlan', () => {
     expect(result).toEqual({ status: 'unsupported', reason: 'okx_preview_only' })
     expect(ensurePaperAccount).not.toHaveBeenCalled()
     expect(placePaperBracket).not.toHaveBeenCalled()
+    // Preview may annotate the plan; it must never open a place path.
+    expect(validateOkxSpotPreview({ plan }).executionReady).toBe(false)
   })
 })
