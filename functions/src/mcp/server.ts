@@ -1,0 +1,367 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { z } from 'zod'
+
+import type { AnalysisService } from '../domain/analyses/service'
+import type { MarketService } from '../domain/market/service'
+import type { TelegramService } from '../domain/telegram/service'
+import type { TradeSetupService } from '../domain/tradeSetups/service'
+import type { YoutubeService } from '../domain/youtube/service'
+import { getAppInfo } from './appInfo'
+import {
+  MCP_SERVER_NAME,
+  MCP_SERVER_VERSION,
+  MCP_TOOL_COMPARE_ZONES_TO_MARKET,
+  MCP_TOOL_FETCH_ANALYST_VIDEOS,
+  MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
+  MCP_TOOL_GET_APP_INFO,
+  MCP_TOOL_GET_SPOT_PRICE,
+  MCP_TOOL_LIST_ANALYSES,
+  MCP_TOOL_LIST_TELEGRAM_MESSAGES,
+  MCP_TOOL_LIST_TRADE_SETUPS,
+  MCP_TOOL_SAVE_ANALYSIS,
+  MCP_TOOL_SAVE_TRADE_SETUPS,
+} from './constants'
+import { errorToolResult, jsonToolResult } from './toolResult'
+
+export type McpServerDeps = {
+  youtubeService: YoutubeService
+  analysisService: AnalysisService
+  marketService: MarketService
+  telegramService: TelegramService
+  tradeSetupService: TradeSetupService
+}
+
+export function createMcpServer(deps: McpServerDeps): McpServer {
+  const server = new McpServer({
+    name: MCP_SERVER_NAME,
+    version: MCP_SERVER_VERSION,
+  })
+
+  server.registerTool(
+    MCP_TOOL_GET_APP_INFO,
+    {
+      title: 'Get app info',
+      description:
+        'Returns Crypto Intelligence Platform MCP server metadata (name, version, environment, timestamp).',
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async () => jsonToolResult(getAppInfo()),
+  )
+
+  server.registerTool(
+    MCP_TOOL_FETCH_ANALYST_VIDEOS,
+    {
+      title: 'Fetch analyst videos',
+      description:
+        'Deterministically fetches the latest More Crypto YouTube videos matching a query (e.g. XRP, BTC, ETH), upserts metadata and descriptions into Firestore, and returns them. Does not use AI.',
+      inputSchema: {
+        query: z
+          .string()
+          .min(1)
+          .describe('Search query within the More Crypto channel, e.g. "BTC" or "XRP"'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe('Number of videos to fetch (default 5, max 10)'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ query, limit }) => {
+      try {
+        const result = await deps.youtubeService.fetchAndStoreAnalystVideos({ query, limit })
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'YouTube fetch failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
+    {
+      title: 'Fetch Telegram channel messages',
+      description:
+        'Fetches recent text messages from a Telegram channel you already belong to (User API session), upserts them into Firestore, and returns them. Prefer @username or numeric -100… id. If you pass a display title (e.g. "Signals Channel MCO"), the server searches your joined dialogs by title. Does not use AI.',
+      inputSchema: {
+        channel: z
+          .string()
+          .min(1)
+          .describe(
+            'Channel @username, numeric -100… id, or exact/unique display title from your dialogs (e.g. "Signals Channel MCO")',
+          ),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('Number of recent text messages to fetch (default 20, max 50)'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ channel, limit }) => {
+      try {
+        const result = await deps.telegramService.fetchAndStoreChannelMessages({ channel, limit })
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(
+          error instanceof Error ? error.message : 'Telegram fetch failed',
+        )
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_LIST_TELEGRAM_MESSAGES,
+    {
+      title: 'List stored Telegram messages',
+      description:
+        'Lists previously stored Telegram channel messages from Firestore (no live Telegram call). Use channelId from a prior fetch_telegram_messages result.',
+      inputSchema: {
+        channelId: z
+          .string()
+          .min(1)
+          .describe('Numeric Telegram channel id as returned by fetch_telegram_messages'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('Max messages to return (default 20, max 50)'),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ channelId, limit }) => {
+      try {
+        const result = await deps.telegramService.listStoredChannelMessages({ channelId, limit })
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(
+          error instanceof Error ? error.message : 'List Telegram messages failed',
+        )
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_LIST_ANALYSES,
+    {
+      title: 'List analyses',
+      description:
+        'Lists previously saved analyses for an asset (XRP, BTC, ETH, …), newest first. Use before writing a new analysis to compare history.',
+      inputSchema: {
+        asset: z.string().min(1).describe('Asset symbol, e.g. BTC or XRP'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe('Max analyses to return (default 10)'),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ asset, limit }) => {
+      try {
+        const analyses = await deps.analysisService.listAnalyses({ asset, limit })
+        return jsonToolResult({ asset: asset.trim().toUpperCase(), analyses })
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'List analyses failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_SAVE_ANALYSIS,
+    {
+      title: 'Save analysis',
+      description:
+        'Validates and appends a new structured market analysis. Never overwrites previous analyses. Keep prose short for the dashboard: summary≤280, thesis≤500, horizon.reason≤200, ≤8 priceZones with short labels/notes, ≤2 scenarios, comparison.narrative≤400 (deltas only) or null. priceZones MUST use low/high. Set timeframe only when MCO named a chart (30m/4h/1d/1w); omit when unsure — never "not specified". Set horizon:{kind,reason}.',
+      inputSchema: {
+        analysis: z
+          .record(z.string(), z.unknown())
+          .describe(
+            'Analysis object. Required: asset, analyst, sourceVideoIds, analyzedAt, marketBias, summary, thesis, priceZones[{kind,low,high?,timeframe?}]. Optional: horizon:{kind,reason}, scenarios, conditions, invalidationLevels, comparison:{narrative} or null.',
+          ),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ analysis }) => {
+      try {
+        const saved = await deps.analysisService.saveAnalysis(analysis)
+        return jsonToolResult({ saved })
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'Save analysis failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_SAVE_TRADE_SETUPS,
+    {
+      title: 'Save trade setups',
+      description:
+        'Validates and saves structured trade setups for the Setups desk. Multiple setups per asset OK. Optional id: updates if known, otherwise creates with that id. sourceMessageIds may be strings or numbers. Long stop may equal entryLow; short stop may equal entryHigh. Incomplete (missing stop/targets) allowed; bad geometry rejected. note ≤160 chars.',
+      inputSchema: {
+        setups: z
+          .array(z.record(z.string(), z.unknown()))
+          .min(1)
+          .describe(
+            'Array of setups. Required: asset, direction, entryLow, entryHigh, confidence, sourceChannel, sourceMessageIds, sourceMessageAt, analyzedAt. Optional: id, stop, targets, timeframe, status, note.',
+          ),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+    },
+    async ({ setups }) => {
+      try {
+        const result = await deps.tradeSetupService.saveTradeSetups(setups)
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'Save trade setups failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_LIST_TRADE_SETUPS,
+    {
+      title: 'List trade setups',
+      description:
+        'Lists trade setup heads (default statuses ACTIVE + TRIGGERED). Optional asset filter. Does not return revision history.',
+      inputSchema: {
+        asset: z.string().optional().describe('Optional asset filter, e.g. BTC'),
+        statuses: z
+          .array(z.enum(['ACTIVE', 'TRIGGERED', 'INVALIDATED', 'EXPIRED', 'COMPLETED']))
+          .optional()
+          .describe('Status filter (default ACTIVE, TRIGGERED)'),
+        limit: z.number().int().min(1).max(100).optional().describe('Max rows (default 50)'),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ asset, statuses, limit }) => {
+      try {
+        const setups = await deps.tradeSetupService.listTradeSetups({ asset, statuses, limit })
+        return jsonToolResult({ setups })
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'List trade setups failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_SPOT_PRICE,
+    {
+      title: 'Get spot price',
+      description:
+        'Fetches the current spot price for an asset from Binance public market data (deterministic, no AI). Default quote is USDT. Set persist=true to store a snapshot in Firestore.',
+      inputSchema: {
+        asset: z.string().min(1).describe('Asset symbol, e.g. BTC or XRP'),
+        quote: z.enum(['USDT', 'USD']).optional().describe('Quote currency (default USDT)'),
+        persist: z
+          .boolean()
+          .optional()
+          .describe('If true, append a marketSnapshots document (default false)'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ asset, quote, persist }) => {
+      try {
+        const result = await deps.marketService.getSpotPrice({ asset, quote, persist })
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'Spot price fetch failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_COMPARE_ZONES_TO_MARKET,
+    {
+      title: 'Compare analysis zones to market',
+      description:
+        'Loads an analysis (by id or latest for the asset), fetches the live spot price, and deterministically compares each price zone (below/inside/above + distance). No AI interpretation.',
+      inputSchema: {
+        asset: z.string().min(1).describe('Asset symbol, e.g. BTC or XRP'),
+        analysisId: z
+          .string()
+          .optional()
+          .describe('Specific analysis id; defaults to the latest analysis for the asset'),
+        quote: z.enum(['USDT', 'USD']).optional().describe('Quote currency (default USDT)'),
+        persist: z
+          .boolean()
+          .optional()
+          .describe('If true, also store a market snapshot (default false)'),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ asset, analysisId, quote, persist }) => {
+      try {
+        const result = await deps.marketService.compareZonesToMarket({
+          asset,
+          analysisId,
+          quote,
+          persist,
+        })
+        return jsonToolResult(result)
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'Zone comparison failed')
+      }
+    },
+  )
+
+  return server
+}

@@ -314,7 +314,11 @@ function trimTakeProfitsToPool(
       if (!tp.workingOrderId) continue
       const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
       if (!tpOrder || tpOrder.status === 'FILLED' || tpOrder.status === 'CONDITIONAL') continue
-      nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, working))
+      nextOrders = replaceOrder(
+        nextOrders,
+        tp.workingOrderId,
+        openTakeProfitOrder(tpOrder, working),
+      )
     }
     return { orders: nextOrders, takeProfits: nextTakeProfits }
   }

@@ -357,9 +357,7 @@ test('partial stop trims TPs to pool instead of cancelling all', () => {
   const pool = Number(bracket.filledBase) - Number(bracket.exitedBase)
   assert.equal(pool, 3)
 
-  const openTps = orders.filter(
-    (order) => order.role === 'TAKE_PROFIT' && order.status === 'OPEN',
-  )
+  const openTps = orders.filter((order) => order.role === 'TAKE_PROFIT' && order.status === 'OPEN')
   const tpOrderSum = openTps.reduce((sum, order) => sum + Number(order.quantity), 0)
   assert.ok(tpOrderSum > 0)
   assert.ok(tpOrderSum <= pool)
