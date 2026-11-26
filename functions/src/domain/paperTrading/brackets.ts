@@ -236,7 +236,7 @@ function closeExitOrder(
   reason: ExitOrderCloseReason,
   updatedAt: string | undefined,
 ): PaperOrder {
-  if (reason === 'UNCHANGED' || order.status === 'CONDITIONAL') {
+  if (order.status === 'FILLED' || reason === 'UNCHANGED' || order.status === 'CONDITIONAL') {
     return order
   }
   if (reason === 'FILLED') {
@@ -300,6 +300,8 @@ type ReconcileOcoOrdersInput = {
   stopLegCompleted?: boolean
   /** TP leg id that just finished trading on its own fill. */
   filledTakeProfitId?: string
+  /** Stop fill just ran — book TP slice superseded by stop carrying the pool. */
+  afterStopFill?: boolean
 }
 
 function reconcileOcoOrders(input: ReconcileOcoOrdersInput): {
@@ -312,15 +314,17 @@ function reconcileOcoOrders(input: ReconcileOcoOrdersInput): {
 
   const stopWorking = workingLegQty(bracket.stop.activatedQty, bracket.stop.filledQty)
   const stopOrderId = bracket.stop.workingOrderId
+  let stopHoldsPool = false
   if (stopOrderId) {
     const stopOrder = orders.find((order) => order.id === stopOrderId)
-    if (stopOrder) {
+    if (stopOrder && stopOrder.status !== 'FILLED') {
       if (
         moneyCmp(protectedBase, '0') > 0 &&
         moneyCmp(stopWorking, '0') > 0 &&
-        stopOrder.status !== 'FILLED'
+        !input.stopLegCompleted
       ) {
         orders = replaceOrder(orders, stopOrderId, openStopOrder(stopOrder, protectedBase))
+        stopHoldsPool = true
       } else if (input.stopLegCompleted) {
         orders = replaceOrder(orders, stopOrderId, closeExitOrder(stopOrder, 'FILLED', updatedAt))
       } else if (stopOrder.status === 'OPEN') {
@@ -334,10 +338,35 @@ function reconcileOcoOrders(input: ReconcileOcoOrdersInput): {
   }
 
   let takeProfits = bracket.takeProfits
+
+  if (input.afterStopFill && stopHoldsPool) {
+    for (const tp of takeProfits) {
+      if (!tp.workingOrderId) continue
+      const tpOrder = orders.find((order) => order.id === tp.workingOrderId)
+      if (!tpOrder || tpOrder.status === 'CONDITIONAL' || tpOrder.status === 'FILLED') continue
+
+      const working = workingLegQty(tp.activatedQty, tp.filledQty)
+      if (moneyCmp(working, '0') <= 0) continue
+
+      takeProfits = takeProfits.map((row) =>
+        row.id === tp.id ? bookOcoSupersededTpLeg(row, working) : row,
+      )
+      orders = replaceOrder(
+        orders,
+        tp.workingOrderId,
+        closeExitOrder(tpOrder, 'OCO_CANCELLED', updatedAt),
+      )
+    }
+    return {
+      bracket: { ...bracket, takeProfits, updatedAt },
+      orders,
+    }
+  }
+
   for (const tp of takeProfits) {
     if (!tp.workingOrderId) continue
     const tpOrder = orders.find((order) => order.id === tp.workingOrderId)
-    if (!tpOrder || tpOrder.status === 'CONDITIONAL') continue
+    if (!tpOrder || tpOrder.status === 'CONDITIONAL' || tpOrder.status === 'FILLED') continue
 
     const working = workingLegQty(tp.activatedQty, tp.filledQty)
     if (moneyCmp(working, '0') <= 0) {
@@ -528,6 +557,7 @@ export function applyOcoAfterExitFill(
     protectedBase,
     updatedAt,
     stopLegCompleted,
+    afterStopFill: true,
   })
   return { ...reconciled, appliedFillQty }
 }
