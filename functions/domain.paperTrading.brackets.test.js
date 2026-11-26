@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  activateBracketOnEntryFill,
+  afterCancelEntry,
+  applyOcoAfterExitFill,
   parsePlacePaperBracketInput,
   symbolFromAssetQuote,
 } from './lib/domain/paperTrading/brackets.js'
@@ -144,8 +147,14 @@ test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and brack
   const tpOrders = orders.filter((order) => order.role === 'TAKE_PROFIT')
 
   assert.equal(entryOrders.length, 2)
-  assert.equal(entryOrders.every((order) => order.status === 'OPEN' && order.side === 'BUY'), true)
-  assert.equal(entryOrders.every((order) => order.reservedCash), true)
+  assert.equal(
+    entryOrders.every((order) => order.status === 'OPEN' && order.side === 'BUY'),
+    true,
+  )
+  assert.equal(
+    entryOrders.every((order) => order.reservedCash),
+    true,
+  )
 
   assert.ok(stopOrder)
   assert.equal(stopOrder.status, 'CONDITIONAL')
@@ -156,7 +165,9 @@ test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and brack
   assert.equal(
     tpOrders.every(
       (order) =>
-        order.status === 'CONDITIONAL' && order.type === 'LIMIT' && order.reservedQuantity === undefined,
+        order.status === 'CONDITIONAL' &&
+        order.type === 'LIMIT' &&
+        order.reservedQuantity === undefined,
     ),
     true,
   )
@@ -174,3 +185,215 @@ test('placeBracket rejects symbol not on allowedPairs', async () => {
     /not enabled/,
   )
 })
+
+const bracketFixture = {
+  id: 'bracket-1',
+  exchangeId: 'ex-1',
+  setupId: 's-1',
+  setupRevision: 1,
+  asset: 'BTC',
+  symbol: 'BTC/USDT',
+  status: 'OPEN',
+  quoteCurrency: 'USDT',
+  quoteAmount: '600',
+  ladderCount: 2,
+  entryLow: '99',
+  entryHigh: '101',
+  plannedTotalBase: '4',
+  filledBase: '0',
+  exitedBase: '0',
+  entryOrderIds: ['entry-1', 'entry-2'],
+  stop: {
+    triggerPx: '95',
+    rule: 'from_setup',
+    plannedQty: '4',
+    activatedQty: '0',
+    filledQty: '0',
+    workingOrderId: 'stop-1',
+  },
+  takeProfits: [
+    {
+      id: 'tp-1',
+      px: '120',
+      plannedQty: '2',
+      activatedQty: '0',
+      filledQty: '0',
+      workingOrderId: 'tp-order-1',
+    },
+    {
+      id: 'tp-2',
+      px: '130',
+      plannedQty: '2',
+      activatedQty: '0',
+      filledQty: '0',
+      workingOrderId: 'tp-order-2',
+    },
+  ],
+  createdAt: '2026-11-26T12:00:00.000Z',
+  updatedAt: '2026-11-26T12:00:00.000Z',
+}
+
+function ordersFixture() {
+  const createdAt = '2026-11-26T12:00:00.000Z'
+  return [
+    {
+      id: 'stop-1',
+      symbol: 'BTC/USDT',
+      side: 'SELL',
+      type: 'STOP_MARKET',
+      limitPrice: '95',
+      quantity: '4',
+      status: 'CONDITIONAL',
+      triggerPrice: '95',
+      role: 'STOP',
+      bracketId: 'bracket-1',
+      ocoGroupId: 'bracket-1',
+      createdAt,
+    },
+    {
+      id: 'tp-order-1',
+      symbol: 'BTC/USDT',
+      side: 'SELL',
+      type: 'LIMIT',
+      limitPrice: '120',
+      quantity: '2',
+      status: 'CONDITIONAL',
+      role: 'TAKE_PROFIT',
+      bracketId: 'bracket-1',
+      ocoGroupId: 'bracket-1',
+      createdAt,
+    },
+    {
+      id: 'tp-order-2',
+      symbol: 'BTC/USDT',
+      side: 'SELL',
+      type: 'LIMIT',
+      limitPrice: '130',
+      quantity: '2',
+      status: 'CONDITIONAL',
+      role: 'TAKE_PROFIT',
+      bracketId: 'bracket-1',
+      ocoGroupId: 'bracket-1',
+      createdAt,
+    },
+  ]
+}
+
+test('activateBracketOnEntryFill — partial entry activation (table)', () => {
+  const activationCases = [
+    { fillQty: '1', wantFilled: '1', wantStopActivated: '1', wantTpActivated: ['0.5', '0.5'] },
+    { fillQty: '2', wantFilled: '2', wantStopActivated: '2', wantTpActivated: ['1', '1'] },
+    { fillQty: '4', wantFilled: '4', wantStopActivated: '4', wantTpActivated: ['2', '2'] },
+  ]
+
+  for (const row of activationCases) {
+    let bracket = { ...bracketFixture }
+    let orders = ordersFixture()
+    const step = activateBracketOnEntryFill(bracket, orders, row.fillQty, {
+      activationCandleOpenTime: 1_700_000_000_000,
+    })
+    bracket = step.bracket
+    orders = step.orders
+
+    assert.equal(bracket.filledBase, row.wantFilled)
+    assert.equal(bracket.stop.activatedQty, row.wantStopActivated)
+    assert.deepEqual(
+      bracket.takeProfits.map((tp) => tp.activatedQty),
+      row.wantTpActivated,
+    )
+
+    const stopOrder = orders.find((order) => order.id === 'stop-1')
+    assert.equal(stopOrder.status, 'OPEN')
+    assert.equal(stopOrder.quantity, row.wantFilled)
+    assert.equal(stopOrder.reservedQuantity, row.wantFilled)
+    assert.equal(stopOrder.exitEligibleAfterOpenTime, 1_700_000_000_000)
+
+    const tpOrders = orders.filter((order) => order.role === 'TAKE_PROFIT')
+    assert.equal(
+      tpOrders.every((order) => order.status === 'OPEN' && order.reservedQuantity === undefined),
+      true,
+    )
+  }
+})
+
+test('applyOcoAfterExitFill — TP shrinks stop; stop cancels TPs (table)', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '4'))
+
+  const afterTp = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '1', 'tp-1')
+  bracket = afterTp.bracket
+  orders = afterTp.orders
+
+  assert.equal(afterTp.appliedFillQty, '1')
+  assert.equal(bracket.exitedBase, '1')
+  assert.equal(bracket.filledBase, '4')
+  assert.ok(moneyCmpLe(bracket.exitedBase, bracket.filledBase))
+
+  const stopAfterTp = orders.find((order) => order.id === 'stop-1')
+  assert.equal(stopAfterTp.quantity, '3')
+  assert.equal(stopAfterTp.reservedQuantity, '3')
+
+  const afterStop = applyOcoAfterExitFill(bracket, orders, 'STOP', '3')
+  bracket = afterStop.bracket
+  orders = afterStop.orders
+  assert.equal(bracket.exitedBase, '4')
+  assert.equal(bracket.stop.filledQty, '3')
+  assert.equal(orders.find((order) => order.id === 'tp-order-2').status, 'CANCELLED')
+})
+
+test('A7 — partial entry, TP, then more entry keeps exitedBase <= filledBase', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2'))
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '1', 'tp-1'))
+  assert.ok(moneyCmpLe(bracket.exitedBase, bracket.filledBase))
+
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2'))
+  assert.equal(bracket.filledBase, '4')
+  assert.ok(moneyCmpLe(bracket.exitedBase, bracket.filledBase))
+  const stopOrder = orders.find((order) => order.id === 'stop-1')
+  assert.equal(stopOrder.quantity, '3')
+})
+
+test('applyOcoAfterExitFill clamps oversize exit (A8)', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2'))
+
+  const clamped = applyOcoAfterExitFill(bracket, orders, 'STOP', '5')
+  assert.equal(clamped.appliedFillQty, '2')
+  assert.equal(clamped.bracket.exitedBase, '2')
+  assert.ok(moneyCmpLe(clamped.bracket.exitedBase, clamped.bracket.filledBase))
+})
+
+test('afterCancelEntry keeps activated exits and OPEN when protected size remains', () => {
+  let bracket = { ...bracketFixture, filledBase: '2', exitedBase: '0' }
+  bracket = {
+    ...bracket,
+    stop: { ...bracket.stop, activatedQty: '2' },
+    takeProfits: bracket.takeProfits.map((tp) => ({ ...tp, activatedQty: '1' })),
+  }
+
+  const next = afterCancelEntry(bracket, 'entry-1')
+  assert.equal(next.status, 'OPEN')
+  assert.equal(next.stop.activatedQty, '2')
+  assert.equal(next.takeProfits[0].activatedQty, '1')
+  assert.equal(next.entryOrderIds.includes('entry-1'), false)
+})
+
+test('afterCancelEntry marks CANCELLED when no fills and last entry removed', () => {
+  const bracket = {
+    ...bracketFixture,
+    entryOrderIds: ['entry-1'],
+    filledBase: '0',
+    exitedBase: '0',
+  }
+  const next = afterCancelEntry(bracket, 'entry-1')
+  assert.equal(next.status, 'CANCELLED')
+  assert.equal(next.stop.activatedQty, '0')
+})
+
+function moneyCmpLe(a, b) {
+  return Number(a) <= Number(b)
+}

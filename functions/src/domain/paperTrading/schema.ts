@@ -108,6 +108,8 @@ export type PaperOrder = {
   strategyId?: string
   reservedCash?: string
   reservedQuantity?: string
+  /** Earliest 15m candle openTime (ms) when this exit quantity may execute. */
+  exitEligibleAfterOpenTime?: number
   createdAt: string
   filledAt?: string
   cancelledAt?: string
