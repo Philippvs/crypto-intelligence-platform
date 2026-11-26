@@ -184,6 +184,7 @@ export function createMemoryPaperRepository() {
       positions: nextPositions,
       cycles: nextCycles,
       syncs: nextSyncs,
+      brackets: nextBrackets,
     }) {
       accounts.set(userId, structuredClone(account))
       for (const fill of nextFills) {
@@ -205,6 +206,11 @@ export function createMemoryPaperRepository() {
       }
       for (const sync of nextSyncs) {
         syncs.set(posKey(userId, sync.symbol), { ...structuredClone(sync), _userId: userId })
+      }
+      if (nextBrackets) {
+        for (const bracket of nextBrackets) {
+          brackets.set(`${userId}:${bracket.id}`, structuredClone(bracket))
+        }
       }
     },
   }

@@ -58,6 +58,7 @@ export type PaperTradingRepository = {
     positions: PaperPosition[]
     cycles: PaperPositionCycle[]
     syncs: PaperMarketSync[]
+    brackets?: PaperBracket[]
   }) => Promise<void>
   getBracket: (userId: string, bracketId: string) => Promise<PaperBracket | null>
   listBrackets: (userId: string) => Promise<PaperBracket[]>
@@ -233,7 +234,7 @@ export function createPaperTradingRepository(): PaperTradingRepository {
       return cycle
     },
 
-    async commitFillBatch({ userId, account, fills, orders, positions, cycles, syncs }) {
+    async commitFillBatch({ userId, account, fills, orders, positions, cycles, syncs, brackets }) {
       const db = getFirestore()
       const batch = db.batch()
       const root = userRoot(userId)
@@ -262,6 +263,14 @@ export function createPaperTradingRepository(): PaperTradingRepository {
           root.collection('paperMarketSync').doc(symbolIdFromPair(sync.symbol)),
           stripUndefinedDeep(sync),
         )
+      }
+      if (brackets) {
+        for (const bracket of brackets) {
+          batch.set(
+            root.collection('paperBrackets').doc(bracket.id),
+            stripUndefinedDeep(bracket),
+          )
+        }
       }
 
       await batch.commit()
