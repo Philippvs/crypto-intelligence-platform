@@ -5,6 +5,12 @@ export function optionalSearchParam<TSchema extends v.GenericSchema>(schema: TSc
   return v.optional(v.fallback(schema, undefined))
 }
 
+/** Optional string that may arrive as JSON `null` (Firebase callables / Firestore). */
+export const optionalNullableString = v.pipe(
+  v.optional(v.nullable(v.string())),
+  v.transform((value) => value ?? undefined),
+)
+
 export const userRoleSchema = v.picklist(['user', 'admin'] as const)
 export type UserRole = v.InferOutput<typeof userRoleSchema>
 

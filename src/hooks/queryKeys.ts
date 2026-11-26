@@ -5,6 +5,14 @@ export type QueryVisibility = 'public' | 'private'
 export const queryRootVisibility = {
   health: 'public',
   userProfile: 'private',
+  analyses: 'private',
+  analyzedAssets: 'private',
+  marketOverview: 'private',
+  youtubeVideos: 'private',
+  tradeSetups: 'private',
+  spotPrices: 'private',
+  exchanges: 'private',
+  paperTrading: 'private',
 } as const
 
 export type QueryRoot = keyof typeof queryRootVisibility

@@ -5,14 +5,19 @@ import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/materia
 import { useSignIn } from '../hooks/useSignIn'
 
 export type LoginPageProps = {
+  showDemoHint: boolean
   onSuccess: () => void
   onHomeClick: () => void
 }
 
-export const LoginPage: React.FunctionComponent<LoginPageProps> = ({ onSuccess, onHomeClick }) => {
+export const LoginPage: React.FunctionComponent<LoginPageProps> = ({
+  showDemoHint,
+  onSuccess,
+  onHomeClick,
+}) => {
   const signIn = useSignIn()
-  const [email, setEmail] = useState('demo@example.com')
-  const [password, setPassword] = useState('password123')
+  const [email, setEmail] = useState(showDemoHint ? 'demo@example.com' : '')
+  const [password, setPassword] = useState(showDemoHint ? 'password123' : '')
 
   const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -32,9 +37,11 @@ export const LoginPage: React.FunctionComponent<LoginPageProps> = ({ onSuccess, 
         <Typography variant="h1" sx={{ fontSize: '1.5rem' }}>
           Sign in
         </Typography>
-        <Typography color="text.secondary">
-          Local demo: demo@example.com / password123 (after `pnpm seed` / `pnpm dev:local`)
-        </Typography>
+        {showDemoHint ? (
+          <Typography color="text.secondary">
+            Local demo: demo@example.com / password123 (after `pnpm seed` / `pnpm dev:local`)
+          </Typography>
+        ) : null}
         <TextField
           label="Email"
           type="email"
