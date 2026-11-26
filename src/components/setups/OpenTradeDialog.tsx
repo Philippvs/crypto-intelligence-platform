@@ -24,27 +24,34 @@ import {
   formatRewardRiskRange,
 } from '../../data/estimateTradeProfit'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import { buildOpenTradePreviewModel } from './planPreviewModel'
 import {
+  CompatBadge,
   Controls,
   DialogAsset,
+  DialogBody,
   DialogHead,
   FootNote,
-  GhostAction,
   LevelHint,
   LevelPx,
   LevelRow,
   LevelSz,
+  MetricLabel,
+  MetricList,
+  MetricRow,
+  MetricValue,
+  MetricValueStack,
+  MetricsCaption,
   PlanSection,
   PlanStack,
   PreviewBadge,
-  ProfitBig,
-  ProfitHero,
-  ProfitLabel,
-  ProfitSub,
+  ProfitMeta,
   SectionHead,
   SectionMeta,
   SectionTitle,
-  TpEditRow,
+  StrategyBanner,
+  StrategyBannerBody,
+  StrategyBannerTitle,
   TradeDialog,
 } from './openTradeDialog.styles'
 
@@ -66,130 +73,113 @@ function formatQuote(n: number, ccy: string): string {
   return `${sign}${body} ${ccy}`
 }
 
-function parseTpTexts(texts: string[]): number[] {
-  return texts
-    .map((text) => Number(text.trim()))
-    .filter((value) => Number.isFinite(value) && value > 0)
+function setupTargetPrices(setup: TradeSetupDocument): number[] {
+  return [...(setup.targets ?? [])]
+    .filter((value): value is number => value !== null && Number.isFinite(value) && value > 0)
+    .sort((a, b) => a - b)
 }
 
-function seedTpTexts(setup: TradeSetupDocument): string[] {
-  const fromSetup = (setup.targets ?? [])
-    .filter((value): value is number => value !== null && Number.isFinite(value))
-    .map((value) => String(value))
-  return fromSetup.length > 0 ? fromSetup : ['']
+function pickTargets(targets: number[], count: number): number[] {
+  if (count <= 0 || targets.length === 0) return []
+  if (count >= targets.length) return targets
+  return targets.slice(0, count)
 }
 
 type PlanBodyProps = {
   plan: SpotOrderPlanOk
   asset: string
-  tpTexts: string[]
-  onTpTextChange: (index: number, value: string) => void
-  onRemoveTp: (index: number) => void
-  onAddTp: () => void
+  venue: 'okx' | 'paper'
 }
 
-const PlanBody: React.FunctionComponent<PlanBodyProps> = ({
-  plan,
-  asset,
-  tpTexts,
-  onTpTextChange,
-  onRemoveTp,
-  onAddTp,
-}) => {
+const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }) => {
+  const preview = buildOpenTradePreviewModel({ venue, plan })
   const buysHighToLow = [...plan.entries].sort((a, b) => b.px - a.px)
-  const vwap = plan.quoteAmount / plan.totalBase
+  const sellsLowToHigh = [...plan.takeProfits].sort((a, b) => a.px - b.px)
+  const avgEntry = plan.quoteAmount / plan.totalBase
   const profit = estimateTradeProfit({
     direction: 'long',
     entryLow: plan.entryLow,
     entryHigh: plan.entryHigh,
-    avgEntry: vwap,
+    avgEntry,
     stopPx: plan.stop.triggerPx,
     targets: plan.takeProfits.map((tp) => tp.px),
     quoteAmount: plan.quoteAmount,
   })
-  const validTpCount = parseTpTexts(tpTexts).length
-  const szEach = validTpCount > 0 ? plan.totalBase / validTpCount : 0
+
+  const tpCompatByPx = new Map(
+    preview.exitLegs
+      .filter((l) => l.kind === 'exit_take_profit_limit' && l.px !== undefined)
+      .map((l) => [l.px as number, l] as const),
+  )
+  const stopLeg = preview.exitLegs.find((l) => l.kind === 'exit_stop_market')
 
   return (
     <>
+      {preview.showStrategyBanner && preview.strategyCompatibility !== null ? (
+        <StrategyBanner>
+          <StrategyBannerTitle>
+            Execution compatibility · {preview.strategyCompatibility}
+            {preview.executionReady ? '' : ' · not fully executable'}
+          </StrategyBannerTitle>
+          {preview.strategyNotes.map((note) => (
+            <StrategyBannerBody key={note}>{note}</StrategyBannerBody>
+          ))}
+        </StrategyBanner>
+      ) : null}
+
+      {preview.showResidualWarning ? (
+        <Alert severity="warning">
+          Residual base after lot rounding: {formatSz(preview.residualBase)} {asset}. Not allocated
+          to take-profit legs.
+        </Alert>
+      ) : null}
+
+      {preview.warnings.includes('below_min_sz') ? (
+        <Alert severity="warning">One or more sizes fall below the instrument minimum size.</Alert>
+      ) : null}
+
       {profit.ok ? (
-        <ProfitHero>
-          <ProfitLabel>Profit if full exit at TP</ProfitLabel>
-          <ProfitBig>
-            {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
-          </ProfitBig>
-          <ProfitSub>
-            {formatRewardRiskRange(profit.range.rewardRiskLow, profit.range.rewardRiskHigh)}
-            {' · '}
-            fill ≈ {formatPx(vwap)}
-            {profit.range.profitQuoteLow !== null &&
-            profit.range.profitQuoteHigh !== null &&
-            profit.range.lossQuoteAtStop !== null ? (
-              <>
-                <br />
-                {formatQuote(profit.range.profitQuoteLow, plan.quoteCurrency)}
-                {' … '}
-                {formatQuote(profit.range.profitQuoteHigh, plan.quoteCurrency)}
-                {' · risk '}
-                {formatQuote(-profit.range.lossQuoteAtStop, plan.quoteCurrency)}
-              </>
+        <>
+          {preview.metricsLabel !== null ? (
+            <MetricsCaption>{preview.metricsLabel}</MetricsCaption>
+          ) : null}
+          <MetricList>
+            <MetricRow>
+              <MetricLabel>Profit</MetricLabel>
+              <MetricValueStack>
+                <MetricValue tone={preview.metricsTone === 'neutral' ? 'neutral' : 'profit'}>
+                  {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
+                </MetricValue>
+                {profit.range.profitQuoteLow !== null && profit.range.profitQuoteHigh !== null ? (
+                  <MetricValue>
+                    {formatQuote(profit.range.profitQuoteLow, plan.quoteCurrency)}
+                    {' to '}
+                    {formatQuote(profit.range.profitQuoteHigh, plan.quoteCurrency)}
+                  </MetricValue>
+                ) : null}
+              </MetricValueStack>
+            </MetricRow>
+            <MetricRow>
+              <MetricLabel>Reward / risk</MetricLabel>
+              <MetricValue>
+                {formatRewardRiskRange(profit.range.rewardRiskLow, profit.range.rewardRiskHigh)}
+              </MetricValue>
+            </MetricRow>
+            {profit.range.lossQuoteAtStop !== null ? (
+              <MetricRow>
+                <MetricLabel>Risk at stop</MetricLabel>
+                <MetricValue tone={preview.metricsTone === 'neutral' ? 'neutral' : 'risk'}>
+                  {formatQuote(-profit.range.lossQuoteAtStop, plan.quoteCurrency)}
+                </MetricValue>
+              </MetricRow>
             ) : null}
-          </ProfitSub>
-        </ProfitHero>
+          </MetricList>
+        </>
       ) : (
-        <ProfitHero>
-          <ProfitLabel>Profit</ProfitLabel>
-          <ProfitBig sx={{ color: 'text.secondary', fontSize: '1.25rem' }}>
-            Add take-profit prices
-          </ProfitBig>
-        </ProfitHero>
+        <ProfitMeta>No take-profit levels — add targets on the setup, or set Sells above 0.</ProfitMeta>
       )}
 
       <PlanStack>
-        {plan.warnings.includes('stop_nudged_off_floor') ? (
-          <Alert severity="info" sx={{ py: 0.5 }}>
-            Setup stop sat on the entry floor — moved to 1% under so it clears the lowest buy.
-          </Alert>
-        ) : null}
-        {plan.warnings.includes('missing_stop') ? (
-          <Alert severity="warning" sx={{ py: 0.5 }}>
-            No setup stop — using 1% under the entry floor.
-          </Alert>
-        ) : null}
-
-        <PlanSection>
-          <SectionHead>
-            <SectionTitle>Take profit</SectionTitle>
-            <GhostAction type="button" onClick={onAddTp}>
-              + add
-            </GhostAction>
-          </SectionHead>
-          <SectionMeta sx={{ mb: 0.5 }}>Limit sells · size split evenly</SectionMeta>
-          {tpTexts.map((text, index) => (
-            <TpEditRow key={`tp-edit-${index}`}>
-              <TextField
-                size="small"
-                label={index === 0 ? 'Price' : undefined}
-                placeholder="TP price"
-                value={text}
-                onChange={(event) => onTpTextChange(index, event.target.value)}
-                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                fullWidth
-              />
-              <LevelSz sx={{ minWidth: '4.5rem' }}>
-                {Number(text) > 0 && Number.isFinite(Number(text)) ? formatSz(szEach) : '—'}
-              </LevelSz>
-              <GhostAction
-                type="button"
-                aria-label={`Remove take profit ${index + 1}`}
-                onClick={() => onRemoveTp(index)}
-              >
-                remove
-              </GhostAction>
-            </TpEditRow>
-          ))}
-        </PlanSection>
-
         <PlanSection>
           <SectionHead>
             <SectionTitle>Buys</SectionTitle>
@@ -197,15 +187,65 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({
               {plan.ladderCount} · {formatPx(plan.entryLow)}–{formatPx(plan.entryHigh)}
             </SectionMeta>
           </SectionHead>
-          {buysHighToLow.map((entry, index) => (
-            <LevelRow key={`buy-${index}`}>
-              <LevelPx tone="buy">{formatPx(entry.px)}</LevelPx>
-              <LevelSz>{formatSz(entry.sz)}</LevelSz>
-              <LevelHint>
-                {formatPx(entry.quote)} {plan.quoteCurrency}
-              </LevelHint>
+          {buysHighToLow.map((entry, index) => {
+            const entryLeg = preview.entryLegs.find((l) => l.px === entry.px)
+            return (
+              <LevelRow key={`buy-${index}`}>
+                <LevelPx tone="buy">{formatPx(entry.px)}</LevelPx>
+                <LevelSz>{formatSz(entry.sz)}</LevelSz>
+                <LevelHint>
+                  {formatPx(entry.quote)} {plan.quoteCurrency}
+                  {entryLeg !== undefined ? (
+                    <>
+                      {' · '}
+                      <CompatBadge state={entryLeg.compatibility}>
+                        {entryLeg.compatibility}
+                      </CompatBadge>
+                    </>
+                  ) : null}
+                </LevelHint>
+              </LevelRow>
+            )
+          })}
+        </PlanSection>
+
+        <PlanSection>
+          <SectionHead>
+            <SectionTitle>Sells</SectionTitle>
+            <SectionMeta>
+              {sellsLowToHigh.length > 0
+                ? `${sellsLowToHigh.length} · limit · even size`
+                : 'none'}
+            </SectionMeta>
+          </SectionHead>
+          {sellsLowToHigh.length === 0 ? (
+            <LevelRow>
+              <LevelPx>—</LevelPx>
+              <LevelSz>—</LevelSz>
+              <LevelHint>no targets</LevelHint>
             </LevelRow>
-          ))}
+          ) : (
+            sellsLowToHigh.map((tp, index) => {
+              const annotated = tpCompatByPx.get(tp.px)
+              return (
+                <LevelRow key={`tp-${index}`}>
+                  <LevelPx tone="tp">{formatPx(tp.px)}</LevelPx>
+                  <LevelSz>{formatSz(annotated?.sz ?? tp.sz)}</LevelSz>
+                  <LevelHint>
+                    {venue === 'okx' ? preview.exitActivationLabel : 'take profit'}
+                    {annotated !== undefined ? (
+                      <>
+                        {' · '}
+                        <CompatBadge state={annotated.compatibility}>
+                          {annotated.compatibility}
+                        </CompatBadge>
+                      </>
+                    ) : null}
+                  </LevelHint>
+                </LevelRow>
+              )
+            })
+          )}
         </PlanSection>
 
         <PlanSection>
@@ -217,13 +257,30 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({
           </SectionHead>
           <LevelRow>
             <LevelPx tone="stop">{formatPx(plan.stop.triggerPx)}</LevelPx>
-            <LevelSz>{formatSz(plan.stop.sz)}</LevelSz>
-            <LevelHint>stop-market</LevelHint>
+            <LevelSz>{formatSz(stopLeg?.sz ?? plan.stop.sz)}</LevelSz>
+            <LevelHint>
+              {venue === 'okx' ? preview.exitActivationLabel : 'stop-market'}
+              {stopLeg !== undefined ? (
+                <>
+                  {' · '}
+                  <CompatBadge state={stopLeg.compatibility}>{stopLeg.compatibility}</CompatBadge>
+                </>
+              ) : null}
+            </LevelHint>
           </LevelRow>
         </PlanSection>
 
         <FootNote>
           {plan.instrumentHint} · ≈ {formatSz(plan.totalBase)} {asset}
+          {plan.warnings.includes('stop_nudged_off_floor')
+            ? ' · stop nudged 1% under entry floor'
+            : null}
+          {plan.warnings.includes('missing_stop')
+            ? ' · no setup stop, using floor −1%'
+            : null}
+          {venue === 'okx'
+            ? ' · OKX preview only — documented acceptance does not guarantee fill'
+            : null}
         </FootNote>
       </PlanStack>
     </>
@@ -249,15 +306,19 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
   onPlaceSpotOrderPlan,
   isPlacingSpotOrderPlan,
 }) => {
+  const availableTargets = useMemo(() => setupTargetPrices(setup), [setup])
   const [exchangeId, setExchangeId] = useState('')
   const [amountText, setAmountText] = useState('100')
   const [ladderCount, setLadderCount] = useState(3)
-  const [tpTexts, setTpTexts] = useState(() => seedTpTexts(setup))
+  const [sellCount, setSellCount] = useState(() => Math.min(availableTargets.length, 20))
   const [placeError, setPlaceError] = useState<string | null>(null)
 
   const selected = exchanges.find((row) => row.id === exchangeId) ?? exchanges[0] ?? null
   const quoteAmount = Number(amountText)
-  const targetPrices = useMemo(() => parseTpTexts(tpTexts), [tpTexts])
+  const targetPrices = useMemo(
+    () => pickTargets(availableTargets, sellCount),
+    [availableTargets, sellCount],
+  )
 
   const plan = useMemo(() => {
     if (selected === null) return null
@@ -303,97 +364,96 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
     }
   }
 
+  const maxSells = Math.max(availableTargets.length, 0)
+
   return (
     <>
-      <DialogHead>
-        <DialogAsset>Open trade · {setup.asset}</DialogAsset>
-        <PreviewBadge>{selected?.venue === 'paper' ? 'Paper' : 'Preview'}</PreviewBadge>
-      </DialogHead>
+      <DialogContent sx={{ p: 0 }}>
+        <DialogBody>
+          <DialogHead>
+            <DialogAsset>
+              {setup.asset} · {setup.direction}
+            </DialogAsset>
+            <PreviewBadge>{selected?.venue === 'paper' ? 'Paper' : 'Preview'}</PreviewBadge>
+          </DialogHead>
 
-      <DialogContent sx={{ px: 0, pt: 0, pb: 0 }}>
-        {exchanges.length === 0 ? (
-          <Alert severity="warning" sx={{ mx: 3, mb: 2 }}>
-            Add an exchange first.{' '}
-            <Button type="button" size="small" onClick={onAddExchangeClick}>
-              Add exchange
-            </Button>
-          </Alert>
-        ) : (
-          <Controls>
-            <FormControl fullWidth size="small">
-              <InputLabel id="open-trade-exchange-label">Exchange</InputLabel>
-              <Select
-                labelId="open-trade-exchange-label"
-                label="Exchange"
-                value={selected?.id ?? ''}
-                onChange={(event) => setExchangeId(event.target.value)}
-              >
-                {exchanges.map((row) => (
-                  <MenuItem key={row.id} value={row.id}>
-                    {row.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              label={`Amount (${selected?.quoteCurrency ?? 'USDT'})`}
-              size="small"
-              value={amountText}
-              onChange={(event) => setAmountText(event.target.value)}
-              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+          {exchanges.length === 0 ? (
+            <Alert severity="warning">
+              Add an exchange first.{' '}
+              <Button type="button" size="small" onClick={onAddExchangeClick}>
+                Add exchange
+              </Button>
+            </Alert>
+          ) : (
+            <Controls>
+              <FormControl fullWidth size="small">
+                <InputLabel id="open-trade-exchange-label">Exchange</InputLabel>
+                <Select
+                  labelId="open-trade-exchange-label"
+                  label="Exchange"
+                  value={selected?.id ?? ''}
+                  onChange={(event) => setExchangeId(event.target.value)}
+                >
+                  {exchanges.map((row) => (
+                    <MenuItem key={row.id} value={row.id}>
+                      {row.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <TextField
+                label={`Amount (${selected?.quoteCurrency ?? 'USDT'})`}
+                size="small"
+                value={amountText}
+                onChange={(event) => setAmountText(event.target.value)}
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+              />
+              <TextField
+                label="Buys"
+                size="small"
+                type="number"
+                value={ladderCount}
+                onChange={(event) => setLadderCount(Number(event.target.value))}
+                slotProps={{ htmlInput: { min: 1, max: 20 } }}
+              />
+              <TextField
+                label="Sells"
+                size="small"
+                type="number"
+                value={sellCount}
+                disabled={maxSells === 0}
+                onChange={(event) => {
+                  const next = Number(event.target.value)
+                  if (!Number.isFinite(next)) return
+                  const cap = maxSells === 0 ? 0 : maxSells
+                  setSellCount(Math.max(0, Math.min(cap, Math.floor(next))))
+                }}
+                slotProps={{ htmlInput: { min: 0, max: Math.max(maxSells, 0) } }}
+              />
+            </Controls>
+          )}
+
+          {setup.direction === 'short' ? (
+            <Alert severity="warning">Spot short is not supported yet.</Alert>
+          ) : null}
+
+          {plan !== null && !plan.ok ? (
+            <Alert severity="error">{plan.error.replaceAll('_', ' ')}</Alert>
+          ) : null}
+
+          {placeError !== null ? <Alert severity="error">{placeError}</Alert> : null}
+
+          {plan !== null && plan.ok && selected !== null ? (
+            <PlanBody
+              plan={plan}
+              asset={setup.asset}
+              venue={selected.venue === 'paper' ? 'paper' : 'okx'}
             />
-            <TextField
-              label="Buys"
-              size="small"
-              type="number"
-              value={ladderCount}
-              onChange={(event) => setLadderCount(Number(event.target.value))}
-              slotProps={{ htmlInput: { min: 1, max: 20 } }}
-              helperText="Ladder"
-            />
-          </Controls>
-        )}
-
-        {setup.direction === 'short' ? (
-          <Alert severity="warning" sx={{ mx: 3, mt: 2 }}>
-            Spot short is not supported in preview.
-          </Alert>
-        ) : null}
-
-        {plan !== null && !plan.ok ? (
-          <Alert severity="error" sx={{ mx: 3, mt: 2 }}>
-            {plan.error.replaceAll('_', ' ')}
-          </Alert>
-        ) : null}
-
-        {placeError !== null ? (
-          <Alert severity="error" sx={{ mx: 3, mt: 2 }}>
-            {placeError}
-          </Alert>
-        ) : null}
-
-        {plan !== null && plan.ok ? (
-          <PlanBody
-            plan={plan}
-            asset={setup.asset}
-            tpTexts={tpTexts}
-            onTpTextChange={(index, value) => {
-              setTpTexts((prev) => prev.map((row, i) => (i === index ? value : row)))
-            }}
-            onRemoveTp={(index) => {
-              setTpTexts((prev) => {
-                const next = prev.filter((_, i) => i !== index)
-                return next.length === 0 ? [''] : next
-              })
-            }}
-            onAddTp={() => {
-              setTpTexts((prev) => [...prev, ''])
-            }}
-          />
-        ) : null}
+          ) : null}
+        </DialogBody>
       </DialogContent>
 
-      <DialogActions sx={{ px: 3, py: 2, borderTop: 1, borderColor: 'divider' }}>
+      <DialogActions sx={{ px: 2.5, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
         <Button type="button" onClick={onClose} disabled={isPlacingSpotOrderPlan}>
           Close
         </Button>

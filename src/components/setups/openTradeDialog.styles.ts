@@ -6,21 +6,26 @@ export const TradeDialog = styled(Dialog)(({ theme }) => ({
     border: `1px solid ${theme.palette.divider}`,
     backgroundImage: 'none',
     backgroundColor: theme.palette.background.paper,
-    maxWidth: 520,
+    maxWidth: 480,
   },
+}))
+
+export const DialogBody = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gap: theme.spacing(2.5),
+  padding: theme.spacing(2.5, 2.5, 1.5),
 }))
 
 export const DialogHead = styled(Box)(({ theme }) => ({
   display: 'flex',
   alignItems: 'baseline',
   justifyContent: 'space-between',
-  gap: theme.spacing(2),
-  padding: `${theme.spacing(2.5)} ${theme.spacing(3)} ${theme.spacing(1)}`,
+  gap: theme.spacing(1.5),
 }))
 
 export const DialogAsset = styled(Typography)({
   fontFamily: '"Fraunces", Georgia, serif',
-  fontSize: '1.35rem',
+  fontSize: '1.25rem',
   fontWeight: 550,
   letterSpacing: '-0.02em',
   lineHeight: 1.2,
@@ -36,49 +41,73 @@ export const PreviewBadge = styled(Typography)(({ theme }) => ({
 
 export const Controls = styled(Box)(({ theme }) => ({
   display: 'grid',
-  gap: theme.spacing(1.5),
+  gap: theme.spacing(1.25),
   gridTemplateColumns: '1fr',
-  padding: `0 ${theme.spacing(3)}`,
   [theme.breakpoints.up('sm')]: {
-    gridTemplateColumns: '1.4fr 1fr 0.7fr',
-    alignItems: 'start',
+    gridTemplateColumns: '1fr 1fr 1fr',
+    '& > :first-of-type': {
+      gridColumn: '1 / -1',
+    },
   },
 }))
 
-/** One memorable readout — not another boxed table. */
-export const ProfitHero = styled(Box)(({ theme }) => ({
-  margin: `${theme.spacing(2.5)} ${theme.spacing(3)} 0`,
-  paddingBottom: theme.spacing(2),
+/** Compact ticket metrics — label left, value right; one fact per row. */
+export const MetricList = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gap: 0,
+  borderTop: `1px solid ${theme.palette.divider}`,
   borderBottom: `1px solid ${theme.palette.divider}`,
 }))
 
-export const ProfitLabel = styled(Typography)(({ theme }) => ({
+export const MetricRow = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gridTemplateColumns: '7.5rem 1fr',
+  gap: theme.spacing(1.5),
+  alignItems: 'baseline',
+  padding: `${theme.spacing(0.85)} 0`,
+  borderTop: `1px solid ${theme.palette.divider}`,
+  '&:first-of-type': {
+    borderTop: 0,
+  },
+}))
+
+export const MetricLabel = styled(Typography)(({ theme }) => ({
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.72rem',
+  color: theme.palette.text.secondary,
+  lineHeight: 1.35,
+}))
+
+export const MetricValue = styled(Typography, {
+  shouldForwardProp: (prop) => prop !== 'tone',
+})<{ tone?: 'profit' | 'risk' | 'neutral' }>(({ theme, tone }) => ({
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.85rem',
+  fontWeight: 500,
+  lineHeight: 1.35,
+  color:
+    tone === 'profit'
+      ? theme.palette.success.main
+      : tone === 'risk'
+        ? theme.palette.error.main
+        : theme.palette.text.primary,
+}))
+
+export const MetricValueStack = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gap: theme.spacing(0.25),
+}))
+
+export const ProfitMeta = styled(Typography)(({ theme }) => ({
   fontFamily: '"IBM Plex Mono", Menlo, monospace',
   fontSize: '0.75rem',
   color: theme.palette.text.secondary,
-  marginBottom: theme.spacing(0.5),
-}))
-
-export const ProfitBig = styled(Typography)(({ theme }) => ({
-  fontFamily: '"Fraunces", Georgia, serif',
-  fontSize: '1.85rem',
-  fontWeight: 550,
-  letterSpacing: '-0.03em',
-  lineHeight: 1.1,
-  color: theme.palette.success.main,
-}))
-
-export const ProfitSub = styled(Typography)(({ theme }) => ({
-  fontFamily: '"IBM Plex Mono", Menlo, monospace',
-  fontSize: '0.8rem',
-  color: theme.palette.text.secondary,
-  marginTop: theme.spacing(0.75),
-  lineHeight: 1.45,
+  lineHeight: 1.4,
+  paddingTop: theme.spacing(0.5),
 }))
 
 export const PlanStack = styled(Stack)(({ theme }) => ({
-  gap: theme.spacing(2.5),
-  padding: `${theme.spacing(2)} ${theme.spacing(3)} ${theme.spacing(1)}`,
+  gap: theme.spacing(2),
 }))
 
 export const PlanSection = styled(Box)({
@@ -91,12 +120,12 @@ export const SectionHead = styled(Box)(({ theme }) => ({
   alignItems: 'baseline',
   justifyContent: 'space-between',
   gap: theme.spacing(1),
-  marginBottom: theme.spacing(0.75),
+  marginBottom: theme.spacing(0.5),
 }))
 
 export const SectionTitle = styled(Typography)({
   fontFamily: '"Fraunces", Georgia, serif',
-  fontSize: '1rem',
+  fontSize: '0.95rem',
   fontWeight: 550,
 })
 
@@ -108,18 +137,9 @@ export const SectionMeta = styled(Typography)(({ theme }) => ({
 
 export const LevelRow = styled(Box)(({ theme }) => ({
   display: 'grid',
-  gridTemplateColumns: 'minmax(5.5rem, 0.9fr) minmax(4rem, 1fr) minmax(5rem, 1.1fr)',
+  gridTemplateColumns: 'minmax(5rem, 1fr) minmax(4rem, 1fr) minmax(4.5rem, 1.1fr)',
   gap: theme.spacing(1),
   alignItems: 'baseline',
-  padding: `${theme.spacing(0.65)} 0`,
-  borderTop: `1px solid ${theme.palette.divider}`,
-}))
-
-export const TpEditRow = styled(Box)(({ theme }) => ({
-  display: 'grid',
-  gridTemplateColumns: '1fr auto auto',
-  gap: theme.spacing(1),
-  alignItems: 'center',
   padding: `${theme.spacing(0.5)} 0`,
   borderTop: `1px solid ${theme.palette.divider}`,
 }))
@@ -128,7 +148,7 @@ export const LevelPx = styled(Typography, {
   shouldForwardProp: (prop) => prop !== 'tone',
 })<{ tone?: 'buy' | 'stop' | 'tp' }>(({ theme, tone }) => ({
   fontFamily: '"IBM Plex Mono", Menlo, monospace',
-  fontSize: '0.9rem',
+  fontSize: '0.85rem',
   fontWeight: 600,
   color:
     tone === 'buy'
@@ -153,25 +173,53 @@ export const LevelHint = styled(Typography)(({ theme }) => ({
   textAlign: 'right',
 }))
 
-export const GhostAction = styled('button')(({ theme }) => ({
-  fontFamily: '"IBM Plex Mono", Menlo, monospace',
-  fontSize: '0.75rem',
-  border: 0,
-  background: 'transparent',
-  color: theme.palette.text.secondary,
-  cursor: 'pointer',
-  padding: `${theme.spacing(0.25)} ${theme.spacing(0.5)}`,
-  '&:hover': {
-    color: theme.palette.text.primary,
-  },
-  '&:focus-visible': {
-    outline: `2px solid ${theme.palette.primary.main}`,
-    outlineOffset: 2,
-  },
-}))
-
 export const FootNote = styled(Typography)(({ theme }) => ({
   fontFamily: '"IBM Plex Mono", Menlo, monospace',
-  fontSize: '0.75rem',
+  fontSize: '0.7rem',
   color: theme.palette.text.secondary,
+}))
+
+export const StrategyBanner = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gap: theme.spacing(0.75),
+  padding: theme.spacing(1.25),
+  border: `1px solid ${theme.palette.warning.main}`,
+  backgroundColor: theme.palette.action.hover,
+}))
+
+export const StrategyBannerTitle = styled(Typography)(({ theme }) => ({
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.75rem',
+  fontWeight: 600,
+  color: theme.palette.warning.dark,
+}))
+
+export const StrategyBannerBody = styled(Typography)(({ theme }) => ({
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.72rem',
+  color: theme.palette.text.secondary,
+  lineHeight: 1.45,
+}))
+
+export const CompatBadge = styled(Typography, {
+  shouldForwardProp: (prop) => prop !== 'state',
+})<{ state: 'DOCUMENTED' | 'UNVERIFIED' | 'UNSUPPORTED' }>(({ theme, state }) => ({
+  display: 'inline',
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.65rem',
+  fontWeight: 600,
+  letterSpacing: '0.02em',
+  color:
+    state === 'DOCUMENTED'
+      ? theme.palette.text.secondary
+      : state === 'UNSUPPORTED'
+        ? theme.palette.error.main
+        : theme.palette.warning.dark,
+}))
+
+export const MetricsCaption = styled(Typography)(({ theme }) => ({
+  fontFamily: '"IBM Plex Mono", Menlo, monospace',
+  fontSize: '0.7rem',
+  color: theme.palette.text.secondary,
+  marginBottom: theme.spacing(0.5),
 }))
