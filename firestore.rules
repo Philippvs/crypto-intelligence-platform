@@ -15,6 +15,90 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt'])
         && request.resource.data.role == 'user';
       allow update, delete: if false;
+
+      // Exchange links: OKX preview, Paper simulated — no API secrets in phase 1.
+      match /exchanges/{exchangeId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['venue', 'label', 'mode', 'quoteCurrency', 'createdAt'])
+          && (
+            (request.resource.data.venue == 'okx' && request.resource.data.mode == 'preview')
+            || (request.resource.data.venue == 'paper' && request.resource.data.mode == 'simulated')
+          )
+          && request.resource.data.label is string
+          && request.resource.data.label.size() > 0
+          && request.resource.data.label.size() <= 64
+          && request.resource.data.quoteCurrency is string
+          && request.resource.data.quoteCurrency.size() > 0
+          && request.resource.data.quoteCurrency.size() <= 16
+          && request.resource.data.createdAt is string;
+        allow update, delete: if isOwner(userId);
+      }
+
+      // Paper Trading ledger: owner read; writes only via Admin SDK callables.
+      match /paperAccounts/{accountId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperOrders/{orderId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperFills/{fillId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperPositions/{positionId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperPositionCycles/{cycleId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperSnapshots/{snapshotId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperMarketSync/{symbolId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+      match /paperBrackets/{bracketId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
+    }
+
+    // Domain data: signed-in read for Cetus dashboard; writes only via Admin SDK.
+    match /youtubeVideos/{videoId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /telegramMessages/{messageId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /tradeSetups/{setupId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+
+      match /revisions/{revisionId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+    }
+
+    match /analyses/{analysisId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /marketSnapshots/{snapshotId} {
+      allow read: if isSignedIn();
+      allow write: if false;
     }
   }
 }

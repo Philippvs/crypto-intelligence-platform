@@ -1,0 +1,404 @@
+import type * as React from 'react'
+import { useId, useState } from 'react'
+import { Alert, Box, Popover, Typography } from '@mui/material'
+
+import type { ExchangeDocument } from '../../data/exchangeSchemas'
+import type {
+  SubmitSpotOrderPlanInput,
+  SubmitSpotOrderPlanResult,
+} from '../../data/submitSpotOrderPlan'
+import {
+  estimateTradeProfit,
+  formatProfitPctRange,
+  formatRewardRiskRange,
+} from '../../data/estimateTradeProfit'
+import type { SpotPriceResult } from '../../data/getSpotPrice'
+import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import { OpenTradeDialog } from './OpenTradeDialog'
+import { rankSetupsForDesk, type RankedSetup } from './setupRank'
+import {
+  AssetBlock,
+  AssetHeader,
+  AssetName,
+  ColLabel,
+  Desk,
+  DeskColHeader,
+  DeskLead,
+  DeskTable,
+  DeskTitle,
+  DistanceMark,
+  MetaButton,
+  MetaKey,
+  MetaPanel,
+  MetaRow,
+  MetaVal,
+  Mono,
+  OpenTradeButton,
+  RowActions,
+  SetupRow,
+  SideMark,
+  SpotReadout,
+} from './setups.styles'
+
+function formatPx(n: number): string {
+  if (n >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 })
+  if (n >= 1) return n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+  return n.toPrecision(4)
+}
+
+function formatPct(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  const sign = n > 0 ? '+' : ''
+  return `${sign}${n.toFixed(1)}%`
+}
+
+function formatWhen(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function groupByAsset(
+  rows: RankedSetup[],
+): Array<{ asset: string; spot: number | null; rows: RankedSetup[] }> {
+  const order: string[] = []
+  const map = new Map<string, RankedSetup[]>()
+  for (const row of rows) {
+    const existing = map.get(row.asset)
+    if (existing === undefined) {
+      map.set(row.asset, [row])
+      order.push(row.asset)
+    } else {
+      existing.push(row)
+    }
+  }
+  return order.map((asset) => {
+    const group = map.get(asset) ?? []
+    return { asset, spot: group[0]?.spot ?? null, rows: group }
+  })
+}
+
+type SetupMetaProps = {
+  setup: TradeSetupDocument
+}
+
+const SetupMeta: React.FunctionComponent<SetupMetaProps> = ({ setup }) => {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const panelId = useId()
+  const open = anchor !== null
+
+  return (
+    <>
+      <MetaButton
+        type="button"
+        aria-label={`Details for ${setup.asset} ${setup.direction}`}
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        i
+      </MetaButton>
+      <Popover
+        id={panelId}
+        open={open}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        slotProps={{ paper: { sx: { borderRadius: 1, border: 1, borderColor: 'divider' } } }}
+      >
+        <MetaPanel>
+          <MetaRow>
+            <MetaKey>Status</MetaKey>
+            <MetaVal>{setup.status}</MetaVal>
+          </MetaRow>
+          <MetaRow>
+            <MetaKey>Confidence</MetaKey>
+            <MetaVal>{setup.confidence}</MetaVal>
+          </MetaRow>
+          <MetaRow>
+            <MetaKey>Geometry</MetaKey>
+            <MetaVal>{setup.completeness}</MetaVal>
+          </MetaRow>
+          {setup.timeframe ? (
+            <MetaRow>
+              <MetaKey>Timeframe</MetaKey>
+              <MetaVal>{setup.timeframe}</MetaVal>
+            </MetaRow>
+          ) : null}
+          <MetaRow>
+            <MetaKey>Source</MetaKey>
+            <MetaVal>
+              {setup.sourceChannel}
+              {setup.sourceMessageIds.length > 0 ? ` · ${setup.sourceMessageIds.join(', ')}` : null}
+            </MetaVal>
+          </MetaRow>
+          <MetaRow>
+            <MetaKey>Signal</MetaKey>
+            <MetaVal>{formatWhen(setup.sourceMessageAt)}</MetaVal>
+          </MetaRow>
+          <MetaRow>
+            <MetaKey>Revision</MetaKey>
+            <MetaVal>{setup.revision}</MetaVal>
+          </MetaRow>
+          {setup.note ? (
+            <MetaRow>
+              <MetaKey>Note</MetaKey>
+              <MetaVal>{setup.note}</MetaVal>
+            </MetaRow>
+          ) : null}
+        </MetaPanel>
+      </Popover>
+    </>
+  )
+}
+
+type SetupLineProps = {
+  setup: RankedSetup
+  onOpenTrade: (setup: RankedSetup) => void
+}
+
+const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, onOpenTrade }) => {
+  const incomplete = setup.completeness === 'incomplete'
+  const inZone = setup.position === 'inside'
+  const canOpen = setup.direction === 'long'
+  const profit = estimateTradeProfit({
+    direction: setup.direction,
+    entryLow: setup.entryLow,
+    entryHigh: setup.entryHigh,
+    stop: setup.stop,
+    targets: setup.targets,
+  })
+
+  return (
+    <SetupRow sx={{ opacity: incomplete ? 0.7 : 1 }}>
+      <Box>
+        <SideMark direction={setup.direction}>{setup.direction}</SideMark>
+        {incomplete ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', fontFamily: '"IBM Plex Mono", monospace', mt: 0.25 }}
+          >
+            incomplete
+          </Typography>
+        ) : null}
+      </Box>
+
+      <Box>
+        <Mono>
+          {formatPx(setup.entryLow)}–{formatPx(setup.entryHigh)}
+        </Mono>
+        <Box sx={{ display: { xs: 'grid', md: 'none' }, gap: 0.35, mt: 0.75 }}>
+          <Mono sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+            stop {setup.stop != null ? formatPx(setup.stop) : '—'}
+          </Mono>
+          <Mono sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+            {(setup.targets ?? []).length > 0
+              ? `→ ${(setup.targets ?? []).map(formatPx).join(' · ')}`
+              : 'targets —'}
+          </Mono>
+          {setup.position === 'unknown' ? (
+            <DistanceMark>—</DistanceMark>
+          ) : (
+            <DistanceMark emphasis={inZone}>
+              {setup.position}
+              {setup.position !== 'inside' ? ` ${formatPct(setup.distancePct)}` : ''}
+            </DistanceMark>
+          )}
+          {profit.ok ? (
+            <Mono sx={{ fontSize: '0.75rem', color: 'success.main', mt: 0.35 }}>
+              {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
+            </Mono>
+          ) : null}
+        </Box>
+      </Box>
+
+      <Box sx={{ display: { xs: 'none', md: 'block' } }}>
+        <Mono>{setup.stop != null ? formatPx(setup.stop) : '—'}</Mono>
+      </Box>
+
+      <Box sx={{ display: { xs: 'none', md: 'block' } }}>
+        <Mono>
+          {(setup.targets ?? []).length > 0 ? (setup.targets ?? []).map(formatPx).join(' · ') : '—'}
+        </Mono>
+      </Box>
+
+      <Box sx={{ display: { xs: 'none', md: 'block' } }}>
+        {setup.position === 'unknown' ? (
+          <DistanceMark>—</DistanceMark>
+        ) : (
+          <>
+            <DistanceMark emphasis={inZone}>{setup.position}</DistanceMark>
+            {setup.position !== 'inside' ? (
+              <Mono sx={{ display: 'block', color: 'text.secondary', fontSize: '0.75rem' }}>
+                {formatPct(setup.distancePct)}
+              </Mono>
+            ) : null}
+          </>
+        )}
+      </Box>
+
+      <Box sx={{ display: { xs: 'none', md: 'block' } }}>
+        {profit.ok ? (
+          <>
+            <Mono sx={{ color: 'success.main', fontWeight: 600 }}>
+              {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
+            </Mono>
+            <Mono sx={{ display: 'block', color: 'text.secondary', fontSize: '0.75rem' }}>
+              {formatRewardRiskRange(profit.range.rewardRiskLow, profit.range.rewardRiskHigh)}
+            </Mono>
+          </>
+        ) : (
+          <Mono sx={{ color: 'text.secondary' }}>—</Mono>
+        )}
+      </Box>
+
+      <RowActions
+        sx={{
+          width: '100%',
+          gridColumn: { xs: 3, md: 'auto' },
+          gridRow: { xs: 1, md: 'auto' },
+        }}
+      >
+        <OpenTradeButton
+          type="button"
+          disabled={!canOpen}
+          title={canOpen ? 'Preview spot order plan' : 'Spot short not supported yet'}
+          onClick={() => onOpenTrade(setup)}
+        >
+          Open trade
+        </OpenTradeButton>
+        <SetupMeta setup={setup} />
+      </RowActions>
+    </SetupRow>
+  )
+}
+
+export type SetupsDeskProps = {
+  signedIn: boolean
+  setups: TradeSetupDocument[]
+  spots: Record<string, SpotPriceResult>
+  exchanges: ExchangeDocument[]
+  loading: boolean
+  error: string | null
+  onLoginClick: () => void
+  onAddExchangeClick: () => void
+  onPlaceSpotOrderPlan: (
+    input: Omit<SubmitSpotOrderPlanInput, 'userId'>,
+  ) => Promise<SubmitSpotOrderPlanResult>
+  isPlacingSpotOrderPlan: boolean
+}
+
+export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
+  signedIn,
+  setups,
+  spots,
+  exchanges,
+  loading,
+  error,
+  onLoginClick,
+  onAddExchangeClick,
+  onPlaceSpotOrderPlan,
+  isPlacingSpotOrderPlan,
+}) => {
+  const [tradeSetup, setTradeSetup] = useState<RankedSetup | null>(null)
+
+  if (!signedIn) {
+    return (
+      <Alert severity="info">
+        Sign in to view trade setups.{' '}
+        <Box
+          component="button"
+          onClick={onLoginClick}
+          sx={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline' }}
+        >
+          Sign in
+        </Box>
+      </Alert>
+    )
+  }
+
+  if (loading) {
+    return <Typography color="text.secondary">Loading setups…</Typography>
+  }
+
+  if (error !== null) {
+    return <Alert severity="error">{error}</Alert>
+  }
+
+  const ranked = rankSetupsForDesk(setups, spots)
+  const groups = groupByAsset(ranked)
+
+  if (ranked.length === 0) {
+    return (
+      <Desk>
+        <Box>
+          <DeskTitle>Setups</DeskTitle>
+          <DeskLead>
+            No active or triggered setups. When Grok saves from Telegram, they show up here.
+          </DeskLead>
+        </Box>
+      </Desk>
+    )
+  }
+
+  return (
+    <Desk>
+      <Box>
+        <DeskTitle>Setups</DeskTitle>
+        <DeskLead>
+          Active entries by asset. Open trade builds a spot preview (ladder, stop, take-profits).
+        </DeskLead>
+      </Box>
+
+      <DeskTable>
+        <DeskColHeader aria-hidden>
+          <ColLabel>Side</ColLabel>
+          <ColLabel>Entry</ColLabel>
+          <ColLabel>Stop</ColLabel>
+          <ColLabel>Targets</ColLabel>
+          <ColLabel>Vs zone</ColLabel>
+          <ColLabel>Profit</ColLabel>
+          <ColLabel sx={{ textAlign: 'right' }}>Actions</ColLabel>
+        </DeskColHeader>
+
+        {groups.map((group) => (
+          <AssetBlock key={group.asset}>
+            <AssetHeader>
+              <AssetName>{group.asset}</AssetName>
+              <SpotReadout>
+                {group.spot !== null ? `spot ${formatPx(group.spot)}` : 'spot —'}
+                <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>
+                  /
+                </Box>
+                {group.rows.length} {group.rows.length === 1 ? 'setup' : 'setups'}
+              </SpotReadout>
+            </AssetHeader>
+            {group.rows.map((row) => (
+              <SetupLine key={row.id} setup={row} onOpenTrade={setTradeSetup} />
+            ))}
+          </AssetBlock>
+        ))}
+      </DeskTable>
+
+      <OpenTradeDialog
+        open={tradeSetup !== null}
+        setup={tradeSetup}
+        exchanges={exchanges}
+        onClose={() => setTradeSetup(null)}
+        onAddExchangeClick={() => {
+          setTradeSetup(null)
+          onAddExchangeClick()
+        }}
+        onPlaceSpotOrderPlan={onPlaceSpotOrderPlan}
+        isPlacingSpotOrderPlan={isPlacingSpotOrderPlan}
+      />
+    </Desk>
+  )
+}

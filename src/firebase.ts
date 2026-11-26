@@ -6,19 +6,29 @@ import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'fireba
 
 import { demoProjectId, emulatorHost, emulatorPorts, functionsRegion } from './data/emulatorPorts'
 
+/** True for `pnpm dev:local`; never set this for production builds. */
+export const usesEmulators: boolean = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
+
 function readConfig(): FirebaseOptions {
+  // Emulators are started with `--project demo-react-firebase-template`. Calling
+  // them with the production project id yields 404s that browsers surface as CORS.
+  const projectId = usesEmulators
+    ? demoProjectId
+    : (import.meta.env.VITE_FIREBASE_PROJECT_ID ?? demoProjectId)
+
   return {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? 'demo-api-key',
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? `${demoProjectId}.firebaseapp.com`,
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID ?? demoProjectId,
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? `${demoProjectId}.appspot.com`,
+    authDomain: usesEmulators
+      ? `${demoProjectId}.firebaseapp.com`
+      : (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? `${demoProjectId}.firebaseapp.com`),
+    projectId,
+    storageBucket: usesEmulators
+      ? `${demoProjectId}.appspot.com`
+      : (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? `${demoProjectId}.appspot.com`),
     messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID ?? '0',
     appId: import.meta.env.VITE_FIREBASE_APP_ID ?? '1:0:web:demo',
   }
 }
-
-/** True for `pnpm dev:local`; never set this for production builds. */
-export const usesEmulators: boolean = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true'
 
 export const firebaseApp: FirebaseApp = initializeApp(readConfig())
 export const firebaseAuth: Auth = getAuth(firebaseApp)

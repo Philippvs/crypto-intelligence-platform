@@ -1,14 +1,23 @@
 import { createRouter } from '@tanstack/react-router'
 
+import { exchangesRoute } from './routes/exchanges'
 import { homeRoute } from './routes/home'
 import { loginRoute } from './routes/login'
+import { paperTradingRoute } from './routes/paperTrading'
 import { rootRoute } from './routes/root'
 import { RouteError } from './routes/routeError'
+import { setupsRoute } from './routes/setups'
 
 export const router = createRouter({
   scrollRestoration: true,
   defaultErrorComponent: RouteError,
-  routeTree: rootRoute.addChildren([homeRoute, loginRoute]),
+  routeTree: rootRoute.addChildren([
+    homeRoute,
+    loginRoute,
+    setupsRoute,
+    exchangesRoute,
+    paperTradingRoute,
+  ]),
 })
 
 declare module '@tanstack/react-router' {
