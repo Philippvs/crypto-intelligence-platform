@@ -14,6 +14,7 @@ node_modules
 dist
 dist-ssr
 functions/lib
+functions/scripts/.telegram-login-state.json
 *.local
 .env
 .env.*
@@ -39,3 +40,8 @@ coverage
 playwright-report/
 test-results/
 blob-report/
+
+# Agent session residue / local skill dumps (do not re-vendor into this repo)
+.superpowers/
+/skills-lock.json
+docs/superpowers/plans/

@@ -2,7 +2,7 @@
 
 > **Paper Place / brackets:** superseded for executable Paper placement by
 > [`docs/superpowers/specs/2026-11-26-paper-bracket-orders-design.md`](superpowers/specs/2026-11-26-paper-bracket-orders-design.md)
-> and plan [`docs/superpowers/plans/2026-11-26-paper-bracket-orders.md`](superpowers/plans/2026-11-26-paper-bracket-orders.md).
+> (tickets live in Linear).
 > This doc remains the source for the preview plan builder and OKX preview connections.
 
 **Audience:** desk user reviewing a setup before live OKX spot.
