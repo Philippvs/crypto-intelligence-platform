@@ -39,7 +39,7 @@ export type PlacePaperBracketInput = {
   asset: string
   quoteCurrency: string
   direction: 'long'
-  plan: Record<string, unknown>
+  plan: unknown
 }
 
 export async function placePaperBracket(input: PlacePaperBracketInput): Promise<PaperBracket> {
