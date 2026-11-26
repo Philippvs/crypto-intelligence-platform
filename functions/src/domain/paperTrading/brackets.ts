@@ -73,6 +73,11 @@ export const spotOrderPlanOkSchema = v.object({
 
 export type SpotOrderPlanOkParsed = v.InferOutput<typeof spotOrderPlanOkSchema>
 
+export type PaperBracketActivationLot = {
+  qty: string
+  eligibleAfterOpenTime: number
+}
+
 export type PaperBracketStop = {
   triggerPx: string
   rule: 'from_setup' | 'floor_minus_1pct'
@@ -80,6 +85,7 @@ export type PaperBracketStop = {
   activatedQty: string
   filledQty: string
   workingOrderId: string | null
+  activationLots: PaperBracketActivationLot[]
 }
 
 export type PaperBracketTakeProfit = {
@@ -89,6 +95,7 @@ export type PaperBracketTakeProfit = {
   activatedQty: string
   filledQty: string
   workingOrderId: string | null
+  activationLots: PaperBracketActivationLot[]
 }
 
 export type PaperBracketStatus = 'OPEN' | 'CLOSED' | 'CANCELLED'
@@ -218,62 +225,151 @@ function workingLegQty(activatedQty: string, filledQty: string): string {
   return moneyCmp(working, '0') > 0 ? working : '0'
 }
 
-function syncStopWorkingOrder(
+function moneyMinNonNegative(a: string, b: string): string {
+  return moneyCmp(a, b) <= 0 ? a : b
+}
+
+type ExitOrderCloseReason = 'FILLED' | 'OCO_CANCELLED' | 'UNCHANGED'
+
+function closeExitOrder(
   order: PaperOrder,
-  protectedBase: string,
-  options: ActivateBracketOnEntryFillOptions | undefined,
+  reason: ExitOrderCloseReason,
+  updatedAt: string | undefined,
 ): PaperOrder {
-  if (moneyCmp(protectedBase, '0') <= 0) {
-    if (order.status === 'CONDITIONAL') return order
+  if (reason === 'UNCHANGED' || order.status === 'CONDITIONAL') {
+    return order
+  }
+  if (reason === 'FILLED') {
     return {
       ...order,
-      status: 'CANCELLED',
-      quantity: '0',
-      reservedQuantity: undefined,
-      cancelledAt: options?.updatedAt ?? order.cancelledAt,
+      status: 'FILLED',
+      reservedQuantity: '0',
+      filledAt: updatedAt ?? order.filledAt,
     }
   }
+  return {
+    ...order,
+    status: 'CANCELLED',
+    quantity: '0',
+    reservedQuantity: '0',
+    cancelledAt: updatedAt ?? order.cancelledAt,
+  }
+}
 
-  const promoted: PaperOrder = {
+function openStopOrder(order: PaperOrder, protectedBase: string): PaperOrder {
+  return {
     ...order,
     status: 'OPEN',
     quantity: protectedBase,
     reservedQuantity: protectedBase,
   }
-  if (options?.activationCandleOpenTime !== undefined) {
-    return { ...promoted, exitEligibleAfterOpenTime: options.activationCandleOpenTime }
-  }
-  return promoted
 }
 
-function syncTakeProfitWorkingOrder(
-  order: PaperOrder,
-  activatedQty: string,
-  filledQty: string,
-  options: ActivateBracketOnEntryFillOptions | undefined,
-): PaperOrder {
-  const working = workingLegQty(activatedQty, filledQty)
-  if (!moneyIsPositive(activatedQty) || moneyCmp(working, '0') <= 0) {
-    if (order.status === 'CONDITIONAL') return order
-    return {
-      ...order,
-      status: 'CANCELLED',
-      quantity: '0',
-      reservedQuantity: undefined,
-      cancelledAt: options?.updatedAt ?? order.cancelledAt,
+function openTakeProfitOrder(order: PaperOrder, workingQty: string): PaperOrder {
+  return {
+    ...order,
+    status: 'OPEN',
+    quantity: workingQty,
+    reservedQuantity: '0',
+  }
+}
+
+function appendActivationLot(
+  lots: PaperBracketActivationLot[],
+  qty: string,
+  eligibleAfterOpenTime: number,
+): PaperBracketActivationLot[] {
+  if (!moneyIsPositive(qty)) return lots
+  return [...lots, { qty, eligibleAfterOpenTime }]
+}
+
+function bookOcoSupersededTpLeg(
+  tp: PaperBracketTakeProfit,
+  bookedQty: string,
+): PaperBracketTakeProfit {
+  if (!moneyIsPositive(bookedQty)) return tp
+  return { ...tp, filledQty: moneyAdd(tp.filledQty, bookedQty) }
+}
+
+type ReconcileOcoOrdersInput = {
+  bracket: PaperBracket
+  orders: PaperOrder[]
+  protectedBase: string
+  updatedAt: string
+  /** Stop leg just finished trading (working hit zero from stop fills). */
+  stopLegCompleted?: boolean
+  /** TP leg id that just finished trading on its own fill. */
+  filledTakeProfitId?: string
+}
+
+function reconcileOcoOrders(input: ReconcileOcoOrdersInput): {
+  bracket: PaperBracket
+  orders: PaperOrder[]
+} {
+  const { protectedBase, updatedAt } = input
+  let bracket = input.bracket
+  let orders = input.orders
+
+  const stopWorking = workingLegQty(bracket.stop.activatedQty, bracket.stop.filledQty)
+  const stopOrderId = bracket.stop.workingOrderId
+  if (stopOrderId) {
+    const stopOrder = orders.find((order) => order.id === stopOrderId)
+    if (stopOrder) {
+      if (
+        moneyCmp(protectedBase, '0') > 0 &&
+        moneyCmp(stopWorking, '0') > 0 &&
+        stopOrder.status !== 'FILLED'
+      ) {
+        orders = replaceOrder(orders, stopOrderId, openStopOrder(stopOrder, protectedBase))
+      } else if (input.stopLegCompleted) {
+        orders = replaceOrder(orders, stopOrderId, closeExitOrder(stopOrder, 'FILLED', updatedAt))
+      } else if (stopOrder.status === 'OPEN') {
+        orders = replaceOrder(
+          orders,
+          stopOrderId,
+          closeExitOrder(stopOrder, 'OCO_CANCELLED', updatedAt),
+        )
+      }
     }
   }
 
-  const promoted: PaperOrder = {
-    ...order,
-    status: 'OPEN',
-    quantity: working,
-    reservedQuantity: undefined,
+  let takeProfits = bracket.takeProfits
+  for (const tp of takeProfits) {
+    if (!tp.workingOrderId) continue
+    const tpOrder = orders.find((order) => order.id === tp.workingOrderId)
+    if (!tpOrder || tpOrder.status === 'CONDITIONAL') continue
+
+    const working = workingLegQty(tp.activatedQty, tp.filledQty)
+    if (moneyCmp(working, '0') <= 0) {
+      const reason = tp.id === input.filledTakeProfitId ? 'FILLED' : 'OCO_CANCELLED'
+      orders = replaceOrder(orders, tp.workingOrderId, closeExitOrder(tpOrder, reason, updatedAt))
+      continue
+    }
+
+    if (moneyCmp(protectedBase, '0') <= 0) {
+      takeProfits = takeProfits.map((row) =>
+        row.id === tp.id ? bookOcoSupersededTpLeg(row, working) : row,
+      )
+      orders = replaceOrder(
+        orders,
+        tp.workingOrderId,
+        closeExitOrder(
+          tpOrder,
+          tp.id === input.filledTakeProfitId ? 'FILLED' : 'OCO_CANCELLED',
+          updatedAt,
+        ),
+      )
+      continue
+    }
+
+    const displayQty = moneyMinNonNegative(working, protectedBase)
+    orders = replaceOrder(orders, tp.workingOrderId, openTakeProfitOrder(tpOrder, displayQty))
   }
-  if (options?.activationCandleOpenTime !== undefined) {
-    return { ...promoted, exitEligibleAfterOpenTime: options.activationCandleOpenTime }
+
+  return {
+    bracket: { ...bracket, takeProfits, updatedAt },
+    orders,
   }
-  return promoted
 }
 
 export function activateBracketOnEntryFill(
@@ -287,6 +383,7 @@ export function activateBracketOnEntryFill(
   }
 
   const updatedAt = options?.updatedAt ?? bracket.updatedAt
+  const eligibleAfterOpenTime = options?.activationCandleOpenTime ?? 0
   const filledBase = moneyAdd(bracket.filledBase, fillQty)
   const stopActivated = moneyAdd(bracket.stop.activatedQty, fillQty)
   const tpShares = splitProportionalAcrossTakeProfits(
@@ -298,19 +395,30 @@ export function activateBracketOnEntryFill(
   const takeProfits = bracket.takeProfits.map((tp, index) => ({
     ...tp,
     activatedQty: moneyAdd(tp.activatedQty, tpShares[index] ?? '0'),
+    activationLots: appendActivationLot(
+      tp.activationLots ?? [],
+      tpShares[index] ?? '0',
+      eligibleAfterOpenTime,
+    ),
   }))
+
+  const stopBlock = {
+    ...bracket.stop,
+    activatedQty: stopActivated,
+    activationLots: appendActivationLot(
+      bracket.stop.activationLots ?? [],
+      fillQty,
+      eligibleAfterOpenTime,
+    ),
+  }
 
   const protectedBase = moneySub(filledBase, bracket.exitedBase)
   let nextOrders = orders
-  const stopOrderId = bracket.stop.workingOrderId
-  if (stopOrderId) {
+  const stopOrderId = stopBlock.workingOrderId
+  if (stopOrderId && moneyCmp(protectedBase, '0') > 0) {
     const stopOrder = orders.find((order) => order.id === stopOrderId)
     if (stopOrder) {
-      nextOrders = replaceOrder(
-        nextOrders,
-        stopOrderId,
-        syncStopWorkingOrder(stopOrder, protectedBase, options),
-      )
+      nextOrders = replaceOrder(nextOrders, stopOrderId, openStopOrder(stopOrder, protectedBase))
     }
   }
 
@@ -318,18 +426,16 @@ export function activateBracketOnEntryFill(
     if (!tp.workingOrderId) continue
     const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
     if (!tpOrder) continue
-    nextOrders = replaceOrder(
-      nextOrders,
-      tp.workingOrderId,
-      syncTakeProfitWorkingOrder(tpOrder, tp.activatedQty, tp.filledQty, options),
-    )
+    const working = workingLegQty(tp.activatedQty, tp.filledQty)
+    if (moneyCmp(working, '0') <= 0) continue
+    nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, working))
   }
 
   return {
     bracket: {
       ...bracket,
       filledBase,
-      stop: { ...bracket.stop, activatedQty: stopActivated },
+      stop: stopBlock,
       takeProfits,
       updatedAt,
     },
@@ -345,68 +451,6 @@ function clampExitFillQty(filledBase: string, exitedBase: string, fillQty: strin
   return fillQty
 }
 
-function trimTakeProfitWorkingToBudget(
-  orders: PaperOrder[],
-  takeProfits: PaperBracketTakeProfit[],
-  budget: string,
-  cancelledAt: string | undefined,
-): { orders: PaperOrder[]; takeProfits: PaperBracketTakeProfit[] } {
-  if (moneyCmp(budget, '0') <= 0) {
-    let nextOrders = orders
-    const nextTakeProfits = takeProfits.map((tp) => {
-      if (!tp.workingOrderId) return tp
-      const order = nextOrders.find((entry) => entry.id === tp.workingOrderId)
-      if (!order || order.status !== 'OPEN') return tp
-      nextOrders = replaceOrder(nextOrders, tp.workingOrderId, {
-        ...order,
-        status: 'CANCELLED',
-        quantity: '0',
-        reservedQuantity: undefined,
-        cancelledAt,
-      })
-      return tp
-    })
-    return { orders: nextOrders, takeProfits: nextTakeProfits }
-  }
-
-  let remaining = budget
-  let nextOrders = orders
-  for (let i = takeProfits.length - 1; i >= 0; i--) {
-    const tp = takeProfits[i]
-    if (!tp.workingOrderId) continue
-    const order = nextOrders.find((entry) => entry.id === tp.workingOrderId)
-    if (!order || order.status !== 'OPEN') continue
-
-    const working = workingLegQty(tp.activatedQty, tp.filledQty)
-    if (moneyCmp(working, '0') <= 0) continue
-
-    if (moneyCmp(working, remaining) <= 0) {
-      remaining = moneySub(remaining, working)
-      continue
-    }
-
-    if (moneyCmp(remaining, '0') <= 0) {
-      nextOrders = replaceOrder(nextOrders, tp.workingOrderId, {
-        ...order,
-        status: 'CANCELLED',
-        quantity: '0',
-        reservedQuantity: undefined,
-        cancelledAt,
-      })
-      continue
-    }
-
-    nextOrders = replaceOrder(nextOrders, tp.workingOrderId, {
-      ...order,
-      quantity: remaining,
-      reservedQuantity: undefined,
-    })
-    remaining = '0'
-  }
-
-  return { orders: nextOrders, takeProfits }
-}
-
 export function applyOcoAfterExitFill(
   bracket: PaperBracket,
   orders: PaperOrder[],
@@ -418,104 +462,74 @@ export function applyOcoAfterExitFill(
     throw new Error('fill_qty_must_be_positive')
   }
 
-  const appliedFillQty = clampExitFillQty(bracket.filledBase, bracket.exitedBase, fillQty)
-  if (!moneyIsPositive(appliedFillQty)) {
-    return { bracket, orders, appliedFillQty: '0' }
-  }
-
-  const exitedBase = moneyAdd(bracket.exitedBase, appliedFillQty)
-  let nextOrders = orders
-  const cancelledAt = bracket.updatedAt
+  const updatedAt = bracket.updatedAt
+  let appliedFillQty = clampExitFillQty(bracket.filledBase, bracket.exitedBase, fillQty)
 
   if (leg === 'TAKE_PROFIT') {
     const tpIndex = bracket.takeProfits.findIndex((tp) => tp.id === takeProfitId)
     if (tpIndex < 0) {
       throw new Error('take_profit_not_found')
     }
+    const legWorking = workingLegQty(
+      bracket.takeProfits[tpIndex].activatedQty,
+      bracket.takeProfits[tpIndex].filledQty,
+    )
+    appliedFillQty = moneyMinNonNegative(appliedFillQty, legWorking)
+  }
 
+  if (!moneyIsPositive(appliedFillQty)) {
+    return { bracket, orders, appliedFillQty: '0' }
+  }
+
+  const exitedBase = moneyAdd(bracket.exitedBase, appliedFillQty)
+  const protectedBase = moneySub(bracket.filledBase, exitedBase)
+
+  if (leg === 'TAKE_PROFIT') {
+    const tpIndex = bracket.takeProfits.findIndex((tp) => tp.id === takeProfitId)
     const takeProfits = bracket.takeProfits.map((tp, index) =>
       index === tpIndex ? { ...tp, filledQty: moneyAdd(tp.filledQty, appliedFillQty) } : tp,
     )
-    const tp = takeProfits[tpIndex]
-
-    if (tp.workingOrderId) {
-      const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
-      if (tpOrder) {
-        nextOrders = replaceOrder(
-          nextOrders,
-          tp.workingOrderId,
-          syncTakeProfitWorkingOrder(tpOrder, tp.activatedQty, tp.filledQty, undefined),
-        )
-      }
+    const nextBracket = {
+      ...bracket,
+      exitedBase,
+      takeProfits,
+      updatedAt,
     }
-
-    const protectedBase = moneySub(bracket.filledBase, exitedBase)
-    const stopOrderId = bracket.stop.workingOrderId
-    if (stopOrderId) {
-      const stopOrder = nextOrders.find((order) => order.id === stopOrderId)
-      if (stopOrder && stopOrder.status === 'OPEN') {
-        if (moneyCmp(protectedBase, '0') <= 0) {
-          nextOrders = replaceOrder(nextOrders, stopOrderId, {
-            ...stopOrder,
-            status: 'CANCELLED',
-            quantity: '0',
-            reservedQuantity: undefined,
-            cancelledAt,
-          })
-        } else {
-          nextOrders = replaceOrder(nextOrders, stopOrderId, {
-            ...stopOrder,
-            quantity: protectedBase,
-            reservedQuantity: protectedBase,
-          })
-        }
-      }
-    }
-
-    return {
-      bracket: {
-        ...bracket,
-        exitedBase,
-        takeProfits,
-        updatedAt: cancelledAt,
-      },
-      orders: nextOrders,
-      appliedFillQty,
-    }
+    const tpLegCompleted =
+      moneyCmp(
+        workingLegQty(takeProfits[tpIndex].activatedQty, takeProfits[tpIndex].filledQty),
+        '0',
+      ) <= 0
+    const reconciled = reconcileOcoOrders({
+      bracket: nextBracket,
+      orders,
+      protectedBase,
+      updatedAt,
+      filledTakeProfitId: tpLegCompleted ? takeProfitId : undefined,
+    })
+    return { ...reconciled, appliedFillQty }
   }
 
   const stopFilledQty = moneyAdd(bracket.stop.filledQty, appliedFillQty)
-  let takeProfits = bracket.takeProfits
+  const stopLegCompleted =
+    moneyCmp(workingLegQty(bracket.stop.activatedQty, stopFilledQty), '0') <= 0 ||
+    moneyCmp(protectedBase, '0') <= 0
 
-  const protectedBase = moneySub(bracket.filledBase, exitedBase)
-  const stopOrderId = bracket.stop.workingOrderId
-  if (stopOrderId) {
-    const stopOrder = nextOrders.find((order) => order.id === stopOrderId)
-    if (stopOrder) {
-      nextOrders = replaceOrder(
-        nextOrders,
-        stopOrderId,
-        syncStopWorkingOrder(stopOrder, protectedBase, undefined),
-      )
-    }
+  const nextBracket = {
+    ...bracket,
+    exitedBase,
+    stop: { ...bracket.stop, filledQty: stopFilledQty },
+    updatedAt,
   }
-  const stopWorking = workingLegQty(bracket.stop.activatedQty, stopFilledQty)
-  const tpBudget = moneySub(protectedBase, stopWorking)
-  const trimmed = trimTakeProfitWorkingToBudget(nextOrders, takeProfits, tpBudget, cancelledAt)
-  nextOrders = trimmed.orders
-  takeProfits = trimmed.takeProfits
 
-  return {
-    bracket: {
-      ...bracket,
-      exitedBase,
-      stop: { ...bracket.stop, filledQty: stopFilledQty },
-      takeProfits,
-      updatedAt: cancelledAt,
-    },
-    orders: nextOrders,
-    appliedFillQty,
-  }
+  const reconciled = reconcileOcoOrders({
+    bracket: nextBracket,
+    orders,
+    protectedBase,
+    updatedAt,
+    stopLegCompleted,
+  })
+  return { ...reconciled, appliedFillQty }
 }
 
 export function afterCancelEntry(bracket: PaperBracket, cancelledOrderId: string): PaperBracket {

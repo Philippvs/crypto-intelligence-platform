@@ -210,6 +210,7 @@ const bracketFixture = {
     activatedQty: '0',
     filledQty: '0',
     workingOrderId: 'stop-1',
+    activationLots: [],
   },
   takeProfits: [
     {
@@ -219,6 +220,7 @@ const bracketFixture = {
       activatedQty: '0',
       filledQty: '0',
       workingOrderId: 'tp-order-1',
+      activationLots: [],
     },
     {
       id: 'tp-2',
@@ -227,6 +229,7 @@ const bracketFixture = {
       activatedQty: '0',
       filledQty: '0',
       workingOrderId: 'tp-order-2',
+      activationLots: [],
     },
   ],
   createdAt: '2026-11-26T12:00:00.000Z',
@@ -306,11 +309,12 @@ test('activateBracketOnEntryFill — partial entry activation (table)', () => {
     assert.equal(stopOrder.status, 'OPEN')
     assert.equal(stopOrder.quantity, row.wantFilled)
     assert.equal(stopOrder.reservedQuantity, row.wantFilled)
-    assert.equal(stopOrder.exitEligibleAfterOpenTime, 1_700_000_000_000)
+    assert.equal(bracket.stop.activationLots.length, 1)
+    assert.equal(bracket.stop.activationLots[0].eligibleAfterOpenTime, 1_700_000_000_000)
 
     const tpOrders = orders.filter((order) => order.role === 'TAKE_PROFIT')
     assert.equal(
-      tpOrders.every((order) => order.status === 'OPEN' && order.reservedQuantity === undefined),
+      tpOrders.every((order) => order.status === 'OPEN' && order.reservedQuantity === '0'),
       true,
     )
   }
@@ -340,6 +344,58 @@ test('applyOcoAfterExitFill — TP shrinks stop; stop cancels TPs (table)', () =
   assert.equal(bracket.exitedBase, '4')
   assert.equal(bracket.stop.filledQty, '3')
   assert.equal(orders.find((order) => order.id === 'tp-order-2').status, 'CANCELLED')
+  assert.equal(orders.find((order) => order.id === 'stop-1').status, 'FILLED')
+})
+
+test('stop then later entry does not reopen superseded TP slices', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2'))
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'STOP', '2'))
+
+  assert.equal(bracket.takeProfits[0].filledQty, '1')
+  assert.equal(bracket.takeProfits[1].filledQty, '1')
+  assert.equal(orders.find((order) => order.id === 'tp-order-1').status, 'CANCELLED')
+
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2', {
+    activationCandleOpenTime: 1_700_000_100_000,
+  }))
+
+  assert.equal(bracket.filledBase, '4')
+  assert.equal(bracket.stop.activatedQty, '4')
+  const tpSum = bracket.takeProfits.reduce((sum, tp) => sum + Number(workingTpQty(tp)), 0)
+  assert.equal(tpSum, 2)
+  assert.equal(orders.find((order) => order.id === 'tp-order-1').quantity, '1')
+  assert.equal(orders.find((order) => order.id === 'tp-order-2').quantity, '1')
+  assert.equal(bracket.stop.activationLots.length, 2)
+})
+
+test('TP oversize clamp and sibling trim under protectedBase', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '4'))
+
+  const attempted = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '4', 'tp-1')
+  assert.equal(attempted.appliedFillQty, '2')
+  assert.equal(attempted.bracket.takeProfits[0].filledQty, '2')
+  assert.equal(attempted.orders.find((order) => order.id === 'tp-order-1').status, 'FILLED')
+  assert.equal(attempted.bracket.exitedBase, '2')
+  assert.equal(attempted.orders.find((order) => order.id === 'stop-1').quantity, '2')
+  assert.equal(attempted.orders.find((order) => order.id === 'tp-order-2').quantity, '2')
+})
+
+test('activationLots append on two activations', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket } = activateBracketOnEntryFill(bracket, orders, '1', {
+    activationCandleOpenTime: 100,
+  }))
+  ;({ bracket } = activateBracketOnEntryFill(bracket, orders, '1', {
+    activationCandleOpenTime: 200,
+  }))
+  assert.equal(bracket.stop.activationLots.length, 2)
+  assert.deepEqual(bracket.stop.activationLots[0], { qty: '1', eligibleAfterOpenTime: 100 })
+  assert.deepEqual(bracket.stop.activationLots[1], { qty: '1', eligibleAfterOpenTime: 200 })
 })
 
 test('A7 — partial entry, TP, then more entry keeps exitedBase <= filledBase', () => {
@@ -396,4 +452,8 @@ test('afterCancelEntry marks CANCELLED when no fills and last entry removed', ()
 
 function moneyCmpLe(a, b) {
   return Number(a) <= Number(b)
+}
+
+function workingTpQty(tp) {
+  return Number(tp.activatedQty) - Number(tp.filledQty)
 }

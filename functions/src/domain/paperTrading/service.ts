@@ -301,6 +301,7 @@ export function createPaperTradingService(deps: {
           activatedQty: '0',
           filledQty: '0',
           workingOrderId: tpOrderId,
+          activationLots: [],
         }
       })
 
@@ -328,6 +329,7 @@ export function createPaperTradingService(deps: {
           activatedQty: '0',
           filledQty: '0',
           workingOrderId: stopOrderId,
+          activationLots: [],
         },
         takeProfits,
         createdAt: nowIso,
