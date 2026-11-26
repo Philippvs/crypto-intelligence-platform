@@ -64,6 +64,10 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow write: if false;
       }
+      match /paperBrackets/{bracketId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
     }
 
     // Domain data: signed-in read for Cetus dashboard; writes only via Admin SDK.
