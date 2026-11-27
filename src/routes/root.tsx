@@ -1,4 +1,5 @@
 import type * as React from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Outlet, createRootRoute, useNavigate, useRouterState } from '@tanstack/react-router'
 
 import { useAuth } from '../auth/AuthProvider'
@@ -17,6 +18,7 @@ const RootRoute: React.FunctionComponent = () => {
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const signOut = useSignOut()
+  const queryClient = useQueryClient()
   const activeNav = navFromPathname(pathname)
 
   return (
@@ -45,6 +47,9 @@ const RootRoute: React.FunctionComponent = () => {
             void navigate({ to: '/' })
           },
         })
+      }}
+      onRefresh={async () => {
+        await queryClient.invalidateQueries()
       }}
     >
       <Outlet />

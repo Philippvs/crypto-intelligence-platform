@@ -32,13 +32,23 @@ export const LoginPage: React.FunctionComponent<LoginPageProps> = ({
   }
 
   return (
-    <Paper sx={{ p: 3, maxWidth: 420, mx: 'auto' }}>
+    <Paper
+      elevation={0}
+      sx={{
+        p: { xs: 2.5, sm: 3 },
+        maxWidth: 420,
+        mx: 'auto',
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 1,
+      }}
+    >
       <Stack component="form" spacing={2} onSubmit={onSubmit}>
         <Typography variant="h1" sx={{ fontSize: '1.5rem' }}>
           Sign in
         </Typography>
         {showDemoHint ? (
-          <Typography color="text.secondary">
+          <Typography color="text.secondary" variant="body2">
             Local demo: demo@example.com / password123 (after `pnpm seed` / `pnpm dev:local`)
           </Typography>
         ) : null}

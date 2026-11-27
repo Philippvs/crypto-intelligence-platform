@@ -2,7 +2,7 @@ import { createTheme } from '@mui/material/styles'
 
 /**
  * Cetus research desk: cool paper, ink type, sparse blue accent.
- * Numbers speak in mono; narrative in serif.
+ * Brand/titles in Fraunces; UI in Plex Sans; numbers in Plex Mono.
  */
 export const theme = createTheme({
   palette: {
@@ -42,7 +42,7 @@ export const theme = createTheme({
     divider: '#c8ced6',
   },
   typography: {
-    fontFamily: '"Fraunces", "Georgia", serif',
+    fontFamily: '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif',
     h1: {
       fontFamily: '"Fraunces", "Georgia", serif',
       fontSize: '2.25rem',
@@ -62,14 +62,14 @@ export const theme = createTheme({
       fontWeight: 500,
     },
     body1: {
-      fontFamily: '"Fraunces", "Georgia", serif',
-      fontSize: '1.05rem',
-      lineHeight: 1.55,
+      fontFamily: '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif',
+      fontSize: '1rem',
+      lineHeight: 1.5,
     },
     body2: {
-      fontFamily: '"Fraunces", "Georgia", serif',
-      fontSize: '0.95rem',
-      lineHeight: 1.5,
+      fontFamily: '"IBM Plex Sans", "Helvetica Neue", Arial, sans-serif',
+      fontSize: '0.925rem',
+      lineHeight: 1.45,
     },
     button: {
       fontFamily: '"IBM Plex Mono", "Menlo", monospace',
@@ -93,10 +93,17 @@ export const theme = createTheme({
   components: {
     MuiCssBaseline: {
       styleOverrides: {
+        html: {
+          height: '100%',
+        },
         body: {
+          minHeight: '100%',
           backgroundImage:
             'radial-gradient(ellipse 120% 80% at 10% -20%, #dde5ee 0%, transparent 55%), radial-gradient(ellipse 80% 60% at 100% 0%, #e4ebe6 0%, transparent 45%)',
           backgroundAttachment: 'fixed',
+        },
+        '#root': {
+          minHeight: '100%',
         },
       },
     },
