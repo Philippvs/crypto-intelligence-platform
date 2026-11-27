@@ -3,7 +3,6 @@ import type { QueryClient } from '@tanstack/react-query'
 export type QueryVisibility = 'public' | 'private'
 
 export const queryRootVisibility = {
-  health: 'public',
   userProfile: 'private',
   analyses: 'private',
   analyzedAssets: 'private',
