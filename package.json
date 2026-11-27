@@ -27,7 +27,7 @@
     "test:e2e:install": "playwright install chromium",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:functions",
     "verify:e2e": "pnpm verify && pnpm test:e2e",
-    "deploy": "pnpm build && firebase deploy --only hosting"
+    "deploy": "node -e \"if(!process.env.VITE_FIREBASE_API_KEY||process.env.VITE_FIREBASE_API_KEY==='demo-api-key'){console.error('Refusing deploy: set VITE_FIREBASE_* for cryptointelligenceplatform');process.exit(1)}\" && rm -rf .firebase/hosting.*.cache && pnpm build && firebase deploy --only hosting --project cryptointelligenceplatform"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
