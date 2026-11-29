@@ -19,7 +19,9 @@ export type TelegramAuthConfig = {
   session: string
 }
 
-function isTelegramAuthConfigured(auth: TelegramAuthConfig | undefined): auth is TelegramAuthConfig {
+function isTelegramAuthConfigured(
+  auth: TelegramAuthConfig | undefined,
+): auth is TelegramAuthConfig {
   return (
     auth !== undefined &&
     Number.isFinite(auth.apiId) &&

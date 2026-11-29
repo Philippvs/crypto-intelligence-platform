@@ -176,7 +176,9 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
           </MetricList>
         </>
       ) : (
-        <ProfitMeta>No take-profit levels — add targets on the setup, or set Sells above 0.</ProfitMeta>
+        <ProfitMeta>
+          No take-profit levels — add targets on the setup, or set Sells above 0.
+        </ProfitMeta>
       )}
 
       <PlanStack>
@@ -213,9 +215,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
           <SectionHead>
             <SectionTitle>Sells</SectionTitle>
             <SectionMeta>
-              {sellsLowToHigh.length > 0
-                ? `${sellsLowToHigh.length} · limit · even size`
-                : 'none'}
+              {sellsLowToHigh.length > 0 ? `${sellsLowToHigh.length} · limit · even size` : 'none'}
             </SectionMeta>
           </SectionHead>
           {sellsLowToHigh.length === 0 ? (
@@ -275,9 +275,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
           {plan.warnings.includes('stop_nudged_off_floor')
             ? ' · stop nudged 1% under entry floor'
             : null}
-          {plan.warnings.includes('missing_stop')
-            ? ' · no setup stop, using floor −1%'
-            : null}
+          {plan.warnings.includes('missing_stop') ? ' · no setup stop, using floor −1%' : null}
           {venue === 'okx'
             ? ' · OKX preview only — documented acceptance does not guarantee fill'
             : null}

@@ -9,6 +9,8 @@ import { useTradeSetups } from '../hooks/useTradeSetups'
 export type SetupsPageProps = {
   signedIn: boolean
   userId: string | null
+  showIncomplete: boolean
+  onShowIncompleteChange: (show: boolean) => void
   onLoginClick: () => void
   onAddExchangeClick: () => void
 }
@@ -16,6 +18,8 @@ export type SetupsPageProps = {
 export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
   signedIn,
   userId,
+  showIncomplete,
+  onShowIncompleteChange,
   onLoginClick,
   onAddExchangeClick,
 }) => {
@@ -32,6 +36,7 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
       setups={setups}
       spots={spotsQuery.data ?? {}}
       exchanges={exchangesQuery.data ?? []}
+      showIncomplete={showIncomplete}
       loading={setupsQuery.isLoading || (assets.length > 0 && spotsQuery.isLoading)}
       error={
         setupsQuery.error instanceof Error
@@ -40,6 +45,7 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
             ? spotsQuery.error.message
             : null
       }
+      onShowIncompleteChange={onShowIncompleteChange}
       onLoginClick={onLoginClick}
       onAddExchangeClick={onAddExchangeClick}
       onPlaceSpotOrderPlan={(input) => placeSpotOrderPlan.mutateAsync(input)}

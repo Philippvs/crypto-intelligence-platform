@@ -12,10 +12,7 @@ export type TelegramClientAuth = {
 }
 
 export type TelegramChannelClient = {
-  fetchChannelMessages: (input: {
-    channel: string
-    limit: number
-  }) => Promise<TelegramMessageHit[]>
+  fetchChannelMessages: (input: { channel: string; limit: number }) => Promise<TelegramMessageHit[]>
 }
 
 /** True when the ref is a numeric id or @username (not a display title). */
@@ -43,7 +40,9 @@ export function matchDialogByTitle(dialogs: Dialog[], titleQuery: string): Dialo
   const needle = normalizeTitle(titleQuery)
   if (needle.length === 0) return null
 
-  const withTitle = dialogs.filter((dialog) => typeof dialog.title === 'string' && dialog.title.length > 0)
+  const withTitle = dialogs.filter(
+    (dialog) => typeof dialog.title === 'string' && dialog.title.length > 0,
+  )
   const exact = withTitle.filter((dialog) => normalizeTitle(dialog.title!) === needle)
   if (exact.length === 1) return exact[0]!
   if (exact.length > 1) {

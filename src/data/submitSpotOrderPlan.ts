@@ -30,9 +30,7 @@ export type SubmitSpotOrderPlanUnsupported = {
   reason: 'okx_preview_only'
 }
 
-export type SubmitSpotOrderPlanResult =
-  | SubmitSpotOrderPlanAccepted
-  | SubmitSpotOrderPlanUnsupported
+export type SubmitSpotOrderPlanResult = SubmitSpotOrderPlanAccepted | SubmitSpotOrderPlanUnsupported
 
 export type SubmitSpotOrderPlanDeps = {
   ensurePaperAccount: typeof ensurePaperAccount

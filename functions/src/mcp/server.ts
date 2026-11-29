@@ -122,9 +122,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         const result = await deps.telegramService.fetchAndStoreChannelMessages({ channel, limit })
         return jsonToolResult(result)
       } catch (error) {
-        return errorToolResult(
-          error instanceof Error ? error.message : 'Telegram fetch failed',
-        )
+        return errorToolResult(error instanceof Error ? error.message : 'Telegram fetch failed')
       }
     },
   )

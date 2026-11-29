@@ -54,9 +54,7 @@ export const tradeSetupInputSchema = v.object({
   sourceMessageIds: v.pipe(
     v.array(v.union([v.string(), v.number()])),
     v.minLength(1),
-    v.transform((ids) =>
-      ids.map((id) => String(id).trim()).filter((id) => id.length > 0),
-    ),
+    v.transform((ids) => ids.map((id) => String(id).trim()).filter((id) => id.length > 0)),
     v.check((ids) => ids.length > 0, 'sourceMessageIds needs at least one id'),
   ),
   sourceMessageAt: v.pipe(v.string(), v.minLength(1)),

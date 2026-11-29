@@ -32,8 +32,7 @@ function toHeadFields(
   input: TradeSetupInput,
   meta: { id: string; createdAt: string; updatedAt: string; revision: number },
 ): TradeSetupDocument {
-  const stop =
-    input.stop === null || input.stop === undefined ? undefined : input.stop
+  const stop = input.stop === null || input.stop === undefined ? undefined : input.stop
   const targets = normalizeTargets(input)
   const doc: TradeSetupDocument = {
     id: meta.id,
@@ -73,9 +72,7 @@ export function createTradeSetupService(deps: {
     async listTradeSetups({ asset, statuses, limit }) {
       const capped = Math.min(Math.max(limit ?? 50, 1), 100)
       const defaultStatuses: SetupStatus[] =
-        statuses !== undefined && statuses.length > 0
-          ? statuses
-          : ['ACTIVE', 'TRIGGERED']
+        statuses !== undefined && statuses.length > 0 ? statuses : ['ACTIVE', 'TRIGGERED']
       return deps.repository.list({
         asset: asset?.trim().toUpperCase(),
         statuses: defaultStatuses,
@@ -105,8 +102,7 @@ export function createTradeSetupService(deps: {
         }
 
         const existingId = input.id
-        const previous =
-          existingId !== undefined ? await deps.repository.getById(existingId) : null
+        const previous = existingId !== undefined ? await deps.repository.getById(existingId) : null
 
         if (existingId !== undefined && previous !== null) {
           const next = toHeadFields(input, {

@@ -66,8 +66,8 @@ describe('estimateTradeProfit', () => {
 
   it('formats ranges', () => {
     expect(formatProfitPctRange(5, 5)).toBe('+5.0%')
-    expect(formatProfitPctRange(5, 12)).toBe('+5.0% … +12.0%')
-    expect(formatRewardRiskRange(1.2, 3.4)).toBe('1.2R … 3.4R')
+    expect(formatProfitPctRange(5, 12)).toBe('+5.0% – +12.0%')
+    expect(formatRewardRiskRange(1.2, 3.4)).toBe('1.2 – 3.4')
   })
 
   it('recalculates when avgEntry (ladder VWAP) changes', () => {

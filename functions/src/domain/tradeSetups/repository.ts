@@ -41,9 +41,7 @@ export function createTradeSetupRepository(): TradeSetupRepository {
         const allowed = new Set(statuses)
         rows = rows.filter((row) => allowed.has(row.status))
       }
-      return rows
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .slice(0, limit)
+      return rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit)
     },
 
     async create(document) {
