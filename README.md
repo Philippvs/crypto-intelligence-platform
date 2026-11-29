@@ -74,6 +74,21 @@ Vite only (no emulators): `pnpm dev`
 | `pnpm verify:e2e`                    | `verify` + Playwright                     |
 | `pnpm build` / `deploy`              | Hosting build / deploy                    |
 
+## GitHub Actions Secrets
+
+`main` deploys Hosting from GitHub Actions only when these repository secrets are set:
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+- `FIREBASE_TOKEN`
+
+PR / CI builds fall back to demo Firebase values so validation can still run without production secrets. The deploy job does **not** fall back: it fails fast if any production secret is missing.
+If `FIREBASE_TOKEN` is absent, the deploy job is skipped on `main` instead of failing the whole pipeline.
+
 ### Playwright
 
 ```bash
