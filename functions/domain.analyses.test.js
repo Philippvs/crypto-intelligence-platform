@@ -104,7 +104,6 @@ test('stripUndefinedDeep drops undefined nested fields', async () => {
   assert.deepEqual(cleaned, { a: 1, nested: { c: 'ok' }, list: [{ e: 2 }] })
 })
 
-
 test('saveAnalysis appends schemaVersion 2 and fills comparedAt', async () => {
   const created = []
   const service = createAnalysisService({

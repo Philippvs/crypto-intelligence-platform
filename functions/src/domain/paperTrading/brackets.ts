@@ -2,6 +2,14 @@ import * as v from 'valibot'
 
 import type { PaperOrder } from './schema'
 import { moneyAdd, moneyCmp, moneyDiv, moneyIsPositive, moneyMul, moneySub } from './money'
+import {
+  measureProtectionCover,
+  syncProtectionFields,
+  type PaperBracketProtectionStatus,
+  type ProtectionFailureRecord,
+} from './protection'
+
+export type { PaperBracketProtectionStatus, ProtectionFailureRecord }
 
 const positiveNumberSchema = v.pipe(
   v.number(),
@@ -116,11 +124,36 @@ export type PaperBracket = {
   plannedTotalBase: string
   filledBase: string
   exitedBase: string
+  /** Fills that have run through allocation logic (not proof of successful cover). */
+  processedFilledBase: string
+  processedEntryFillIds: string[]
+  processedExitFillIds: string[]
+  /** Remaining base covered by both SL and TP working exits (not SL+TP sum). */
+  protectedBase: string
+  unprotectedBase: string
+  protectionStatus: PaperBracketProtectionStatus
+  protectionFailureReason: string | null
+  protectionFailureHistory: ProtectionFailureRecord[]
   entryOrderIds: string[]
   stop: PaperBracketStop
   takeProfits: PaperBracketTakeProfit[]
   createdAt: string
   updatedAt: string
+}
+
+/** Defaults for older in-memory fixtures / partial writes. */
+export function withProtectionDefaults(bracket: PaperBracket): PaperBracket {
+  return {
+    ...bracket,
+    processedFilledBase: bracket.processedFilledBase ?? '0',
+    processedEntryFillIds: bracket.processedEntryFillIds ?? [],
+    processedExitFillIds: bracket.processedExitFillIds ?? [],
+    protectedBase: bracket.protectedBase ?? '0',
+    unprotectedBase: bracket.unprotectedBase ?? '0',
+    protectionStatus: bracket.protectionStatus ?? 'NOT_FILLED',
+    protectionFailureReason: bracket.protectionFailureReason ?? null,
+    protectionFailureHistory: bracket.protectionFailureHistory ?? [],
+  }
 }
 
 const placePaperBracketInputSchema = v.object({
@@ -183,6 +216,8 @@ export function parsePlacePaperBracketInput(raw: unknown): PlacePaperBracketInpu
 export type ActivateBracketOnEntryFillOptions = {
   activationCandleOpenTime?: number
   updatedAt?: string
+  /** Idempotency key; replay is a no-op when already in processedEntryFillIds. */
+  fillId?: string
 }
 
 export type ActivateBracketOnEntryFillResult = {
@@ -200,7 +235,7 @@ function replaceOrder(orders: PaperOrder[], orderId: string, next: PaperOrder): 
   return orders.map((order) => (order.id === orderId ? next : order))
 }
 
-function splitProportionalAcrossTakeProfits(
+export function splitProportionalAcrossTakeProfits(
   fillQty: string,
   takeProfits: PaperBracketTakeProfit[],
   plannedTotalBase: string,
@@ -463,17 +498,23 @@ export function activateBracketOnEntryFill(
     throw new Error('fill_qty_must_be_positive')
   }
 
-  const updatedAt = options?.updatedAt ?? bracket.updatedAt
+  const current = withProtectionDefaults(bracket)
+  const fillId = options?.fillId
+  if (fillId && current.processedEntryFillIds.includes(fillId)) {
+    return { bracket: current, orders }
+  }
+
+  const updatedAt = options?.updatedAt ?? current.updatedAt
   const eligibleAfterOpenTime = options?.activationCandleOpenTime ?? 0
-  const filledBase = moneyAdd(bracket.filledBase, fillQty)
-  const stopActivated = moneyAdd(bracket.stop.activatedQty, fillQty)
+  const filledBase = moneyAdd(current.filledBase, fillQty)
+  const stopActivated = moneyAdd(current.stop.activatedQty, fillQty)
   const tpShares = splitProportionalAcrossTakeProfits(
     fillQty,
-    bracket.takeProfits,
-    bracket.plannedTotalBase,
+    current.takeProfits,
+    current.plannedTotalBase,
   )
 
-  const takeProfits = bracket.takeProfits.map((tp, index) => ({
+  const takeProfits = current.takeProfits.map((tp, index) => ({
     ...tp,
     activatedQty: moneyAdd(tp.activatedQty, tpShares[index] ?? '0'),
     activationLots: appendActivationLot(
@@ -484,22 +525,22 @@ export function activateBracketOnEntryFill(
   }))
 
   const stopBlock = {
-    ...bracket.stop,
+    ...current.stop,
     activatedQty: stopActivated,
     activationLots: appendActivationLot(
-      bracket.stop.activationLots ?? [],
+      current.stop.activationLots ?? [],
       fillQty,
       eligibleAfterOpenTime,
     ),
   }
 
-  const protectedBase = moneySub(filledBase, bracket.exitedBase)
+  const remainingBase = moneySub(filledBase, current.exitedBase)
   let nextOrders = orders
   const stopOrderId = stopBlock.workingOrderId
-  if (stopOrderId && moneyCmp(protectedBase, '0') > 0) {
+  if (stopOrderId && moneyCmp(remainingBase, '0') > 0) {
     const stopOrder = orders.find((order) => order.id === stopOrderId)
     if (stopOrder) {
-      nextOrders = replaceOrder(nextOrders, stopOrderId, openStopOrder(stopOrder, protectedBase))
+      nextOrders = replaceOrder(nextOrders, stopOrderId, openStopOrder(stopOrder, remainingBase))
     }
   }
 
@@ -512,13 +553,33 @@ export function activateBracketOnEntryFill(
     nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, working))
   }
 
+  const processedEntryFillIds = fillId
+    ? [...current.processedEntryFillIds, fillId]
+    : current.processedEntryFillIds
+
+  const allocated: PaperBracket = {
+    ...current,
+    filledBase,
+    processedFilledBase: filledBase,
+    processedEntryFillIds,
+    stop: stopBlock,
+    takeProfits,
+    updatedAt,
+  }
+
+  const cover = measureProtectionCover(allocated, nextOrders)
+  const failureReason = cover.missingRequiredExit ? 'missing_working_exit_order' : null
+  const synced = syncProtectionFields({
+    bracket: { ...allocated, protectionFailureReason: current.protectionFailureReason },
+    orders: nextOrders,
+    updatedAt,
+    failureReason,
+  })
+
   return {
     bracket: {
-      ...bracket,
-      filledBase,
-      stop: stopBlock,
-      takeProfits,
-      updatedAt,
+      ...allocated,
+      ...synced,
     },
     orders: nextOrders,
   }
@@ -532,47 +593,68 @@ function clampExitFillQty(filledBase: string, exitedBase: string, fillQty: strin
   return fillQty
 }
 
+export type ApplyOcoAfterExitFillOptions = {
+  fillId?: string
+  takeProfitId?: string
+  updatedAt?: string
+}
+
 export function applyOcoAfterExitFill(
   bracket: PaperBracket,
   orders: PaperOrder[],
   leg: 'STOP' | 'TAKE_PROFIT',
   fillQty: string,
-  takeProfitId?: string,
+  takeProfitIdOrOptions?: string | ApplyOcoAfterExitFillOptions,
 ): ApplyOcoAfterExitFillResult {
   if (!moneyIsPositive(fillQty)) {
     throw new Error('fill_qty_must_be_positive')
   }
 
-  const updatedAt = bracket.updatedAt
-  let appliedFillQty = clampExitFillQty(bracket.filledBase, bracket.exitedBase, fillQty)
+  const options: ApplyOcoAfterExitFillOptions =
+    typeof takeProfitIdOrOptions === 'string'
+      ? { takeProfitId: takeProfitIdOrOptions }
+      : (takeProfitIdOrOptions ?? {})
+  const takeProfitId = options.takeProfitId
+
+  const current = withProtectionDefaults(bracket)
+  if (options.fillId && current.processedExitFillIds.includes(options.fillId)) {
+    return { bracket: current, orders, appliedFillQty: '0' }
+  }
+
+  const updatedAt = options.updatedAt ?? current.updatedAt
+  let appliedFillQty = clampExitFillQty(current.filledBase, current.exitedBase, fillQty)
 
   if (leg === 'TAKE_PROFIT') {
-    const tpIndex = bracket.takeProfits.findIndex((tp) => tp.id === takeProfitId)
+    const tpIndex = current.takeProfits.findIndex((tp) => tp.id === takeProfitId)
     if (tpIndex < 0) {
       throw new Error('take_profit_not_found')
     }
     const legWorking = workingLegQty(
-      bracket.takeProfits[tpIndex].activatedQty,
-      bracket.takeProfits[tpIndex].filledQty,
+      current.takeProfits[tpIndex].activatedQty,
+      current.takeProfits[tpIndex].filledQty,
     )
     appliedFillQty = moneyMinNonNegative(appliedFillQty, legWorking)
   }
 
   if (!moneyIsPositive(appliedFillQty)) {
-    return { bracket, orders, appliedFillQty: '0' }
+    return { bracket: current, orders, appliedFillQty: '0' }
   }
 
-  const exitedBase = moneyAdd(bracket.exitedBase, appliedFillQty)
-  const protectedBase = moneySub(bracket.filledBase, exitedBase)
+  const exitedBase = moneyAdd(current.exitedBase, appliedFillQty)
+  const poolBase = moneySub(current.filledBase, exitedBase)
+  const processedExitFillIds = options.fillId
+    ? [...current.processedExitFillIds, options.fillId]
+    : current.processedExitFillIds
 
   if (leg === 'TAKE_PROFIT') {
-    const tpIndex = bracket.takeProfits.findIndex((tp) => tp.id === takeProfitId)
-    const takeProfits = bracket.takeProfits.map((tp, index) =>
+    const tpIndex = current.takeProfits.findIndex((tp) => tp.id === takeProfitId)
+    const takeProfits = current.takeProfits.map((tp, index) =>
       index === tpIndex ? { ...tp, filledQty: moneyAdd(tp.filledQty, appliedFillQty) } : tp,
     )
-    const nextBracket = {
-      ...bracket,
+    const nextBracket: PaperBracket = {
+      ...current,
       exitedBase,
+      processedExitFillIds,
       takeProfits,
       updatedAt,
     }
@@ -584,43 +666,130 @@ export function applyOcoAfterExitFill(
     const reconciled = reconcileOcoOrders({
       bracket: nextBracket,
       orders,
-      protectedBase,
+      protectedBase: poolBase,
       updatedAt,
       filledTakeProfitId: tpLegCompleted ? takeProfitId : undefined,
     })
-    return { ...reconciled, appliedFillQty }
+    return {
+      bracket: applySyncedProtection(reconciled.bracket, reconciled.orders, updatedAt),
+      orders: reconciled.orders,
+      appliedFillQty,
+    }
   }
 
-  const stopFilledQty = moneyAdd(bracket.stop.filledQty, appliedFillQty)
+  const stopFilledQty = moneyAdd(current.stop.filledQty, appliedFillQty)
   const stopLegCompleted =
-    moneyCmp(workingLegQty(bracket.stop.activatedQty, stopFilledQty), '0') <= 0 ||
-    moneyCmp(protectedBase, '0') <= 0
+    moneyCmp(workingLegQty(current.stop.activatedQty, stopFilledQty), '0') <= 0 ||
+    moneyCmp(poolBase, '0') <= 0
 
-  const nextBracket = {
-    ...bracket,
+  const nextBracket: PaperBracket = {
+    ...current,
     exitedBase,
-    stop: { ...bracket.stop, filledQty: stopFilledQty },
+    processedExitFillIds,
+    stop: { ...current.stop, filledQty: stopFilledQty },
     updatedAt,
   }
 
   const reconciled = reconcileOcoOrders({
     bracket: nextBracket,
     orders,
-    protectedBase,
+    protectedBase: poolBase,
     updatedAt,
     stopLegCompleted,
     afterStopFill: true,
   })
-  return { ...reconciled, appliedFillQty }
+  return {
+    bracket: applySyncedProtection(reconciled.bracket, reconciled.orders, updatedAt),
+    orders: reconciled.orders,
+    appliedFillQty,
+  }
+}
+
+function applySyncedProtection(
+  bracket: PaperBracket,
+  orders: PaperOrder[],
+  updatedAt: string,
+  failureReason?: string | null,
+): PaperBracket {
+  const current = withProtectionDefaults(bracket)
+  const synced = syncProtectionFields({
+    bracket: current,
+    orders,
+    updatedAt,
+    failureReason,
+  })
+  // Keep bracket.status under existing place/cancel/lifecycle rules.
+  // protectionStatus may be EXIT_COMPLETED while other entry orders remain OPEN.
+  return {
+    ...current,
+    ...synced,
+    updatedAt,
+  }
+}
+
+/**
+ * Absolute repair of working exit sizes from activated/filled accounting.
+ * Never re-appends activation lots or re-bumps processed fill counters.
+ */
+export function reconcileBracketProtection(
+  bracket: PaperBracket,
+  orders: PaperOrder[],
+  options?: { updatedAt?: string },
+): ActivateBracketOnEntryFillResult {
+  const current = withProtectionDefaults(bracket)
+  const updatedAt = options?.updatedAt ?? current.updatedAt
+  const remainingBase = moneySub(current.filledBase, current.exitedBase)
+  let nextOrders = orders
+
+  if (moneyCmp(remainingBase, '0') > 0) {
+    const stopOrderId = current.stop.workingOrderId
+    if (stopOrderId) {
+      const stopOrder = nextOrders.find((order) => order.id === stopOrderId)
+      if (stopOrder && (stopOrder.status === 'OPEN' || stopOrder.status === 'CONDITIONAL')) {
+        const stopWorking = workingLegQty(current.stop.activatedQty, current.stop.filledQty)
+        const qty = moneyMinNonNegative(stopWorking, remainingBase)
+        if (moneyIsPositive(qty)) {
+          nextOrders = replaceOrder(nextOrders, stopOrderId, openStopOrder(stopOrder, qty))
+        }
+      }
+    }
+
+    for (const tp of current.takeProfits) {
+      if (!tp.workingOrderId) continue
+      const tpOrder = nextOrders.find((order) => order.id === tp.workingOrderId)
+      if (!tpOrder || (tpOrder.status !== 'OPEN' && tpOrder.status !== 'CONDITIONAL')) continue
+      const working = workingLegQty(tp.activatedQty, tp.filledQty)
+      const qty = moneyMinNonNegative(working, remainingBase)
+      if (moneyIsPositive(qty)) {
+        nextOrders = replaceOrder(nextOrders, tp.workingOrderId, openTakeProfitOrder(tpOrder, qty))
+      }
+    }
+  }
+
+  const cover = measureProtectionCover(current, nextOrders)
+  let failureReason = current.protectionFailureReason
+  if (moneyCmp(current.filledBase, current.processedFilledBase) > 0) {
+    failureReason = failureReason ?? 'awaiting_protection_allocation'
+  } else if (cover.missingRequiredExit && moneyIsPositive(cover.remainingBase)) {
+    failureReason = 'missing_working_exit_order'
+  } else if (!cover.missingRequiredExit && moneyCmp(cover.unprotectedBase, '0') <= 0) {
+    failureReason = null
+  }
+
+  return {
+    bracket: applySyncedProtection(current, nextOrders, updatedAt, failureReason),
+    orders: nextOrders,
+  }
 }
 
 export function afterCancelEntry(bracket: PaperBracket, cancelledOrderId: string): PaperBracket {
-  const remainingEntryIds = bracket.entryOrderIds.filter((id) => id !== cancelledOrderId)
-  const protectedBase = moneySub(bracket.filledBase, bracket.exitedBase)
-  const hasProtection = moneyIsPositive(protectedBase)
+  const current = withProtectionDefaults(bracket)
+  const remainingEntryIds = current.entryOrderIds.filter((id) => id !== cancelledOrderId)
+  const remainingBase = moneySub(current.filledBase, current.exitedBase)
+  const hasProtection = moneyIsPositive(remainingBase)
   const hasRemainingEntries = remainingEntryIds.length > 0
 
-  let status: PaperBracketStatus = bracket.status
+  let status: PaperBracketStatus = current.status
   if (hasProtection || hasRemainingEntries) {
     status = 'OPEN'
   } else {
@@ -628,10 +797,10 @@ export function afterCancelEntry(bracket: PaperBracket, cancelledOrderId: string
   }
 
   return {
-    ...bracket,
+    ...current,
     status,
     entryOrderIds: remainingEntryIds,
-    stop: { ...bracket.stop },
-    takeProfits: bracket.takeProfits.map((tp) => ({ ...tp })),
+    stop: { ...current.stop },
+    takeProfits: current.takeProfits.map((tp) => ({ ...tp })),
   }
 }

@@ -118,6 +118,11 @@ export const paperRefreshResultSchema = v.object({
 
 export type PaperRefreshResult = v.InferOutput<typeof paperRefreshResultSchema>
 
+const paperBracketActivationLotSchema = v.object({
+  qty: decimalString,
+  eligibleAfterOpenTime: v.number(),
+})
+
 const paperBracketStopSchema = v.object({
   triggerPx: decimalString,
   rule: v.picklist(['from_setup', 'floor_minus_1pct'] as const),
@@ -125,6 +130,7 @@ const paperBracketStopSchema = v.object({
   activatedQty: decimalString,
   filledQty: decimalString,
   workingOrderId: v.nullable(v.string()),
+  activationLots: v.optional(v.array(paperBracketActivationLotSchema)),
 })
 
 const paperBracketTakeProfitSchema = v.object({
@@ -134,6 +140,25 @@ const paperBracketTakeProfitSchema = v.object({
   activatedQty: decimalString,
   filledQty: decimalString,
   workingOrderId: v.nullable(v.string()),
+  activationLots: v.optional(v.array(paperBracketActivationLotSchema)),
+})
+
+const paperBracketProtectionStatusSchema = v.picklist([
+  'NOT_FILLED',
+  'AWAITING_PROTECTION',
+  'PROTECTION_PENDING',
+  'PROTECTED',
+  'PARTIALLY_PROTECTED',
+  'PROTECTION_FAILED',
+  'EXIT_PARTIALLY_FILLED',
+  'EXIT_COMPLETED',
+  'UNPROTECTED',
+] as const)
+
+const protectionFailureRecordSchema = v.object({
+  reason: v.string(),
+  at: v.string(),
+  remainingBase: decimalString,
 })
 
 export const paperBracketSchema = v.object({
@@ -152,6 +177,14 @@ export const paperBracketSchema = v.object({
   plannedTotalBase: decimalString,
   filledBase: decimalString,
   exitedBase: decimalString,
+  processedFilledBase: decimalString,
+  processedEntryFillIds: v.array(v.string()),
+  processedExitFillIds: v.array(v.string()),
+  protectedBase: decimalString,
+  unprotectedBase: decimalString,
+  protectionStatus: paperBracketProtectionStatusSchema,
+  protectionFailureReason: v.nullable(v.string()),
+  protectionFailureHistory: v.array(protectionFailureRecordSchema),
   entryOrderIds: v.array(v.string()),
   stop: paperBracketStopSchema,
   takeProfits: v.array(paperBracketTakeProfitSchema),

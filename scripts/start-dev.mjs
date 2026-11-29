@@ -66,7 +66,11 @@ async function main() {
     localBin('vite'),
     ['--port', String(EMULATOR_PORTS.app), '--host', '127.0.0.1'],
     {
-      env: { VITE_USE_FIREBASE_EMULATORS: 'true' },
+      env: {
+        VITE_USE_FIREBASE_EMULATORS: 'true',
+        // Must match `firebase emulators:start --project` (see emulator-ports.mjs).
+        VITE_FIREBASE_PROJECT_ID: PROJECT_ID,
+      },
       critical: true,
     },
   )

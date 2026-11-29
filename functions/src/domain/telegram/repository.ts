@@ -6,10 +6,7 @@ const COLLECTION = 'telegramMessages'
 
 export type TelegramMessageRepository = {
   upsertMany: (messages: TelegramMessageRecord[]) => Promise<TelegramMessageRecord[]>
-  listByChannel: (input: {
-    channelId: string
-    limit: number
-  }) => Promise<TelegramMessageRecord[]>
+  listByChannel: (input: { channelId: string; limit: number }) => Promise<TelegramMessageRecord[]>
 }
 
 export function createTelegramMessageRepository(): TelegramMessageRepository {

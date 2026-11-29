@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-react-firebase-template"
+    "default": "cryptointelligenceplatform",
+    "demo": "demo-react-firebase-template"
   }
 }

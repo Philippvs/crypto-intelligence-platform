@@ -1,9 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import {
-  submitSpotOrderPlan,
-  type SubmitSpotOrderPlanInput,
-} from '../data/submitSpotOrderPlan'
+import { submitSpotOrderPlan, type SubmitSpotOrderPlanInput } from '../data/submitSpotOrderPlan'
 import { queryKeyOf } from './queryKeys'
 
 export function useSubmitSpotOrderPlan(userId: string | null) {

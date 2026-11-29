@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { buildSpotOrderPlan } from '../../data/buildSpotOrderPlan'
-import {
-  THEORETICAL_METRICS_LABEL,
-  buildOpenTradePreviewModel,
-} from './planPreviewModel'
+import { THEORETICAL_METRICS_LABEL, buildOpenTradePreviewModel } from './planPreviewModel'
 
 function samplePlan() {
   const plan = buildSpotOrderPlan({

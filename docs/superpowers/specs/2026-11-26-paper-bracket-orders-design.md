@@ -22,7 +22,7 @@ Paper must behave like a real exchange **inside the existing Trading Setup workf
 - Cancelling unfilled entry orders does **not** cancel protection for already-filled size.
 - Stop loss has distinct trigger vs execution semantics; gaps handled conservatively.
 - An exit must **never** execute in the same 15m candle in which its corresponding entry quantity was filled; it becomes eligible only from the **next fully closed** 15m candle (no intrabar look-ahead).
-- If stop and take-profit both qualify in the same *eligible* candle, stop executes first.
+- If stop and take-profit both qualify in the same _eligible_ candle, stop executes first.
 - Shared OCO pool: total executed exit quantity ≤ total filled entry quantity; stop size shrinks as TPs execute; no double-reservation.
 - Never execute an exit before its corresponding entry fill; never negative position / oversell.
 - Real and Paper placement share one exchange integration boundary; Paper has its own deterministic execution implementation.
@@ -44,11 +44,11 @@ Paper must behave like a real exchange **inside the existing Trading Setup workf
 
 ## Approaches considered
 
-| Approach | Trade-off | Decision |
-| --- | --- | --- |
-| **A. Conditional bracket domain** — persist bracket + entry orders immediately; exits CONDITIONAL until activated by fills; shared OCO protection pool; extend candle engine | Matches real bracket/OCO semantics; more domain work | **Chosen** |
-| B. Place only entry limits; attach exits after full fill | Simpler engine; breaks “persist entire plan” and partial-fill protection | Rejected |
-| C. Separate Paper place UI from Open Trade | Faster local hack; violates “same workflow / same boundary” | Rejected |
+| Approach                                                                                                                                                                     | Trade-off                                                                | Decision   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------- |
+| **A. Conditional bracket domain** — persist bracket + entry orders immediately; exits CONDITIONAL until activated by fills; shared OCO protection pool; extend candle engine | Matches real bracket/OCO semantics; more domain work                     | **Chosen** |
+| B. Place only entry limits; attach exits after full fill                                                                                                                     | Simpler engine; breaks “persist entire plan” and partial-fill protection | Rejected   |
+| C. Separate Paper place UI from Open Trade                                                                                                                                   | Faster local hack; violates “same workflow / same boundary”              | Rejected   |
 
 ## Constraints
 
@@ -256,16 +256,16 @@ Supported by per-fill activation. Multiple ladder levels may fill across candles
 
 ## Acceptance tests (required)
 
-| ID | Case | Expect |
-| --- | --- | --- |
-| A1 | Entry fills on candle T; stop would trigger on T | No exit fill on T; stop still OPEN/activated |
-| A2 | Same as A1, then candle T+1 still through stop | Stop fills on T+1 |
-| A3 | Candle opens beyond stop (`open < trigger`) | Fill price = `open` |
-| A4 | Candle trades through stop but `open > trigger` | Fill price = `trigger` |
-| A5 | Eligible candle: SL and TP both qualify | SL fills; TP unchanged / cancelled per OCO; no double sell |
-| A6 | TP limit: high reaches limit with conservative sell rules | Fills at limit when model says fill; never worse than limit |
-| A7 | Partial entry then TP then more entry | `exitedBase <= filledBase` always; stop qty shrinks after TP |
-| A8 | Attempted exit size &gt; protectedBase | Rejected / clamped; position never negative |
+| ID  | Case                                                      | Expect                                                       |
+| --- | --------------------------------------------------------- | ------------------------------------------------------------ |
+| A1  | Entry fills on candle T; stop would trigger on T          | No exit fill on T; stop still OPEN/activated                 |
+| A2  | Same as A1, then candle T+1 still through stop            | Stop fills on T+1                                            |
+| A3  | Candle opens beyond stop (`open < trigger`)               | Fill price = `open`                                          |
+| A4  | Candle trades through stop but `open > trigger`           | Fill price = `trigger`                                       |
+| A5  | Eligible candle: SL and TP both qualify                   | SL fills; TP unchanged / cancelled per OCO; no double sell   |
+| A6  | TP limit: high reaches limit with conservative sell rules | Fills at limit when model says fill; never worse than limit  |
+| A7  | Partial entry then TP then more entry                     | `exitedBase <= filledBase` always; stop qty shrinks after TP |
+| A8  | Attempted exit size &gt; protectedBase                    | Rejected / clamped; position never negative                  |
 
 ## Builder calls (defaults)
 

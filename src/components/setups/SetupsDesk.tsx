@@ -285,8 +285,10 @@ export type SetupsDeskProps = {
   setups: TradeSetupDocument[]
   spots: Record<string, SpotPriceResult>
   exchanges: ExchangeDocument[]
+  showIncomplete: boolean
   loading: boolean
   error: string | null
+  onShowIncompleteChange: (show: boolean) => void
   onLoginClick: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -300,8 +302,10 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   setups,
   spots,
   exchanges,
+  showIncomplete,
   loading,
   error,
+  onShowIncompleteChange,
   onLoginClick,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -332,8 +336,13 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
     return <Alert severity="error">{error}</Alert>
   }
 
-  const ranked = rankSetupsForDesk(setups, spots)
+  const incompleteCount = setups.filter((row) => row.completeness === 'incomplete').length
+  const visibleSetups = showIncomplete
+    ? setups
+    : setups.filter((row) => row.completeness === 'complete')
+  const ranked = rankSetupsForDesk(visibleSetups, spots)
   const groups = groupByAsset(ranked)
+  const hiddenIncomplete = !showIncomplete ? incompleteCount : 0
 
   if (ranked.length === 0) {
     return (
@@ -341,8 +350,29 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
         <Box>
           <DeskTitle>Setups</DeskTitle>
           <DeskLead>
-            No active or triggered setups. When Grok saves from Telegram, they show up here.
+            {hiddenIncomplete > 0
+              ? `No complete setups right now. ${hiddenIncomplete} incomplete ${hiddenIncomplete === 1 ? 'setup is' : 'setups are'} hidden.`
+              : 'No active or triggered setups. When Grok saves from Telegram, they show up here.'}
           </DeskLead>
+          {incompleteCount > 0 ? (
+            <Box
+              component="button"
+              type="button"
+              onClick={() => onShowIncompleteChange(!showIncomplete)}
+              sx={{
+                all: 'unset',
+                mt: 1,
+                cursor: 'pointer',
+                color: 'text.secondary',
+                textDecoration: 'underline',
+                fontSize: '0.875rem',
+              }}
+            >
+              {showIncomplete
+                ? 'Hide incomplete setups'
+                : `Show ${incompleteCount} incomplete ${incompleteCount === 1 ? 'setup' : 'setups'}`}
+            </Box>
+          ) : null}
         </Box>
       </Desk>
     )
@@ -350,11 +380,41 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
 
   return (
     <Desk>
-      <Box>
-        <DeskTitle>Setups</DeskTitle>
-        <DeskLead>
-          Active entries by asset. Open trade builds a spot preview (ladder, stop, take-profits).
-        </DeskLead>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'space-between',
+          gap: 2,
+          flexWrap: 'wrap',
+        }}
+      >
+        <Box>
+          <DeskTitle>Setups</DeskTitle>
+          <DeskLead>
+            Active entries by asset. Open trade builds a spot preview (ladder, stop, take-profits).
+            {!showIncomplete && incompleteCount > 0
+              ? ` Hiding ${incompleteCount} incomplete.`
+              : null}
+          </DeskLead>
+        </Box>
+        {incompleteCount > 0 ? (
+          <Box
+            component="button"
+            type="button"
+            onClick={() => onShowIncompleteChange(!showIncomplete)}
+            sx={{
+              all: 'unset',
+              cursor: 'pointer',
+              color: 'text.secondary',
+              textDecoration: 'underline',
+              fontSize: '0.875rem',
+              pb: 0.25,
+            }}
+          >
+            {showIncomplete ? 'Hide incomplete' : 'Show incomplete'}
+          </Box>
+        ) : null}
       </Box>
 
       <DeskTable>

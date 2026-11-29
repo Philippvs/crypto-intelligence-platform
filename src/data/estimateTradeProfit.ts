@@ -121,11 +121,12 @@ export function formatProfitPctRange(low: number, high: number): string {
     return `${sign}${n.toFixed(1)}%`
   }
   if (Math.abs(low - high) < 0.05) return fmt(low)
-  return `${fmt(low)} … ${fmt(high)}`
+  return `${fmt(low)} – ${fmt(high)}`
 }
 
+/** Reward-to-risk as a ratio range (e.g. "1.8 – 8.4"). */
 export function formatRewardRiskRange(low: number, high: number): string {
-  const fmt = (n: number): string => `${n.toFixed(1)}R`
+  const fmt = (n: number): string => n.toFixed(1)
   if (Math.abs(low - high) < 0.05) return fmt(low)
-  return `${fmt(low)} … ${fmt(high)}`
+  return `${fmt(low)} – ${fmt(high)}`
 }

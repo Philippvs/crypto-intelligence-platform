@@ -57,7 +57,10 @@ export function availableQtyForSell(
       if (order.symbol !== symbol || order.side !== 'SELL' || order.status !== 'OPEN') return false
       // Shared OCO pool: sibling legs must not double-count reserved inventory.
       if (siblingOcoGroupId && order.ocoGroupId === siblingOcoGroupId) {
-        if (order.role === 'TAKE_PROFIT' && (excluded?.role === 'TAKE_PROFIT' || excluded?.role === 'STOP')) {
+        if (
+          order.role === 'TAKE_PROFIT' &&
+          (excluded?.role === 'TAKE_PROFIT' || excluded?.role === 'STOP')
+        ) {
           return false
         }
         if (order.role === 'STOP' && excluded?.role === 'TAKE_PROFIT') {

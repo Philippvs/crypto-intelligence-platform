@@ -36,9 +36,7 @@ test('assertTradeSetupGeometry allows stop on entryLow for long', () => {
 })
 
 test('assertTradeSetupGeometry rejects long stop above entryLow', () => {
-  assert.throws(() =>
-    assertTradeSetupGeometry(parseTradeSetupInput({ ...baseSetup, stop: 61000 })),
-  )
+  assert.throws(() => assertTradeSetupGeometry(parseTradeSetupInput({ ...baseSetup, stop: 61000 })))
 })
 
 test('parseTradeSetupInput coerces numeric sourceMessageIds', () => {

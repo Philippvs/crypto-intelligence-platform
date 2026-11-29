@@ -266,10 +266,7 @@ export function createPaperTradingRepository(): PaperTradingRepository {
       }
       if (brackets) {
         for (const bracket of brackets) {
-          batch.set(
-            root.collection('paperBrackets').doc(bracket.id),
-            stripUndefinedDeep(bracket),
-          )
+          batch.set(root.collection('paperBrackets').doc(bracket.id), stripUndefinedDeep(bracket))
         }
       }
 

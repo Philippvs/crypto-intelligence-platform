@@ -111,7 +111,10 @@ describe('validateOkxSpotPreview', () => {
     const partial = {
       ...full,
       totalBase: filledBase,
-      takeProfits: full.takeProfits.map((tp) => ({ ...tp, sz: filledBase / full.takeProfits.length })),
+      takeProfits: full.takeProfits.map((tp) => ({
+        ...tp,
+        sz: filledBase / full.takeProfits.length,
+      })),
       stop: { ...full.stop, sz: filledBase },
     }
     const result = validateOkxSpotPreview({ plan: partial })

@@ -19,7 +19,11 @@ describe('instrumentRounding', () => {
 
   it('distributeByPercentages never exceeds total and reports residual', () => {
     const total = 0.0016994435847051384
-    const { parts, residual } = distributeByPercentages(total, [0.25, 0.25, 0.25, 0.25], '0.00000001')
+    const { parts, residual } = distributeByPercentages(
+      total,
+      [0.25, 0.25, 0.25, 0.25],
+      '0.00000001',
+    )
     expect(parts).toHaveLength(4)
     const sum = parts.reduce((a, b) => a + b, 0)
     expect(sum + residual).toBeCloseTo(total, 10)

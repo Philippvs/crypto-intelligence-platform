@@ -1,6 +1,7 @@
 import {
   activateBracketOnEntryFill,
   applyOcoAfterExitFill,
+  reconcileBracketProtection,
   type PaperBracket,
   type PaperBracketActivationLot,
 } from './brackets'
@@ -105,10 +106,7 @@ function syncOrdersToState(state: PortfolioState, orders: PaperOrder[]): void {
   }
 }
 
-function markBracketChanged(
-  changed: Map<string, PaperBracket>,
-  bracket: PaperBracket,
-): void {
+function markBracketChanged(changed: Map<string, PaperBracket>, bracket: PaperBracket): void {
   changed.set(bracket.id, bracket)
 }
 
@@ -154,7 +152,11 @@ export function processCandlesForSymbol(input: {
           bracket,
           ordersListFromState(state),
           fill.quantity,
-          { activationCandleOpenTime: candle.openTime, updatedAt: nowIso },
+          {
+            activationCandleOpenTime: candle.openTime,
+            updatedAt: nowIso,
+            fillId: fill.id,
+          },
         )
         state.brackets.set(bracket.id, step.bracket)
         syncOrdersToState(state, step.orders)
@@ -172,6 +174,17 @@ export function processCandlesForSymbol(input: {
         fills,
         changedBrackets,
       })
+    }
+  }
+
+  if (state.brackets) {
+    for (const bracket of changedBrackets.values()) {
+      const step = reconcileBracketProtection(bracket, ordersListFromState(state), {
+        updatedAt: nowIso,
+      })
+      state.brackets.set(bracket.id, step.bracket)
+      syncOrdersToState(state, step.orders)
+      markBracketChanged(changedBrackets, step.bracket)
     }
   }
 
@@ -193,8 +206,7 @@ function processLimitEntryFills(input: {
   createCycleId: () => string
   fills: PaperFill[]
 }): PaperFill[] {
-  const { symbol, candle, state, existingFillIds, refreshId, nowIso, createCycleId, fills } =
-    input
+  const { symbol, candle, state, existingFillIds, refreshId, nowIso, createCycleId, fills } = input
   const newEntryFills: PaperFill[] = []
 
   const openOrders = [...state.orders.values()].filter(
@@ -326,16 +338,18 @@ function tryFillBracketStop(input: {
   if (moneyCmp(available, '0') <= 0) return false
 
   const fillQty = moneyMinNonNegative(requestedQty, available)
-
-  let bracket = input.bracket
-  let orders = ordersListFromState(input.state)
-  const oco = applyOcoAfterExitFill(bracket, orders, 'STOP', fillQty)
-  if (!moneyIsPositive(oco.appliedFillQty)) return false
-
-  const execPrice = stopExecutionPrice(stopOrder, input.candle)
   const fillId = fillIdFor(stopOrderId, input.candle.openTime)
   if (input.existingFillIds.has(fillId)) return false
 
+  let bracket = input.bracket
+  let orders = ordersListFromState(input.state)
+  const oco = applyOcoAfterExitFill(bracket, orders, 'STOP', fillQty, {
+    fillId,
+    updatedAt: input.nowIso,
+  })
+  if (!moneyIsPositive(oco.appliedFillQty)) return false
+
+  const execPrice = stopExecutionPrice(stopOrder, input.candle)
   const notional = moneyMul(execPrice, oco.appliedFillQty)
   const fee = moneyMul(notional, input.state.account.feeRate)
   const fill: PaperFill = {
@@ -401,7 +415,10 @@ function tryFillBracketTakeProfits(input: {
     const legWorking = moneySub(tpLeg.activatedQty, tpLeg.filledQty)
     if (moneyCmp(legWorking, '0') <= 0) continue
 
-    const requestedQty = moneyMinNonNegative(tp.quantity, moneyMinNonNegative(eligibleQty, legWorking))
+    const requestedQty = moneyMinNonNegative(
+      tp.quantity,
+      moneyMinNonNegative(eligibleQty, legWorking),
+    )
     if (!moneyIsPositive(requestedQty)) continue
 
     const available = availableQtyForSell(
@@ -413,12 +430,15 @@ function tryFillBracketTakeProfits(input: {
     if (moneyCmp(available, '0') <= 0) continue
 
     const fillQty = moneyMinNonNegative(requestedQty, available)
-
-    const oco = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', fillQty, tpLeg.id)
-    if (!moneyIsPositive(oco.appliedFillQty)) continue
-
     const fillId = fillIdFor(tp.id, input.candle.openTime)
     if (input.existingFillIds.has(fillId)) continue
+
+    const oco = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', fillQty, {
+      takeProfitId: tpLeg.id,
+      fillId,
+      updatedAt: input.nowIso,
+    })
+    if (!moneyIsPositive(oco.appliedFillQty)) continue
 
     const notional = moneyMul(tp.limitPrice, oco.appliedFillQty)
     const fee = moneyMul(notional, input.state.account.feeRate)
@@ -437,7 +457,12 @@ function tryFillBracketTakeProfits(input: {
       refreshId: input.refreshId,
     }
 
-    applyFill({ state: input.state, fill, nowIso: input.nowIso, createCycleId: input.createCycleId })
+    applyFill({
+      state: input.state,
+      fill,
+      nowIso: input.nowIso,
+      createCycleId: input.createCycleId,
+    })
     input.existingFillIds.add(fillId)
     input.fills.push(fill)
 

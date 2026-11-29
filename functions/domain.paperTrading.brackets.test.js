@@ -6,6 +6,8 @@ import {
   afterCancelEntry,
   applyOcoAfterExitFill,
   parsePlacePaperBracketInput,
+  reconcileBracketProtection,
+  splitProportionalAcrossTakeProfits,
   symbolFromAssetQuote,
 } from './lib/domain/paperTrading/brackets.js'
 import { createPaperTradingService } from './lib/domain/paperTrading/service.js'
@@ -202,6 +204,14 @@ const bracketFixture = {
   plannedTotalBase: '4',
   filledBase: '0',
   exitedBase: '0',
+  processedFilledBase: '0',
+  processedEntryFillIds: [],
+  processedExitFillIds: [],
+  protectedBase: '0',
+  unprotectedBase: '0',
+  protectionStatus: 'NOT_FILLED',
+  protectionFailureReason: null,
+  protectionFailureHistory: [],
   entryOrderIds: ['entry-1', 'entry-2'],
   stop: {
     triggerPx: '95',
@@ -500,6 +510,202 @@ test('afterCancelEntry marks CANCELLED when no fills and last entry removed', ()
   const next = afterCancelEntry(bracket, 'entry-1')
   assert.equal(next.status, 'CANCELLED')
   assert.equal(next.stop.activatedQty, '0')
+})
+
+test('entry fillId replay does not duplicate allocation', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '1', { fillId: 'f1' }))
+  assert.equal(bracket.filledBase, '1')
+  assert.equal(bracket.processedFilledBase, '1')
+  assert.equal(bracket.protectionStatus, 'PROTECTED')
+
+  const lotsBefore = bracket.stop.activationLots.length
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '1', { fillId: 'f1' }))
+  assert.equal(bracket.filledBase, '1')
+  assert.equal(bracket.stop.activationLots.length, lotsBefore)
+})
+
+test('processedFilledBase stays set when protection fails; reconcile does not re-allocate', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2', { fillId: 'f-fail' }))
+  // Remove working exits → fail-closed
+  orders = orders.map((order) =>
+    order.role === 'STOP' || order.role === 'TAKE_PROFIT'
+      ? { ...order, status: 'CANCELLED', quantity: '0' }
+      : order,
+  )
+  ;({ bracket, orders } = reconcileBracketProtection(bracket, orders))
+  assert.equal(bracket.processedFilledBase, '2')
+  assert.equal(bracket.filledBase, '2')
+  assert.equal(bracket.protectionStatus, 'PROTECTION_FAILED')
+  assert.ok(bracket.unprotectedBase !== '0')
+  assert.equal(bracket.protectionFailureReason, 'missing_working_exit_order')
+  assert.ok(bracket.protectionFailureHistory.length >= 1)
+
+  const lots = bracket.stop.activationLots.length
+  ;({ bracket } = activateBracketOnEntryFill(bracket, orders, '2', { fillId: 'f-fail' }))
+  assert.equal(bracket.filledBase, '2')
+  assert.equal(bracket.stop.activationLots.length, lots)
+})
+
+test('repeated partial TP shrinks stop; exit fillId replay is noop', () => {
+  let bracket = {
+    ...bracketFixture,
+    plannedTotalBase: '0.001',
+    takeProfits: [
+      {
+        id: 'tp-1',
+        px: '120',
+        plannedQty: '0.00025',
+        activatedQty: '0',
+        filledQty: '0',
+        workingOrderId: 'tp-order-1',
+        activationLots: [],
+      },
+      {
+        id: 'tp-2',
+        px: '130',
+        plannedQty: '0.00025',
+        activatedQty: '0',
+        filledQty: '0',
+        workingOrderId: 'tp-order-2',
+        activationLots: [],
+      },
+      {
+        id: 'tp-3',
+        px: '140',
+        plannedQty: '0.00025',
+        activatedQty: '0',
+        filledQty: '0',
+        workingOrderId: 'tp-order-3',
+        activationLots: [],
+      },
+      {
+        id: 'tp-4',
+        px: '150',
+        plannedQty: '0.00025',
+        activatedQty: '0',
+        filledQty: '0',
+        workingOrderId: 'tp-order-4',
+        activationLots: [],
+      },
+    ],
+    stop: {
+      ...bracketFixture.stop,
+      plannedQty: '0.001',
+    },
+  }
+  let orders = [
+    {
+      id: 'stop-1',
+      symbol: 'BTC/USDT',
+      side: 'SELL',
+      type: 'STOP_MARKET',
+      limitPrice: '95',
+      quantity: '0.001',
+      status: 'CONDITIONAL',
+      triggerPrice: '95',
+      role: 'STOP',
+      bracketId: 'bracket-1',
+      ocoGroupId: 'bracket-1',
+      createdAt: bracket.createdAt,
+    },
+    ...bracket.takeProfits.map((tp) => ({
+      id: tp.workingOrderId,
+      symbol: 'BTC/USDT',
+      side: 'SELL',
+      type: 'LIMIT',
+      limitPrice: tp.px,
+      quantity: tp.plannedQty,
+      status: 'CONDITIONAL',
+      role: 'TAKE_PROFIT',
+      bracketId: 'bracket-1',
+      ocoGroupId: 'bracket-1',
+      createdAt: bracket.createdAt,
+    })),
+  ]
+
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '0.001', { fillId: 'e1' }))
+  assert.equal(bracket.protectedBase, '0.001')
+  assert.notEqual(bracket.protectedBase, '0.002')
+
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '0.0001', {
+    takeProfitId: 'tp-1',
+    fillId: 'exit-1',
+  }))
+  assert.equal(bracket.exitedBase, '0.0001')
+  assert.equal(orders.find((o) => o.id === 'stop-1').quantity, '0.0009')
+
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '0.00005', {
+    takeProfitId: 'tp-1',
+    fillId: 'exit-2',
+  }))
+  assert.equal(bracket.exitedBase, '0.00015')
+  assert.equal(orders.find((o) => o.id === 'stop-1').quantity, '0.00085')
+  assert.equal(bracket.protectionStatus, 'EXIT_PARTIALLY_FILLED')
+
+  const exited = bracket.exitedBase
+  ;({ bracket, orders } = applyOcoAfterExitFill(bracket, orders, 'TAKE_PROFIT', '0.00005', {
+    takeProfitId: 'tp-1',
+    fillId: 'exit-2',
+  }))
+  assert.equal(bracket.exitedBase, exited)
+})
+
+test('four TP shares sum exactly to fill qty', () => {
+  const tps = [{ plannedQty: '1' }, { plannedQty: '1' }, { plannedQty: '1' }, { plannedQty: '1' }]
+  const shares = splitProportionalAcrossTakeProfits('0.0002', tps, '4')
+  const sum = shares.reduce((a, b) => Number(a) + Number(b), 0)
+  assert.equal(Number(sum.toFixed(12)), 0.0002)
+})
+
+test('EXIT_COMPLETED clears current failure but keeps history', () => {
+  let bracket = { ...bracketFixture }
+  let orders = ordersFixture()
+  ;({ bracket, orders } = activateBracketOnEntryFill(bracket, orders, '2', { fillId: 'e1' }))
+  orders = orders.map((order) =>
+    order.role === 'STOP' || order.role === 'TAKE_PROFIT'
+      ? { ...order, status: 'CANCELLED', quantity: '0' }
+      : order,
+  )
+  ;({ bracket, orders } = reconcileBracketProtection(bracket, orders))
+  assert.equal(bracket.protectionStatus, 'PROTECTION_FAILED')
+  const historyLen = bracket.protectionFailureHistory.length
+
+  ;({ bracket, orders } = applyOcoAfterExitFill(
+    {
+      ...bracket,
+      // restore stop to allow exit accounting via STOP path with OPEN order
+      stop: bracket.stop,
+    },
+    [
+      ...orders.filter((o) => o.role === 'ENTRY' || !o.role),
+      {
+        id: 'stop-1',
+        symbol: 'BTC/USDT',
+        side: 'SELL',
+        type: 'STOP_MARKET',
+        limitPrice: '95',
+        quantity: '2',
+        status: 'OPEN',
+        triggerPrice: '95',
+        role: 'STOP',
+        bracketId: 'bracket-1',
+        ocoGroupId: 'bracket-1',
+        reservedQuantity: '2',
+        createdAt: bracket.createdAt,
+      },
+    ],
+    'STOP',
+    '2',
+    { fillId: 'flat-1' },
+  ))
+  assert.equal(bracket.exitedBase, '2')
+  assert.equal(bracket.protectionStatus, 'EXIT_COMPLETED')
+  assert.equal(bracket.protectionFailureReason, null)
+  assert.equal(bracket.protectionFailureHistory.length, historyLen)
 })
 
 function moneyCmpLe(a, b) {

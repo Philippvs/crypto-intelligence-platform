@@ -20,10 +20,7 @@ export type AnnotatedPreviewLeg = {
 }
 
 export type ValidateOkxSpotPreviewWarning =
-  | 'residual_base'
-  | 'below_min_sz'
-  | 'missing_targets'
-  | 'missing_stop'
+  'residual_base' | 'below_min_sz' | 'missing_targets' | 'missing_stop'
 
 export type ValidateOkxSpotPreviewResult = {
   plan: SpotOrderPlanOk
