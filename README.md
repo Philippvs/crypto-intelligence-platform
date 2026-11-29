@@ -86,8 +86,7 @@ Vite only (no emulators): `pnpm dev`
 - `VITE_FIREBASE_APP_ID`
 - `FIREBASE_TOKEN`
 
-PR / CI builds fall back to demo Firebase values so validation can still run without production secrets. The deploy job does **not** fall back: it fails fast if any production secret is missing.
-If `FIREBASE_TOKEN` is absent, the deploy job is skipped on `main` instead of failing the whole pipeline.
+PR / CI builds fall back to demo Firebase values so validation can still run without production secrets. The deploy job on `main` does **not** fall back: it fails fast if any production secret is missing.
 
 ### Playwright
 
