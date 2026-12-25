@@ -3,6 +3,7 @@ import * as v from 'valibot'
 import { optionalNullableString } from './schemas'
 
 export const setupDirectionSchema = v.picklist(['long', 'short'] as const)
+export type SetupDirection = v.InferOutput<typeof setupDirectionSchema>
 export const setupStatusSchema = v.picklist([
   'ACTIVE',
   'TRIGGERED',

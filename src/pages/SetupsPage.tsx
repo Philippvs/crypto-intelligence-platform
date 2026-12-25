@@ -2,6 +2,7 @@ import type * as React from 'react'
 
 import { SetupsDesk } from '../components/setups/SetupsDesk'
 import { listActiveSetupTrades } from '../data/setupTrades'
+import type { SetupDirection } from '../data/tradeSetupSchemas'
 import { useExchanges } from '../hooks/useExchanges'
 import { usePaperBrackets } from '../hooks/usePaperBrackets'
 import { usePaperOrders } from '../hooks/usePaperOrders'
@@ -12,6 +13,9 @@ import { useTradeSetups } from '../hooks/useTradeSetups'
 export type SetupsPageProps = {
   signedIn: boolean
   userId: string | null
+  /** Undefined lists both directions. */
+  side: SetupDirection | undefined
+  onSideChange: (side: SetupDirection | undefined) => void
   showIncomplete: boolean
   onShowIncompleteChange: (show: boolean) => void
   hideTraded: boolean
@@ -23,6 +27,8 @@ export type SetupsPageProps = {
 export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
   signedIn,
   userId,
+  side,
+  onSideChange,
   showIncomplete,
   onShowIncompleteChange,
   hideTraded,
@@ -47,6 +53,8 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
       exchanges={exchangesQuery.data ?? []}
       trades={listActiveSetupTrades(bracketsQuery.data ?? [], ordersQuery.data ?? [])}
       tradesUnavailable={bracketsQuery.isError || ordersQuery.isError}
+      side={side}
+      onSideChange={onSideChange}
       showIncomplete={showIncomplete}
       hideTraded={hideTraded}
       loading={

@@ -20,7 +20,8 @@ import {
   hasRelatedTrade,
   type SetupTrade,
 } from '../../data/setupTrades'
-import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import type { SetupDirection, TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import { SegmentButton, SegmentRow } from '../intelligence/workspace.styles'
 import { OpenTradeDialog } from './OpenTradeDialog'
 import { SetupLadder } from './SetupLadder'
 import { rankSetupsForDesk, type RankedSetup } from './setupRank'
@@ -48,6 +49,12 @@ import {
   SideMark,
   SpotReadout,
 } from './setups.styles'
+
+const SIDE_OPTIONS: Array<{ value: SetupDirection | undefined; label: string }> = [
+  { value: undefined, label: 'All' },
+  { value: 'long', label: 'Long' },
+  { value: 'short', label: 'Short' },
+]
 
 function formatPx(n: number): string {
   if (n >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 0 })
@@ -302,6 +309,9 @@ export type SetupsDeskProps = {
   /** Active Paper trades of the user, across all setups. */
   trades: SetupTrade[]
   tradesUnavailable: boolean
+  /** Undefined lists both directions. */
+  side: SetupDirection | undefined
+  onSideChange: (side: SetupDirection | undefined) => void
   showIncomplete: boolean
   hideTraded: boolean
   loading: boolean
@@ -323,6 +333,8 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   exchanges,
   trades,
   tradesUnavailable,
+  side,
+  onSideChange,
   showIncomplete,
   hideTraded,
   loading,
@@ -359,10 +371,11 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
     return <Alert severity="error">{error}</Alert>
   }
 
-  const incompleteCount = setups.filter((row) => row.completeness === 'incomplete').length
+  const sideSetups = side === undefined ? setups : setups.filter((row) => row.direction === side)
+  const incompleteCount = sideSetups.filter((row) => row.completeness === 'incomplete').length
   const matchingSetups = showIncomplete
-    ? setups
-    : setups.filter((row) => row.completeness === 'complete')
+    ? sideSetups
+    : sideSetups.filter((row) => row.completeness === 'complete')
   const tradedCount = matchingSetups.filter((row) => hasRelatedTrade(row, trades)).length
   const visibleSetups = hideTraded
     ? matchingSetups.filter((row) => !hasRelatedTrade(row, trades))
@@ -390,7 +403,28 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
                 : 'No active or triggered setups. When Grok saves from Telegram, they show up here.'}
           </DeskLead>
         </Box>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            columnGap: 2.5,
+            rowGap: 1,
+          }}
+        >
+          <SegmentRow role="group" aria-label="Direction">
+            {SIDE_OPTIONS.map((option) => (
+              <SegmentButton
+                key={option.label}
+                type="button"
+                active={side === option.value}
+                aria-pressed={side === option.value}
+                onClick={() => onSideChange(option.value)}
+              >
+                {option.label}
+              </SegmentButton>
+            ))}
+          </SegmentRow>
           {tradedCount > 0 || hideTraded ? (
             <FilterButton type="button" onClick={() => onHideTradedChange(!hideTraded)}>
               {hideTraded ? 'Show' : 'Hide'} setups with an open or similar trade ({tradedCount})
