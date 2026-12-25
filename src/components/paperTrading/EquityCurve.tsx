@@ -33,7 +33,7 @@ export const EquityCurve: React.FunctionComponent<EquityCurveProps> = ({
   const chart = buildEquityChart(snapshots, Number(initialCapital), rangeDays)
 
   return (
-    <Stack spacing={1.5} sx={{ maxWidth: 720 }}>
+    <Stack spacing={1.5}>
       <Box
         sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 2 }}
       >

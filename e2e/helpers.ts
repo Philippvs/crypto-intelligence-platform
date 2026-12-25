@@ -10,6 +10,10 @@ export const otherAccount = {
   password: 'password123',
 } as const
 
+export async function expectSignedInAs(page: Page, email: string): Promise<void> {
+  await expect(page.getByRole('button', { name: `Account menu for ${email}` })).toBeVisible()
+}
+
 export async function signInAs(
   page: Page,
   account: { email: string; password: string },
@@ -22,7 +26,7 @@ export async function signInAs(
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page.getByRole('banner').getByRole('button', { name: 'Cetus' })).toBeVisible()
-  await expect(page.getByText(account.email)).toBeVisible()
+  await expectSignedInAs(page, account.email)
 }
 
 export async function signInAsDemo(page: Page): Promise<void> {
@@ -33,7 +37,15 @@ export async function signInAsOther(page: Page): Promise<void> {
   await signInAs(page, otherAccount)
 }
 
+export async function chooseFromAccountMenu(
+  page: Page,
+  item: 'Exchanges' | 'Sign out',
+): Promise<void> {
+  await page.getByRole('button', { name: /^Account menu/ }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+
 export async function signOut(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Sign out' }).click()
+  await chooseFromAccountMenu(page, 'Sign out')
   await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible()
 }

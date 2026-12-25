@@ -195,10 +195,20 @@ export function createMemoryPaperRepository() {
           getPosition: (symbol) => repository.getPosition(userId, symbol),
           getBracket: (bracketId) => repository.getBracket(userId, bracketId),
           listOpenOrders: () => repository.listOpenOrders(userId),
+          listOpenBrackets: async () =>
+            (await repository.listBrackets(userId)).filter((row) => row.status === 'OPEN'),
+          getOpenCycle: (symbol) => repository.getOpenCycleForSymbol(userId, symbol),
           saveAccount: (account) => writes.push(() => repository.saveAccount(userId, account)),
           saveOrder: (order) => writes.push(() => repository.saveOrder(userId, order)),
           savePosition: (position) => writes.push(() => repository.savePosition(userId, position)),
           saveBracket: (bracket) => writes.push(() => repository.saveBracket(userId, bracket)),
+          saveCycle: (cycle) => writes.push(() => repository.saveCycle(userId, cycle)),
+          createFill: (fill) =>
+            writes.push(() => {
+              const key = `${userId}:${fill.id}`
+              if (fills.has(key)) throw new Error('fill already exists')
+              fills.set(key, { ...structuredClone(fill), _userId: userId })
+            }),
         })
         for (const write of writes) await write()
         return result

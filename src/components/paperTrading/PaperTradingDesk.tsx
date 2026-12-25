@@ -16,6 +16,7 @@ import {
 
 import type { ExchangeDocument } from '../../data/exchangeSchemas'
 import type {
+  ClosePaperPositionResult,
   PaperAccount,
   PaperBracket,
   PaperFill,
@@ -25,6 +26,7 @@ import type {
   PaperSnapshot,
 } from '../../data/paperTradingSchemas'
 import { formatMoney, formatSignedMoney } from '../formatMoney'
+import { ClosePositionDialog } from './ClosePositionDialog'
 import { CreateOrderDialog } from './CreateOrderDialog'
 import { EquityCurve } from './EquityCurve'
 import { FillsTable, OrdersTable, PositionsTable } from './LedgerTables'
@@ -63,6 +65,13 @@ export type PaperTradingDeskProps = {
     quantity: string
   }) => Promise<void>
   createPending: boolean
+  /** Counts across all exchanges, because positions are shared. */
+  countOrdersEndedByClose: (symbol: string) => number
+  /** Rejects with the reason when nothing was closed. */
+  onClosePosition: (input: {
+    symbol: string
+    exchangeId: string
+  }) => Promise<ClosePaperPositionResult>
   onCancelOrder: (orderId: string) => void
   cancelPending: boolean
   onSaveSettings: (input: { feeRate: string }) => void
@@ -95,6 +104,8 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   onRefresh,
   onCreateOrder,
   createPending,
+  countOrdersEndedByClose,
+  onClosePosition,
   onCancelOrder,
   cancelPending,
   onSaveSettings,
@@ -103,6 +114,7 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   settingsError,
 }) => {
   const [orderOpen, setOrderOpen] = useState(false)
+  const [closing, setClosing] = useState<PaperPosition | null>(null)
   const [rangeDays, setRangeDays] = useState<number | null>(30)
 
   const openOrders = useMemo(
@@ -278,6 +290,13 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
 
       {selectedIsPaper && section === 'overview' ? (
         <Stack spacing={3}>
+          <EquityCurve
+            snapshots={snapshots}
+            initialCapital={account.initialCapital}
+            rangeDays={rangeDays}
+            onRangeChange={setRangeDays}
+          />
+
           <Box
             sx={{
               display: 'grid',
@@ -335,7 +354,11 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           </Box>
 
           <Typography variant="h2">Open positions</Typography>
-          <PositionsTable positions={openPositions} />
+          <PositionsTable
+            positions={openPositions}
+            closeDisabled={refreshPending}
+            onClose={setClosing}
+          />
 
           <Typography variant="h2">Open orders</Typography>
           <OpenOrdersBySetup
@@ -344,13 +367,6 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
             bracketsLoading={bracketsLoading}
             onCancel={onCancelOrder}
             cancelPending={cancelPending}
-          />
-
-          <EquityCurve
-            snapshots={snapshots}
-            initialCapital={account.initialCapital}
-            rangeDays={rangeDays}
-            onRangeChange={setRangeDays}
           />
         </Stack>
       ) : null}
@@ -367,6 +383,17 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           saving={settingsPending}
           errorMessage={settingsError}
           onSave={onSaveSettings}
+        />
+      ) : null}
+
+      {selectedIsPaper && closing !== null ? (
+        <ClosePositionDialog
+          position={closing}
+          endedOrderCount={countOrdersEndedByClose(closing.symbol)}
+          onConfirm={() =>
+            onClosePosition({ symbol: closing.symbol, exchangeId: selectedExchange.id })
+          }
+          onDismiss={() => setClosing(null)}
         />
       ) : null}
 

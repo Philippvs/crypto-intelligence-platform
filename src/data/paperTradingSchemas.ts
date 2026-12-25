@@ -196,6 +196,17 @@ export const paperBracketSchema = v.object({
 
 export type PaperBracket = v.InferOutput<typeof paperBracketSchema>
 
+export const closePaperPositionResultSchema = v.variant('outcome', [
+  v.object({
+    outcome: v.literal('CLOSED'),
+    fill: paperFillSchema,
+    cancelledOrders: v.number(),
+  }),
+  v.object({ outcome: v.literal('ALREADY_CLOSED') }),
+])
+
+export type ClosePaperPositionResult = v.InferOutput<typeof closePaperPositionResultSchema>
+
 export function parsePaperAccount(data: unknown): PaperAccount | null {
   const result = v.safeParse(paperAccountSchema, data)
   return result.success ? result.output : null

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import {
   cancelPaperOrder,
+  closePaperPosition,
   createPaperOrder,
   refreshPaperTrading,
   updatePaperSettings,
@@ -48,6 +49,17 @@ export function useUpdatePaperSettings(userId: string | null) {
   return useMutation({
     mutationFn: updatePaperSettings,
     onSuccess: () => {
+      if (userId) invalidatePaper(queryClient, userId)
+    },
+  })
+}
+
+export function useClosePaperPosition(userId: string | null) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: closePaperPosition,
+    // Even a rejected close may have processed new fills while catching up.
+    onSettled: () => {
       if (userId) invalidatePaper(queryClient, userId)
     },
   })

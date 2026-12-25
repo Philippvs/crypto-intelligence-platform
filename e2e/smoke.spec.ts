@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { demoAccount, signInAsDemo } from './helpers'
+import { demoAccount, signInAsDemo, signOut } from './helpers'
 
 test.describe('smoke @smoke', () => {
   test('home page loads against emulators', async ({ page }) => {
@@ -13,9 +13,7 @@ test.describe('smoke @smoke', () => {
 
   test('demo user can sign in and sign out', async ({ page }) => {
     await signInAsDemo(page)
-
-    await page.getByRole('button', { name: 'Sign out' }).click()
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible()
+    await signOut(page)
   })
 
   test('navigation from home to login works via callback routing', async ({ page }) => {
