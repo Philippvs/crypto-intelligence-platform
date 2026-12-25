@@ -11,17 +11,10 @@ import {
   Stack,
   Tab,
   Tabs,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
 } from '@mui/material'
 
 import type { ExchangeDocument } from '../../data/exchangeSchemas'
-import { isCancellable } from '../../data/groupOrdersBySetup'
 import type {
   PaperAccount,
   PaperBracket,
@@ -31,10 +24,13 @@ import type {
   PaperRefreshResult,
   PaperSnapshot,
 } from '../../data/paperTradingSchemas'
+import { formatMoney, formatSignedMoney } from '../formatMoney'
 import { CreateOrderDialog } from './CreateOrderDialog'
 import { EquityCurve } from './EquityCurve'
+import { FillsTable, OrdersTable, PositionsTable } from './LedgerTables'
 import { OpenOrdersBySetup } from './OpenOrdersBySetup'
 import { PaperSettingsForm } from './PaperSettingsForm'
+import { pnlColor } from './pnlColor'
 
 export type PaperTradingSection = 'overview' | 'orders' | 'trades' | 'settings'
 
@@ -76,12 +72,6 @@ export type PaperTradingDeskProps = {
 }
 
 const mono = { fontFamily: '"IBM Plex Mono", monospace' } as const
-
-function pnlColor(value: string): string {
-  const n = Number(value)
-  if (!Number.isFinite(n) || n === 0) return 'text.primary'
-  return n > 0 ? 'success.main' : 'error.main'
-}
 
 export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = ({
   signedIn,
@@ -190,7 +180,7 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           <Typography variant="h1">Paper Trading</Typography>
           <Typography variant="body2" color="text.secondary">
             {selectedIsPaper
-              ? 'Simulated · conservative limit fills on real 15m candles'
+              ? 'Simulated. Limit orders fill against real 15-minute candles.'
               : `${selectedExchange.venue.toUpperCase()} · preview connection`}
           </Typography>
         </Box>
@@ -214,23 +204,25 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
               ))}
             </Select>
           </FormControl>
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={() => setOrderOpen(true)}
-            disabled={refreshPending || !selectedIsPaper}
-          >
-            New order
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            onClick={onRefresh}
-            disabled={refreshPending || !selectedIsPaper}
-            sx={mono}
-          >
-            {refreshPending ? 'Refreshing…' : 'Refresh'}
-          </Button>
+          <Box sx={{ display: 'flex', gap: 1, '& > *': { flex: { xs: 1, sm: 'none' } } }}>
+            <Button
+              type="button"
+              variant="outlined"
+              onClick={() => setOrderOpen(true)}
+              disabled={refreshPending || !selectedIsPaper}
+            >
+              New order
+            </Button>
+            <Button
+              type="button"
+              variant="contained"
+              onClick={onRefresh}
+              disabled={refreshPending || !selectedIsPaper}
+              sx={mono}
+            >
+              {refreshPending ? 'Refreshing…' : 'Refresh'}
+            </Button>
+          </Box>
         </Stack>
       </Stack>
 
@@ -271,7 +263,11 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           variant="scrollable"
           scrollButtons="auto"
           allowScrollButtonsMobile
-          sx={{ borderBottom: 1, borderColor: 'divider' }}
+          sx={{
+            borderBottom: 1,
+            borderColor: 'divider',
+            '& .MuiTab-root': { minWidth: 0, px: { xs: 1.25, sm: 2 } },
+          }}
         >
           <Tab value="overview" label="Overview" />
           <Tab value="orders" label="Orders" />
@@ -282,31 +278,6 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
 
       {selectedIsPaper && section === 'overview' ? (
         <Stack spacing={3}>
-          <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
-            {[
-              { label: '7d', days: 7 },
-              { label: '30d', days: 30 },
-              { label: '90d', days: 90 },
-              { label: 'All', days: null },
-            ].map((option) => (
-              <Button
-                key={option.label}
-                type="button"
-                size="small"
-                variant={rangeDays === option.days ? 'contained' : 'text'}
-                onClick={() => setRangeDays(option.days)}
-              >
-                {option.label}
-              </Button>
-            ))}
-          </Stack>
-
-          <EquityCurve
-            snapshots={snapshots}
-            initialCapital={account.initialCapital}
-            rangeDays={rangeDays}
-          />
-
           <Box
             sx={{
               display: 'grid',
@@ -320,27 +291,31 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
             {[
               {
                 label: 'Portfolio',
-                value: portfolioValue.toFixed(2),
-                sub: `${totalReturnPct.toFixed(2)}% · ${totalPnl.toFixed(2)}`,
+                value: formatMoney(portfolioValue),
+                sub: `${formatSignedMoney(totalPnl)} (${totalReturnPct.toFixed(2)}%)`,
                 color: pnlColor(String(totalPnl)),
               },
               {
                 label: 'Cash',
-                value: account.availableCash,
-                sub: `reserved ${account.reservedCash}`,
+                value: formatMoney(account.availableCash),
+                sub: `${formatMoney(account.reservedCash)} reserved`,
               },
-              { label: 'Invested', value: invested.toFixed(2) },
-              { label: 'Realized', value: realized.toFixed(2), color: pnlColor(String(realized)) },
+              { label: 'Invested', value: formatMoney(invested) },
+              {
+                label: 'Realized',
+                value: formatSignedMoney(realized),
+                color: pnlColor(String(realized)),
+              },
               {
                 label: 'Unrealized',
-                value: unrealized.toFixed(2),
+                value: formatSignedMoney(unrealized),
                 color: pnlColor(String(unrealized)),
               },
               {
                 label: 'Last refresh',
                 value: account.lastSuccessfulRefreshAt
                   ? new Date(account.lastSuccessfulRefreshAt).toLocaleString()
-                  : '—',
+                  : 'Never',
               },
             ].map((kpi) => (
               <Box key={kpi.label}>
@@ -370,6 +345,13 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
             onCancel={onCancelOrder}
             cancelPending={cancelPending}
           />
+
+          <EquityCurve
+            snapshots={snapshots}
+            initialCapital={account.initialCapital}
+            rangeDays={rangeDays}
+            onRangeChange={setRangeDays}
+          />
         </Stack>
       ) : null}
 
@@ -377,7 +359,7 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
         <OrdersTable orders={orders} onCancel={onCancelOrder} cancelPending={cancelPending} />
       ) : null}
 
-      {selectedIsPaper && section === 'trades' ? <TradesTable fills={fills} /> : null}
+      {selectedIsPaper && section === 'trades' ? <FillsTable fills={fills} /> : null}
 
       {selectedIsPaper && section === 'settings' ? (
         <PaperSettingsForm
@@ -400,162 +382,5 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
         />
       ) : null}
     </Stack>
-  )
-}
-
-function orderPriceLabel(order: PaperOrder): string {
-  if (order.type === 'STOP_MARKET' && order.triggerPrice) {
-    return `stop @ ${order.triggerPrice}`
-  }
-  return order.limitPrice
-}
-
-function orderRoleLabel(order: PaperOrder): string {
-  return order.role ?? '—'
-}
-
-const OrdersTable: React.FunctionComponent<{
-  orders: PaperOrder[]
-  onCancel: (orderId: string) => void
-  cancelPending: boolean
-}> = ({ orders, onCancel, cancelPending }) => {
-  if (orders.length === 0) {
-    return <Typography color="text.secondary">No orders on this exchange.</Typography>
-  }
-  return (
-    <TableContainer
-      sx={{
-        overflowX: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        maxWidth: '100%',
-      }}
-    >
-      <Table size="small" sx={{ minWidth: 720 }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Pair</TableCell>
-            <TableCell>Side</TableCell>
-            <TableCell>Type</TableCell>
-            <TableCell>Role</TableCell>
-            <TableCell>Price</TableCell>
-            <TableCell>Qty</TableCell>
-            <TableCell>Status</TableCell>
-            <TableCell>Created</TableCell>
-            <TableCell />
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {orders.map((order) => (
-            <TableRow key={order.id}>
-              <TableCell sx={mono}>{order.symbol}</TableCell>
-              <TableCell sx={mono}>{order.side}</TableCell>
-              <TableCell sx={mono}>{order.type}</TableCell>
-              <TableCell sx={mono}>{orderRoleLabel(order)}</TableCell>
-              <TableCell sx={mono}>{orderPriceLabel(order)}</TableCell>
-              <TableCell sx={mono}>{order.quantity}</TableCell>
-              <TableCell sx={mono}>{order.status}</TableCell>
-              <TableCell sx={mono}>{new Date(order.createdAt).toLocaleString()}</TableCell>
-              <TableCell>
-                {isCancellable(order) ? (
-                  <Button
-                    type="button"
-                    size="small"
-                    disabled={cancelPending}
-                    onClick={() => onCancel(order.id)}
-                  >
-                    Cancel
-                  </Button>
-                ) : null}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
-}
-
-const PositionsTable: React.FunctionComponent<{ positions: PaperPosition[] }> = ({ positions }) => {
-  if (positions.length === 0) {
-    return <Typography color="text.secondary">No open positions.</Typography>
-  }
-  return (
-    <TableContainer
-      sx={{
-        overflowX: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        maxWidth: '100%',
-      }}
-    >
-      <Table size="small" sx={{ minWidth: 560 }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Pair</TableCell>
-            <TableCell>Qty</TableCell>
-            <TableCell>Avg entry</TableCell>
-            <TableCell>Price</TableCell>
-            <TableCell>Value</TableCell>
-            <TableCell>Unrealized</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {positions.map((position) => (
-            <TableRow key={position.symbol}>
-              <TableCell sx={mono}>{position.symbol}</TableCell>
-              <TableCell sx={mono}>{position.quantity}</TableCell>
-              <TableCell sx={mono}>{position.averageEntryPrice}</TableCell>
-              <TableCell sx={mono}>
-                {position.currentPrice}
-                {position.valuationStale ? ' *' : ''}
-              </TableCell>
-              <TableCell sx={mono}>{position.marketValue}</TableCell>
-              <TableCell sx={{ ...mono, color: pnlColor(position.unrealizedPnl) }}>
-                {position.unrealizedPnl}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
-  )
-}
-
-const TradesTable: React.FunctionComponent<{ fills: PaperFill[] }> = ({ fills }) => {
-  if (fills.length === 0) {
-    return <Typography color="text.secondary">No simulated fills on this exchange.</Typography>
-  }
-  return (
-    <TableContainer
-      sx={{
-        overflowX: 'auto',
-        WebkitOverflowScrolling: 'touch',
-        maxWidth: '100%',
-      }}
-    >
-      <Table size="small" sx={{ minWidth: 560 }}>
-        <TableHead>
-          <TableRow>
-            <TableCell>Pair</TableCell>
-            <TableCell>Side</TableCell>
-            <TableCell>Price</TableCell>
-            <TableCell>Qty</TableCell>
-            <TableCell>Fee</TableCell>
-            <TableCell>Executed</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {fills.map((fill) => (
-            <TableRow key={fill.id}>
-              <TableCell sx={mono}>{fill.symbol}</TableCell>
-              <TableCell sx={mono}>{fill.side}</TableCell>
-              <TableCell sx={mono}>{fill.price}</TableCell>
-              <TableCell sx={mono}>{fill.quantity}</TableCell>
-              <TableCell sx={mono}>{fill.fee}</TableCell>
-              <TableCell sx={mono}>{new Date(fill.executedAt).toLocaleString()}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
   )
 }

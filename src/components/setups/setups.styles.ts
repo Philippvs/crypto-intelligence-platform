@@ -85,7 +85,7 @@ export const SetupRow = styled(Box)(({ theme }) => ({
     borderBottom: 0,
   },
   [theme.breakpoints.down('md')]: {
-    gridTemplateColumns: '4rem minmax(0, 1fr) 10.5rem',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
     columnGap: theme.spacing(1),
     rowGap: theme.spacing(0.75),
   },
@@ -219,5 +219,36 @@ export const FilterButton = styled('button')(({ theme }) => ({
   '&:focus-visible': {
     outline: `2px solid ${theme.palette.primary.main}`,
     outlineOffset: 2,
+  },
+}))
+
+export const LadderList = styled('dl')(({ theme }) => ({
+  margin: `${theme.spacing(0.5)} 0 0`,
+  maxWidth: 420,
+}))
+
+/** One price level; colors match the orders on the Paper desk. */
+export const LadderLevelRow = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'kind',
+})<{ kind: 'target' | 'entry' | 'now' | 'stop' }>(({ theme, kind }) => ({
+  display: 'flex',
+  justifyContent: 'space-between',
+  gap: theme.spacing(2),
+  padding: `${theme.spacing(0.5)} 0`,
+  fontSize: '0.925rem',
+  // The current price is the marker on the ladder, not one of its levels.
+  ...(kind === 'now'
+    ? { borderTop: `1px dashed ${theme.palette.text.secondary}`, marginTop: theme.spacing(0.5) }
+    : {}),
+  '& dd': {
+    margin: 0,
+    fontFamily: '"IBM Plex Mono", Menlo, monospace',
+    fontWeight: kind === 'now' ? 400 : 600,
+    color: {
+      target: theme.palette.primary.main,
+      entry: theme.palette.success.main,
+      now: theme.palette.text.primary,
+      stop: theme.palette.error.main,
+    }[kind],
   },
 }))

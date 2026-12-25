@@ -28,7 +28,7 @@ export const CrossDomainInsights: React.FunctionComponent<CrossDomainInsightsPro
           support
             ? `Nearest support ${formatZoneRange(support.zone.low, support.zone.high)}.`
             : 'Nearest support unavailable.'
-        } Portfolio impact cannot be assessed without holdings data.`,
+        }`,
       })
     }
   }
@@ -39,7 +39,7 @@ export const CrossDomainInsights: React.FunctionComponent<CrossDomainInsightsPro
       {insights.length === 0 ? (
         <EmptyNote>
           No combined insight can be formed yet. Insights appear only when market structure and AI
-          analysis both support a conclusion. Portfolio-backed insights require exchange data.
+          analysis both support a conclusion.
         </EmptyNote>
       ) : (
         <Stack spacing={1.5}>

@@ -24,6 +24,7 @@ import {
   formatRewardRiskRange,
 } from '../../data/estimateTradeProfit'
 import { isStopBreached } from '../../data/isStopBreached'
+import { pickExchange } from '../../data/paperExchangeScope'
 import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
 import { formatPrice } from '../formatPrice'
@@ -308,13 +309,13 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
   isPlacingSpotOrderPlan,
 }) => {
   const availableTargets = useMemo(() => setupTargetPrices(setup), [setup])
-  const [exchangeId, setExchangeId] = useState('')
+  const [exchangeId, setExchangeId] = useState<string>()
   const [amountText, setAmountText] = useState('100')
   const [ladderCount, setLadderCount] = useState(3)
   const [sellCount, setSellCount] = useState(() => Math.min(availableTargets.length, 20))
   const [placeError, setPlaceError] = useState<string | null>(null)
 
-  const selected = exchanges.find((row) => row.id === exchangeId) ?? exchanges[0] ?? null
+  const selected = pickExchange(exchanges, exchangeId)
   const quoteAmount = Number(amountText)
   const targetPrices = useMemo(
     () => pickTargets(availableTargets, sellCount),

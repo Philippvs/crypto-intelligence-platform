@@ -7,7 +7,9 @@ import {
   formatHorizonKind,
   resolveAnalysisHorizon,
 } from '../../data/analysisSchemas'
+import type { PaperHoldings } from '../../data/paperHoldings'
 import type { MarketOverview } from '../../data/marketSchemas'
+import { formatMoney } from '../formatMoney'
 import { formatZoneRange } from './zoneChartMath'
 import {
   EmptyNote,
@@ -23,6 +25,8 @@ export type IntelligenceOverviewProps = {
   analysis: AnalysisDocument | undefined
   previous: AnalysisDocument | undefined
   sourceCount: number
+  /** Undefined while loading or when it could not be loaded. */
+  holdings: PaperHoldings | undefined
 }
 
 function structureLabel(value: string): string {
@@ -34,10 +38,15 @@ export const IntelligenceOverview: React.FunctionComponent<IntelligenceOverviewP
   analysis,
   previous,
   sourceCount,
+  holdings,
 }) => {
   const status = analysis ? deriveAnalysisStatus(analysis, previous) : null
   const horizon = analysis ? resolveAnalysisHorizon(analysis) : null
   const support = overview?.summary.nearestSupport
+  const openOrders =
+    holdings === undefined
+      ? 0
+      : holdings.buys.length + holdings.sells.length + holdings.stops.length
   const resistance = overview?.summary.nearestResistance
 
   return (
@@ -103,12 +112,19 @@ export const IntelligenceOverview: React.FunctionComponent<IntelligenceOverviewP
       </OverviewPanel>
 
       <OverviewPanel>
-        <PanelLabel>Portfolio decision support</PanelLabel>
+        <PanelLabel>Your Paper trades</PanelLabel>
         <EmptyNote>
-          Exchange portfolio integration is not connected. Allocation, open orders and exposure are
-          unavailable.
+          {holdings === undefined
+            ? 'Not available right now.'
+            : holdings.position !== null
+              ? `Position worth ${formatMoney(holdings.position.marketValue)}.`
+              : 'No open position.'}
         </EmptyNote>
-        <Meta>No automatic trading. Advisory only when portfolio data exists.</Meta>
+        {holdings !== undefined ? (
+          <EmptyNote>
+            {openOrders} open {openOrders === 1 ? 'order' : 'orders'}
+          </EmptyNote>
+        ) : null}
       </OverviewPanel>
     </OverviewGrid>
   )

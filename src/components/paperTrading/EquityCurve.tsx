@@ -1,80 +1,102 @@
 import type * as React from 'react'
-import { Box, Typography } from '@mui/material'
+import { Box, Button, Stack, Typography } from '@mui/material'
 
 import type { PaperSnapshot } from '../../data/paperTradingSchemas'
+import { formatMoney } from '../formatMoney'
+import { ChartLabel, ChartPlot, StartLabel } from './equityCurve.styles'
+import { buildEquityChart } from './equityChart'
 
 export type EquityCurveProps = {
   snapshots: PaperSnapshot[]
   initialCapital: string
   rangeDays: number | null
+  onRangeChange: (rangeDays: number | null) => void
 }
 
-function filterSnapshots(snapshots: PaperSnapshot[], rangeDays: number | null): PaperSnapshot[] {
-  if (rangeDays === null || snapshots.length === 0) return snapshots
-  const latest = Date.parse(snapshots[snapshots.length - 1].timestamp)
-  const cutoff = latest - rangeDays * 24 * 60 * 60 * 1000
-  return snapshots.filter((snap) => Date.parse(snap.timestamp) >= cutoff)
+const RANGES = [
+  { label: '7d', days: 7 },
+  { label: '30d', days: 30 },
+  { label: '90d', days: 90 },
+  { label: 'All', days: null },
+]
+
+function formatDay(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 export const EquityCurve: React.FunctionComponent<EquityCurveProps> = ({
   snapshots,
   initialCapital,
   rangeDays,
+  onRangeChange,
 }) => {
-  const rows = filterSnapshots(snapshots, rangeDays)
-  const width = 720
-  const height = 220
-  const pad = 24
-
-  if (rows.length === 0) {
-    return (
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', py: 4 }}>
-        <Typography color="text.secondary">No equity history yet.</Typography>
-      </Box>
-    )
-  }
-
-  const values = rows.map((row) => Number(row.portfolioValue))
-  const initial = Number(initialCapital)
-  const min = Math.min(...values, initial)
-  const max = Math.max(...values, initial)
-  const span = max - min || 1
-
-  const points = rows
-    .map((row, index) => {
-      const x = pad + (index / Math.max(rows.length - 1, 1)) * (width - pad * 2)
-      const y = height - pad - ((Number(row.portfolioValue) - min) / span) * (height - pad * 2)
-      return `${x},${y}`
-    })
-    .join(' ')
-
-  const initialY = height - pad - ((initial - min) / span) * (height - pad * 2)
+  const chart = buildEquityChart(snapshots, Number(initialCapital), rangeDays)
 
   return (
-    <Box sx={{ borderBottom: 1, borderColor: 'divider', pb: 2 }}>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        width="100%"
-        height={220}
-        role="img"
-        aria-label="Portfolio equity curve"
+    <Stack spacing={1.5} sx={{ maxWidth: 720 }}>
+      <Box
+        sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 2 }}
       >
-        <line
-          x1={pad}
-          x2={width - pad}
-          y1={initialY}
-          y2={initialY}
-          stroke="#c8ced6"
-          strokeDasharray="4 4"
-        />
-        <polyline fill="none" stroke="#2a5f8f" strokeWidth="2" points={points} />
-      </svg>
-      <Typography
-        variant="caption"
-        sx={{ fontFamily: '"IBM Plex Mono", monospace', color: 'text.secondary' }}
-      >
-        Dashed line = initial capital ({initialCapital})
-      </Typography>
-    </Box>
+        <Typography variant="h2">Portfolio value</Typography>
+        <Box>
+          {RANGES.map((option) => (
+            <Button
+              key={option.label}
+              type="button"
+              size="small"
+              aria-pressed={rangeDays === option.days}
+              variant={rangeDays === option.days ? 'outlined' : 'text'}
+              onClick={() => onRangeChange(option.days)}
+              sx={{ minWidth: 48 }}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </Box>
+      </Box>
+
+      {chart === null ? (
+        <Typography color="text.secondary">
+          {snapshots.length < 2
+            ? 'The chart starts after your next refresh.'
+            : 'Not enough history in this range. Choose a longer one.'}
+        </Typography>
+      ) : (
+        <div>
+          <ChartLabel>{formatMoney(chart.high)}</ChartLabel>
+          <ChartPlot>
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              width="100%"
+              height="100%"
+              role="img"
+              aria-label={`Portfolio value from ${formatDay(chart.from)} to ${formatDay(chart.to)}, between ${formatMoney(chart.low)} and ${formatMoney(chart.high)}`}
+            >
+              <line x1="0" x2="100" y1={chart.startY} y2={chart.startY} />
+              <polyline points={chart.points} />
+            </svg>
+            {chart.startY > 12 && chart.startY < 88 ? (
+              <StartLabel style={{ top: `${chart.startY}%` }}>
+                Start {formatMoney(initialCapital)}
+              </StartLabel>
+            ) : null}
+          </ChartPlot>
+          <ChartLabel>{formatMoney(chart.low)}</ChartLabel>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              borderTop: 1,
+              borderColor: 'divider',
+              pt: 0.5,
+            }}
+          >
+            <ChartLabel>{formatDay(chart.from)}</ChartLabel>
+            <ChartLabel>{formatDay(chart.to)}</ChartLabel>
+          </Box>
+        </div>
+      )}
+    </Stack>
   )
 }

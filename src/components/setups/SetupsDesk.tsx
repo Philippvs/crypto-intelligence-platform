@@ -17,6 +17,7 @@ import { isStopBreached } from '../../data/isStopBreached'
 import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
 import { OpenTradeDialog } from './OpenTradeDialog'
+import { SetupLadder } from './SetupLadder'
 import { rankSetupsForDesk, type RankedSetup } from './setupRank'
 import {
   AssetBlock,
@@ -205,8 +206,8 @@ const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, trades, onO
         ) : null}
       </Box>
 
-      <Box>
-        <Mono>
+      <Box sx={{ gridColumn: { xs: '1 / -1', md: 'auto' } }}>
+        <Mono sx={{ display: { xs: 'none', md: 'block' } }}>
           {formatPx(setup.entryLow)}–{formatPx(setup.entryHigh)}
         </Mono>
         {related.own.length > 0 ? (
@@ -217,27 +218,12 @@ const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, trades, onO
         {related.similar.length > 0 ? (
           <Mono sx={{ fontSize: '0.75rem', color: 'warning.dark' }}>similar trade open</Mono>
         ) : null}
-        <Box sx={{ display: { xs: 'grid', md: 'none' }, gap: 0.35, mt: 0.75 }}>
-          <Mono sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-            stop {setup.stop != null ? formatPx(setup.stop) : '—'}
-          </Mono>
-          <Mono sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-            {(setup.targets ?? []).length > 0
-              ? `→ ${(setup.targets ?? []).map(formatPx).join(' · ')}`
-              : 'targets —'}
-          </Mono>
-          {setup.position === 'unknown' ? (
-            <DistanceMark>—</DistanceMark>
-          ) : (
-            <DistanceMark emphasis={inZone}>
-              {setup.position}
-              {setup.position !== 'inside' ? ` ${formatPct(setup.distancePct)}` : ''}
-            </DistanceMark>
-          )}
+        <Box sx={{ display: { xs: 'block', md: 'none' } }}>
+          <SetupLadder setup={setup} />
           {profit.ok ? (
-            <Mono sx={{ fontSize: '0.75rem', color: 'success.main', mt: 0.35 }}>
-              {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
-            </Mono>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
+              Profit {formatProfitPctRange(profit.range.profitPctLow, profit.range.profitPctHigh)}
+            </Typography>
           ) : null}
         </Box>
       </Box>
@@ -285,7 +271,7 @@ const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, trades, onO
       <RowActions
         sx={{
           width: '100%',
-          gridColumn: { xs: 3, md: 'auto' },
+          gridColumn: { xs: 2, md: 'auto' },
           gridRow: { xs: 1, md: 'auto' },
         }}
       >

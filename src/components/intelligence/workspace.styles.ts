@@ -43,6 +43,7 @@ export const OverviewPanel = styled(Surface)(({ theme }) => ({
   display: 'grid',
   gap: theme.spacing(1.25),
   minHeight: 140,
+  alignContent: 'start',
 }))
 
 export const PanelLabel = styled(Typography)(({ theme }) => ({
