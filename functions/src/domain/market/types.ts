@@ -5,7 +5,7 @@ export type SpotPrice = {
   quote: SpotQuote
   symbol: string
   price: number
-  source: 'binance_public'
+  source: 'binance_public' | 'okx_public'
   fetchedAt: string
 }
 

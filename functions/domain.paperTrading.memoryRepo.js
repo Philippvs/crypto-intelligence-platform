@@ -1,5 +1,8 @@
 import { symbolIdFromPair } from './lib/domain/paperTrading/schema.js'
 
+/** Market data stub for tests in which every pair is tradable. */
+export const tradableMarket = { assertAvailable: async () => {} }
+
 /** In-memory PaperTradingRepository for unit tests (no Firestore). */
 export function createMemoryPaperRepository() {
   const accounts = new Map()

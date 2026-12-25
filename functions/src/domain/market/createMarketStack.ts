@@ -1,5 +1,5 @@
 import { createAnalysisRepository } from '../analyses/repository'
-import { createBinancePublicMarketClient } from './client'
+import { createPublicMarketClient } from './publicMarketClient'
 import { createMarketSnapshotRepository } from './repository'
 import { createMarketService, type MarketService } from './service'
 
@@ -7,7 +7,7 @@ import { createMarketService, type MarketService } from './service'
 export function createMarketStack(): MarketService {
   const analyses = createAnalysisRepository()
   return createMarketService({
-    client: createBinancePublicMarketClient(),
+    client: createPublicMarketClient(),
     snapshots: createMarketSnapshotRepository(),
     analyses,
   })

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { UnsupportedMarketError } from './lib/domain/market/marketErrors.js'
 import { createPaperTradingService } from './lib/domain/paperTrading/service.js'
 import { createPaperRefreshService } from './lib/domain/paperTrading/refresh.js'
-import { createMemoryPaperRepository } from './domain.paperTrading.memoryRepo.js'
+import { createMemoryPaperRepository, tradableMarket } from './domain.paperTrading.memoryRepo.js'
 
 function providerWithCandles(candlesBySymbol, prices = {}) {
   return {
@@ -23,6 +24,7 @@ function providerWithCandles(candlesBySymbol, prices = {}) {
 test('Scenario C: overlapping refresh does not duplicate fills or snapshots', async () => {
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T09:00:00.000Z'),
     createId: () => 'order-1',
@@ -72,6 +74,7 @@ test('Scenario C: overlapping refresh does not duplicate fills or snapshots', as
 test('Scenario E: interrupted refresh resumes without duplicate fills; no partial snapshot', async () => {
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T09:00:00.000Z'),
     createId: (() => {
@@ -147,6 +150,7 @@ test('Scenario E: interrupted refresh resumes without duplicate fills; no partia
 test('concurrent refresh is rejected while lock is held', async () => {
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T09:00:00.000Z'),
   })
@@ -185,12 +189,14 @@ async function createWorld({ priceAt, onFetch, tickOnFetchMs = 0 }) {
   const now = () => new Date(clockMs)
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now,
     createId: () => `id-${++nextId}`,
   })
   const marketData = {
-    async fetchOHLCV({ since, limit }) {
+    async fetchOHLCV({ symbol, since, limit }) {
+      if (symbol === 'GONE/USDT') throw new UnsupportedMarketError(`${symbol} is not traded`)
       const candles = []
       const first = Math.ceil((since - CANDLE_MS) / CANDLE_MS) * CANDLE_MS
       for (let open = first; candles.length < limit && open <= clockMs; open += CANDLE_MS) {
@@ -383,4 +389,17 @@ test('cancelling the only unfilled entry cancels bracket, exits and reservation'
     ['CANCELLED', 'CANCELLED', 'CANCELLED'],
   )
   assert.equal((await world.repository.getAccount('user-1')).availableCash, '10000')
+})
+
+test('an untradable coin does not block the refresh of the others', async () => {
+  const world = await createWorld({ priceAt: () => 90 })
+  await world.service.createOrder('user-1', { ...btcBuy, symbol: 'GONE/USDT', quantity: '1' })
+  await world.service.createOrder('user-1', btcBuy)
+  world.setDay(1)
+
+  const result = await world.refresh()
+  assert.equal(result.success, true)
+  assert.equal(result.executedOrders, 1)
+  assert.ok(result.snapshotId)
+  assert.match(result.warnings.join(), /GONE\/USDT is not traded.*cannot fill/)
 })

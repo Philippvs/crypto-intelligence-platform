@@ -12,7 +12,6 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from '@mui/material'
 
@@ -26,6 +25,7 @@ import type {
 } from '../../data/paperTradingSchemas'
 import { CreateOrderDialog } from './CreateOrderDialog'
 import { EquityCurve } from './EquityCurve'
+import { PaperSettingsForm } from './PaperSettingsForm'
 
 export type PaperTradingSection = 'overview' | 'orders' | 'trades' | 'settings'
 
@@ -53,7 +53,7 @@ export type PaperTradingDeskProps = {
   createPending: boolean
   onCancelOrder: (orderId: string) => void
   cancelPending: boolean
-  onSaveSettings: (input: { feeRate: string; allowedPairs: string[] }) => void
+  onSaveSettings: (input: { feeRate: string }) => void
   settingsPending: boolean
   cancelError: string | null
   settingsError: string | null
@@ -93,8 +93,6 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
 }) => {
   const [orderOpen, setOrderOpen] = useState(false)
   const [rangeDays, setRangeDays] = useState<number | null>(30)
-  const [feeRate, setFeeRate] = useState(account?.feeRate ?? '0.001')
-  const [pairsText, setPairsText] = useState(account?.allowedPairs.join(', ') ?? '')
 
   const openOrders = useMemo(
     () => orders.filter((order) => order.status === 'OPEN' || order.status === 'CONDITIONAL'),
@@ -301,47 +299,12 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
       {section === 'trades' ? <TradesTable fills={fills} /> : null}
 
       {section === 'settings' ? (
-        <Stack spacing={2} sx={{ maxWidth: 480 }}>
-          <Typography variant="body2" color="text.secondary">
-            Currency is fixed at account creation ({account.currency}). Fee rate is a configurable
-            placeholder — not an exchange-advertised schedule.
-          </Typography>
-          <TextField
-            label="Fee rate"
-            value={feeRate}
-            onChange={(event) => setFeeRate(event.target.value)}
-            helperText="e.g. 0.001 = 0.1%"
-          />
-          <TextField
-            label="Allowed pairs"
-            value={pairsText}
-            onChange={(event) => setPairsText(event.target.value)}
-            helperText="Comma-separated, e.g. BTC/USDT, ETH/USDT"
-          />
-          <Typography variant="body2" sx={mono}>
-            Market data: {account.marketDataExchange} · Timeframe: 15m
-          </Typography>
-          {settingsError !== null ? (
-            <Alert severity="error">Settings not saved: {settingsError}</Alert>
-          ) : null}
-          <Button
-            type="button"
-            variant="contained"
-            disabled={settingsPending}
-            onClick={() =>
-              onSaveSettings({
-                feeRate,
-                allowedPairs: pairsText
-                  .split(',')
-                  .map((pair) => pair.trim().toUpperCase())
-                  .filter(Boolean),
-              })
-            }
-            sx={{ alignSelf: 'start' }}
-          >
-            Save settings
-          </Button>
-        </Stack>
+        <PaperSettingsForm
+          account={account}
+          saving={settingsPending}
+          errorMessage={settingsError}
+          onSave={onSaveSettings}
+        />
       ) : null}
 
       <CreateOrderDialog

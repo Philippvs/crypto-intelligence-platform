@@ -69,6 +69,7 @@ export type PaperAccount = {
   availableCash: string
   reservedCash: string
   feeRate: string
+  /** Pairs offered for new orders; every traded pair is added automatically. */
   allowedPairs: string[]
   marketDataExchange: 'binance'
   status: PaperAccountStatus

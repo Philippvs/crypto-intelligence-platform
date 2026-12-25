@@ -1,3 +1,4 @@
+import { UnsupportedMarketError } from '../market/marketErrors'
 import { processCandlesForSymbol } from './execution'
 import type { MarketDataProvider } from './marketData'
 import { CANDLE_MS, normalizeCandles, type DecimalOHLCVCandle } from './marketData'
@@ -125,6 +126,11 @@ export function createPaperRefreshService(deps: {
                 limit: CANDLE_PAGE_SIZE,
               })
             } catch (error) {
+              if (error instanceof UnsupportedMarketError) {
+                // Permanent, so it must not keep every future refresh incomplete.
+                warnings.push(`${error.message}. Its orders cannot fill.`)
+                break
+              }
               errors.push(`${symbol}: ${error instanceof Error ? error.message : String(error)}`)
               break
             }

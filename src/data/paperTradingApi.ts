@@ -78,10 +78,7 @@ export async function cancelPaperOrder(orderId: string): Promise<PaperOrder> {
   return order
 }
 
-export async function updatePaperSettings(input: {
-  feeRate?: string
-  allowedPairs?: string[]
-}): Promise<PaperAccount> {
+export async function updatePaperSettings(input: { feeRate: string }): Promise<PaperAccount> {
   const callable = httpsCallable<typeof input, unknown>(firebaseFunctions, 'updatePaperSettings')
   const result = await callable(input)
   const account = parsePaperAccount((result.data as { account: unknown }).account)

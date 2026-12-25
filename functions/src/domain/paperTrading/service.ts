@@ -8,6 +8,8 @@ import {
   type PlacePaperBracketInput,
 } from './brackets'
 import { moneyAdd, moneyCmp, moneyIsPositive, moneyMul, moneySub, toMoneyString } from './money'
+import { UnsupportedMarketError } from '../market/marketErrors'
+import type { MarketDataProvider } from './marketData'
 import type { PaperLedgerTransaction, PaperTradingRepository } from './repository'
 import {
   buildInitialAccount,
@@ -36,6 +38,7 @@ export type PaperTradingService = {
 
 export function createPaperTradingService(deps: {
   repository: PaperTradingRepository
+  marketData: Pick<MarketDataProvider, 'assertAvailable'>
   now?: () => Date
   createId?: () => string
 }): PaperTradingService {
@@ -92,11 +95,10 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
+      if (input.side === 'BUY') await assertMarketData(deps.marketData, input.symbol)
+
       return deps.repository.runLedgerTransaction(userId, async (tx) => {
         const account = await requireUnlockedAccount(tx, now())
-        if (!account.allowedPairs.includes(input.symbol)) {
-          throw new Error(`Trading pair ${input.symbol} is not enabled for this paper account`)
-        }
 
         const openOrders = await tx.listOpenOrders()
         const position = await tx.getPosition(input.symbol)
@@ -112,7 +114,7 @@ export function createPaperTradingService(deps: {
           }
 
           const nextAccount: PaperAccount = {
-            ...account,
+            ...withPair(account, input.symbol),
             availableCash: moneySub(account.availableCash, totalCost),
             reservedCash: moneyAdd(account.reservedCash, totalCost),
             updatedAt: nowIso,
@@ -232,18 +234,17 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
+      const symbol = symbolFromAssetQuote(input.asset, input.quoteCurrency)
+      await assertMarketData(deps.marketData, symbol)
+
       return deps.repository.runLedgerTransaction(userId, async (tx) => {
         const account = await requireUnlockedAccount(tx, now())
-        const symbol = symbolFromAssetQuote(input.asset, input.quoteCurrency)
-        if (!account.allowedPairs.includes(symbol)) {
-          throw new Error(`Trading pair ${symbol} is not enabled for this paper account`)
-        }
 
         const nowIso = now().toISOString()
         const bracketId = createId()
         const { plan } = input
 
-        let workingAccount: PaperAccount = account
+        let workingAccount: PaperAccount = withPair(account, symbol)
         const orders: PaperOrder[] = []
         const entryOrderIds: string[] = []
 
@@ -373,6 +374,29 @@ export function createPaperTradingService(deps: {
       })
     },
   }
+}
+
+/** A trade without candles could never fill or stop out, so it must not be created. */
+async function assertMarketData(
+  marketData: Pick<MarketDataProvider, 'assertAvailable'>,
+  symbol: string,
+): Promise<void> {
+  try {
+    await marketData.assertAvailable(symbol)
+  } catch (error) {
+    if (error instanceof UnsupportedMarketError) {
+      throw new Error(`${error.message}, so it cannot be simulated. Nothing was placed.`)
+    }
+    throw new Error(
+      `Market data for ${symbol} is not reachable right now. Nothing was placed. Try again in a moment.`,
+    )
+  }
+}
+
+/** Remember a traded pair so it is offered again. */
+function withPair(account: PaperAccount, symbol: string): PaperAccount {
+  if (account.allowedPairs.includes(symbol)) return account
+  return { ...account, allowedPairs: [...account.allowedPairs, symbol] }
 }
 
 async function requireUnlockedAccount(

@@ -11,7 +11,7 @@ import {
   symbolFromAssetQuote,
 } from './lib/domain/paperTrading/brackets.js'
 import { createPaperTradingService } from './lib/domain/paperTrading/service.js'
-import { createMemoryPaperRepository } from './domain.paperTrading.memoryRepo.js'
+import { createMemoryPaperRepository, tradableMarket } from './domain.paperTrading.memoryRepo.js'
 
 const validPlan = {
   ok: true,
@@ -87,6 +87,7 @@ function bracketReadyService() {
   const repository = createMemoryPaperRepository()
   let seq = 0
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T12:00:00.000Z'),
     createId: () => `gen-${++seq}`,
@@ -178,14 +179,15 @@ test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and brack
   assert.deepEqual(stored?.entryOrderIds, bracket.entryOrderIds)
 })
 
-test('placeBracket rejects symbol not on allowedPairs', async () => {
-  const { service } = bracketReadyService()
+test('placeBracket accepts a new coin and remembers its pair once', async () => {
+  const { repository, service } = bracketReadyService()
   await service.ensureAccount('user-1')
 
-  await assert.rejects(
-    () => service.placeBracket('user-1', baseInput({ asset: 'DOGE' })),
-    /not enabled/,
-  )
+  await service.placeBracket('user-1', baseInput({ asset: 'DOGE' }))
+  await service.placeBracket('user-1', baseInput({ asset: 'DOGE' }))
+
+  const { allowedPairs } = await repository.getAccount('user-1')
+  assert.equal(allowedPairs.filter((pair) => pair === 'DOGE/USDT').length, 1)
 })
 
 const bracketFixture = {

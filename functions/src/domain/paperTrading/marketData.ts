@@ -25,7 +25,10 @@ export type MarketDataProvider = {
     since: number
     limit?: number
   }) => Promise<DecimalOHLCVCandle[]>
+  /** Prices that could be loaded; symbols without a current price are left out. */
   fetchLatestPrices: (symbols: string[]) => Promise<MarketPrice[]>
+  /** Rejects when candles for the pair cannot be loaded right now. */
+  assertAvailable: (symbol: string) => Promise<void>
 }
 
 export const CANDLE_MS = 15 * 60 * 1000
@@ -68,7 +71,7 @@ export function normalizeCandles(
   return [...byOpen.values()].sort((a, b) => a.openTime - b.openTime)
 }
 
-export function createBinanceMarketDataProvider(
+export function createMarketDataProvider(
   client: MarketClient,
   options?: { now?: () => Date },
 ): MarketDataProvider {
@@ -103,7 +106,8 @@ export function createBinanceMarketDataProvider(
       const prices: MarketPrice[] = []
       for (const symbol of symbols) {
         const { asset, quote } = parseTradingPair(symbol)
-        const spot = await client.getSpotPrice({ asset, quote, now })
+        const spot = await client.getSpotPrice({ asset, quote, now }).catch(() => null)
+        if (spot === null) continue
         prices.push({
           symbol: symbol.trim().toUpperCase(),
           price: toMoneyString(spot.price),
@@ -111,6 +115,11 @@ export function createBinanceMarketDataProvider(
         })
       }
       return prices
+    },
+
+    async assertAvailable(symbol) {
+      const { asset, quote } = parseTradingPair(symbol)
+      await client.getKlines({ asset, quote, interval: PAPER_TIMEFRAME, limit: 1 })
     },
   }
 }

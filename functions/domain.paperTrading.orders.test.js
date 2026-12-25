@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { UnsupportedMarketError } from './lib/domain/market/marketErrors.js'
 import { createPaperTradingService } from './lib/domain/paperTrading/service.js'
-import { createMemoryPaperRepository } from './domain.paperTrading.memoryRepo.js'
+import { createMemoryPaperRepository, tradableMarket } from './domain.paperTrading.memoryRepo.js'
 
 async function readyService(overrides = {}) {
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T12:00:00.000Z'),
     createId: () => 'order-1',
@@ -133,4 +135,25 @@ test('filled orders cannot be cancelled', async () => {
     filledAt: '2026-11-26T12:15:00.000Z',
   })
   await assert.rejects(() => service.cancelOrder('user-1', 'filled-1'), /cannot be cancelled/)
+})
+
+test('a buy without market data is rejected and changes nothing', async () => {
+  const buy = { symbol: 'NOPE/USDT', side: 'BUY', limitPrice: '1', quantity: '1' }
+  const cases = [
+    [new UnsupportedMarketError('NOPE/USDT is not traded'), /not traded.*Nothing was placed/],
+    [new Error('network down'), /not reachable right now. Nothing was placed/],
+  ]
+  for (const [error, expected] of cases) {
+    const { repository, service } = await readyService({
+      marketData: {
+        assertAvailable: async () => {
+          throw error
+        },
+      },
+    })
+    await assert.rejects(() => service.createOrder('user-1', buy), expected)
+    const account = await repository.getAccount('user-1')
+    assert.equal(account.availableCash, '10000')
+    assert.equal(account.allowedPairs.includes('NOPE/USDT'), false)
+  }
 })
