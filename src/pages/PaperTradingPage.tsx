@@ -5,6 +5,7 @@ import {
   PaperTradingDesk,
   type PaperTradingSection,
 } from '../components/paperTrading/PaperTradingDesk'
+import { ordersEndedByClose } from '../data/ordersEndedByClose'
 import { filterByPaperExchange, pickExchange } from '../data/paperExchangeScope'
 import type { PaperRefreshResult } from '../data/paperTradingSchemas'
 import { useExchanges } from '../hooks/useExchanges'
@@ -16,6 +17,7 @@ import { usePaperPositions } from '../hooks/usePaperPositions'
 import { usePaperSnapshots } from '../hooks/usePaperSnapshots'
 import {
   useCancelPaperOrder,
+  useClosePaperPosition,
   useCreatePaperOrder,
   useRefreshPaperTrading,
   useUpdatePaperSettings,
@@ -50,6 +52,7 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
 
   const createOrder = useCreatePaperOrder(userId)
   const cancelOrder = useCancelPaperOrder(userId)
+  const closePosition = useClosePaperPosition(userId)
   const refresh = useRefreshPaperTrading(userId)
   const updateSettings = useUpdatePaperSettings(userId)
 
@@ -126,6 +129,8 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
         await createOrder.mutateAsync(input)
       }}
       createPending={createOrder.isPending}
+      countOrdersEndedByClose={(symbol) => ordersEndedByClose(symbol, orders, brackets).length}
+      onClosePosition={(input) => closePosition.mutateAsync(input)}
       onCancelOrder={(orderId) => cancelOrder.mutate(orderId)}
       cancelPending={cancelOrder.isPending}
       onSaveSettings={(input) => updateSettings.mutate(input)}

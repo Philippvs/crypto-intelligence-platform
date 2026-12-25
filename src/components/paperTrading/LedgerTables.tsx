@@ -96,9 +96,15 @@ export const OrdersTable: React.FunctionComponent<OrdersTableProps> = ({
 
 export type PositionsTableProps = {
   positions: PaperPosition[]
+  closeDisabled: boolean
+  onClose: (position: PaperPosition) => void
 }
 
-export const PositionsTable: React.FunctionComponent<PositionsTableProps> = ({ positions }) => {
+export const PositionsTable: React.FunctionComponent<PositionsTableProps> = ({
+  positions,
+  closeDisabled,
+  onClose,
+}) => {
   if (positions.length === 0) {
     return <Typography color="text.secondary">No open positions.</Typography>
   }
@@ -118,6 +124,7 @@ export const PositionsTable: React.FunctionComponent<PositionsTableProps> = ({ p
           </TableCell>
           <TableCell align="right">Value</TableCell>
           <TableCell align="right">Unrealized</TableCell>
+          <TableCell />
         </TableRow>
       </TableHead>
       <TableBody>
@@ -146,6 +153,17 @@ export const PositionsTable: React.FunctionComponent<PositionsTableProps> = ({ p
               </TableCell>
               <TableCell align="right" sx={{ ...mono, color: pnlColor(position.unrealizedPnl) }}>
                 {formatSignedMoney(position.unrealizedPnl)}
+              </TableCell>
+              <TableCell align="right">
+                <Button
+                  type="button"
+                  size="small"
+                  disabled={closeDisabled}
+                  aria-label={`Close ${position.symbol} position`}
+                  onClick={() => onClose(position)}
+                >
+                  Close
+                </Button>
               </TableCell>
             </TableRow>
           )

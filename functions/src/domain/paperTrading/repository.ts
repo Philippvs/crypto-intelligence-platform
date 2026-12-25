@@ -23,10 +23,15 @@ export type PaperLedgerTransaction = {
   getPosition: (symbol: string) => Promise<PaperPosition | null>
   getBracket: (bracketId: string) => Promise<PaperBracket | null>
   listOpenOrders: () => Promise<PaperOrder[]>
+  listOpenBrackets: () => Promise<PaperBracket[]>
+  getOpenCycle: (symbol: string) => Promise<PaperPositionCycle | null>
   saveAccount: (account: PaperAccount) => void
   saveOrder: (order: PaperOrder) => void
   savePosition: (position: PaperPosition) => void
   saveBracket: (bracket: PaperBracket) => void
+  saveCycle: (cycle: PaperPositionCycle) => void
+  /** Fails the transaction when the fill already exists. */
+  createFill: (fill: PaperFill) => void
 }
 
 export type PaperExchangeLink = {
@@ -349,6 +354,19 @@ export function createPaperTradingRepository(): PaperTradingRepository {
             const snap = await tx.get(root.collection('paperOrders').where('status', '==', 'OPEN'))
             return snap.docs.map((doc) => doc.data() as PaperOrder)
           },
+          listOpenBrackets: async () => {
+            const snap = await tx.get(
+              root.collection('paperBrackets').where('status', '==', 'OPEN'),
+            )
+            return snap.docs.map((doc) => doc.data() as PaperBracket)
+          },
+          getOpenCycle: async (symbol) => {
+            const snap = await tx.get(
+              root.collection('paperPositionCycles').where('status', '==', 'OPEN'),
+            )
+            const cycles = snap.docs.map((doc) => doc.data() as PaperPositionCycle)
+            return cycles.find((cycle) => cycle.symbol === symbol) ?? null
+          },
           saveAccount: (account) => {
             writes.push(() => tx.set(accountRef, stripUndefinedDeep(account), { merge: true }))
           },
@@ -360,6 +378,14 @@ export function createPaperTradingRepository(): PaperTradingRepository {
           },
           saveBracket: (bracket) => {
             writes.push(() => tx.set(bracketRef(bracket.id), stripUndefinedDeep(bracket)))
+          },
+          saveCycle: (cycle) => {
+            const ref = root.collection('paperPositionCycles').doc(cycle.id)
+            writes.push(() => tx.set(ref, stripUndefinedDeep(cycle)))
+          },
+          createFill: (fill) => {
+            const ref = root.collection('paperFills').doc(fill.id)
+            writes.push(() => tx.create(ref, stripUndefinedDeep(fill)))
           },
         })
 

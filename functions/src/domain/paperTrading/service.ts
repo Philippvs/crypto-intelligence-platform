@@ -406,7 +406,7 @@ function withPair(account: PaperAccount, symbol: string): PaperAccount {
   return { ...account, allowedPairs: [...account.allowedPairs, symbol] }
 }
 
-async function requireUnlockedAccount(
+export async function requireUnlockedAccount(
   tx: PaperLedgerTransaction,
   now: Date,
 ): Promise<PaperAccount> {
@@ -421,7 +421,7 @@ async function requireUnlockedAccount(
   return account
 }
 
-async function requireOwnedPaperExchange(
+export async function requireOwnedPaperExchange(
   repository: PaperTradingRepository,
   userId: string,
   exchangeId: string,

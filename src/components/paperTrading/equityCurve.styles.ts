@@ -3,6 +3,7 @@ import { Box, styled, Typography } from '@mui/material'
 export const ChartPlot = styled(Box)(({ theme }) => ({
   position: 'relative',
   height: 140,
+  [theme.breakpoints.up('md')]: { height: 220 },
   '& svg': { display: 'block', overflow: 'visible' },
   // The box stretches with the page; lines keep their width.
   '& line, & polyline': { fill: 'none', vectorEffect: 'non-scaling-stroke' },

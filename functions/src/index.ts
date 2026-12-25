@@ -4,6 +4,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https'
 
 import { createMarketStack } from './domain/market/createMarketStack'
 import {
+  createPaperCloseStack,
   createPaperRefreshStack,
   createPaperTradingStack,
 } from './domain/paperTrading/createPaperTradingStack'
@@ -187,6 +188,27 @@ export const cancelPaperOrder = onCall(
       throw new HttpsError(
         'failed-precondition',
         error instanceof Error ? error.message : 'cancelPaperOrder failed',
+      )
+    }
+  },
+)
+
+/**
+ * Sell a whole paper position at the current price and end the trades behind it.
+ * Catches up on price history first, so it needs the same time limit as a refresh.
+ */
+export const closePaperPosition = onCall(
+  { region: 'europe-west8', timeoutSeconds: 300, memory: '512MiB' },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Sign in required.')
+    }
+    try {
+      return await createPaperCloseStack().close(request.auth.uid, request.data ?? {})
+    } catch (error) {
+      throw new HttpsError(
+        'failed-precondition',
+        error instanceof Error ? error.message : 'closePaperPosition failed',
       )
     }
   },

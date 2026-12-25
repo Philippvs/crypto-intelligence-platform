@@ -67,7 +67,7 @@ export const BottomNav = styled('nav')(({ theme }) => ({
   bottom: 0,
   zIndex: theme.zIndex.appBar,
   display: 'grid',
-  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
   gap: 0,
   borderTop: `1px solid ${theme.palette.divider}`,
   background: theme.palette.background.paper,

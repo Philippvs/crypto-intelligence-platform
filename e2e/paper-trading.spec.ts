@@ -4,14 +4,14 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
 import { DEMO_OKX_SEED, PAPER_SEED } from '../scripts/paper-seed-data.mjs'
-import { demoAccount, signInAsDemo } from './helpers'
+import { demoAccount, signInAsDemo, expectSignedInAs } from './helpers'
 
 /** Prefer client-side nav so Firebase auth persistence is not racing a full reload. */
 async function openPaperTrading(page: Page): Promise<void> {
   await page.getByRole('banner').getByRole('button', { name: 'Paper' }).click()
   await expect(page).toHaveURL(/\/paper-trading/)
   await expect(page.getByRole('heading', { name: 'Paper Trading' })).toBeVisible()
-  await expect(page.getByText(demoAccount.email)).toBeVisible()
+  await expectSignedInAs(page, demoAccount.email)
   await expect(page.getByText('Cash', { exact: true })).toBeVisible({ timeout: 20_000 })
 }
 
@@ -66,6 +66,19 @@ test.describe('paper trading seed @smoke', () => {
     await page.reload()
     await expect(page.getByText('SOL/USDT')).toBeVisible()
     await expect(page.getByLabel('Fee rate')).toHaveValue('0.001')
+  })
+
+  test('closing a position asks first and can be declined', async ({ page }) => {
+    await signInAsDemo(page)
+    await openPaperTrading(page)
+    await page.getByRole('button', { name: `Close ${PAPER_SEED.positionSymbol} position` }).click()
+
+    // Confirming needs live prices, so this only covers the question itself.
+    const dialog = page.getByRole('dialog', { name: 'Close ETH position?' })
+    await expect(dialog.getByText(/at the current price/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Keep position' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByText(PAPER_SEED.positionSymbol, { exact: true })).toBeVisible()
   })
 
   test('exchange switcher can move between Paper and OKX preview', async ({ page }) => {

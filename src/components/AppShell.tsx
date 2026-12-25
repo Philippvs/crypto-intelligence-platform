@@ -1,9 +1,8 @@
 import type * as React from 'react'
-import { AppBar, Box, Button, Container, Toolbar, useMediaQuery } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
+import { AppBar, Box, Button, Container, Toolbar } from '@mui/material'
 
+import { AccountMenu } from './AccountMenu'
 import {
-  AccountEmail,
   BottomNav,
   BottomNavButton,
   BrandButton,
@@ -32,14 +31,10 @@ export type AppShellProps = {
 const NAV_ITEMS: ReadonlyArray<{
   id: AppShellNav
   label: string
-  onNavigate: keyof Pick<
-    AppShellProps,
-    'onHomeClick' | 'onSetupsClick' | 'onExchangesClick' | 'onPaperTradingClick'
-  >
+  onNavigate: keyof Pick<AppShellProps, 'onHomeClick' | 'onSetupsClick' | 'onPaperTradingClick'>
 }> = [
   { id: 'intelligence', label: 'Intelligence', onNavigate: 'onHomeClick' },
   { id: 'setups', label: 'Setups', onNavigate: 'onSetupsClick' },
-  { id: 'exchanges', label: 'Exchanges', onNavigate: 'onExchangesClick' },
   { id: 'paperTrading', label: 'Paper', onNavigate: 'onPaperTradingClick' },
 ]
 
@@ -56,12 +51,9 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
   onRefresh,
   children,
 }) => {
-  const theme = useTheme()
-  const isMobile = useMediaQuery(theme.breakpoints.down('md'))
   const handlers = {
     onHomeClick,
     onSetupsClick,
-    onExchangesClick,
     onPaperTradingClick,
   } as const
 
@@ -116,12 +108,12 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
           <Box sx={{ flexGrow: 1 }} />
 
           {email ? (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-              {!isMobile ? <AccountEmail title={email}>{email}</AccountEmail> : null}
-              <Button type="button" color="inherit" onClick={onSignOutClick} sx={{ flexShrink: 0 }}>
-                Sign out
-              </Button>
-            </Box>
+            <AccountMenu
+              email={email}
+              exchangesActive={activeNav === 'exchanges'}
+              onExchangesClick={onExchangesClick}
+              onSignOutClick={onSignOutClick}
+            />
           ) : (
             <Button type="button" color="inherit" onClick={onLoginClick} sx={{ flexShrink: 0 }}>
               Sign in

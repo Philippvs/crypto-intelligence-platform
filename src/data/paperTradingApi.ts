@@ -10,7 +10,9 @@ import {
   parsePaperOrder,
   parsePaperPosition,
   parsePaperSnapshot,
+  closePaperPositionResultSchema,
   paperRefreshResultSchema,
+  type ClosePaperPositionResult,
   type PaperAccount,
   type PaperBracket,
   type PaperFill,
@@ -96,6 +98,20 @@ export async function refreshPaperTrading(): Promise<PaperRefreshResult> {
   )
   const result = await callable({})
   return v.parse(paperRefreshResultSchema, result.data)
+}
+
+export async function closePaperPosition(input: {
+  symbol: string
+  exchangeId: string
+}): Promise<ClosePaperPositionResult> {
+  const callable = httpsCallable<typeof input, unknown>(
+    firebaseFunctions,
+    'closePaperPosition',
+    // Catches up on price history first, like a refresh.
+    { timeout: 310_000 },
+  )
+  const result = await callable(input)
+  return v.parse(closePaperPositionResultSchema, result.data)
 }
 
 export async function getPaperAccount(userId: string): Promise<PaperAccount | null> {
