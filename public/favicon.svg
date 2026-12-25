@@ -1,29 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tenor">
-  <rect width="64" height="64" rx="12" fill="#eef1f4"/>
-  <!-- Abstract Cetus whale arc + constellation -->
+  <rect width="64" height="64" rx="12" fill="#12151a"/>
+  <!-- A T whose bar is a price level; the dot is the current price -->
   <path
-    d="M14 36c1.5-11 10.5-19 22-19 6.2 0 11.4 2.2 14.8 5.6"
+    d="M15 20.5h20.5M27 20.5V48"
     fill="none"
-    stroke="#12151a"
-    stroke-width="5"
+    stroke="#f7f8fa"
+    stroke-width="9"
     stroke-linecap="round"
+    stroke-linejoin="round"
   />
-  <path
-    d="M12.5 40.5c3.2 8.8 12.2 14.5 22.5 14.5 7.4 0 13.6-2.8 17.2-7.2"
-    fill="none"
-    stroke="#12151a"
-    stroke-width="5"
-    stroke-linecap="round"
-  />
-  <path
-    d="M48.5 23.5c2.8 1.2 5.2 4.2 5.8 8.2"
-    fill="none"
-    stroke="#12151a"
-    stroke-width="4"
-    stroke-linecap="round"
-  />
-  <circle cx="45.5" cy="18.5" r="2.6" fill="#2a5f8f"/>
-  <circle cx="38.2" cy="15.2" r="1.6" fill="#12151a"/>
-  <circle cx="30.5" cy="15.8" r="1.6" fill="#12151a"/>
-  <circle cx="23.5" cy="20.2" r="1.4" fill="#12151a"/>
+  <circle cx="49" cy="20.5" r="5.5" fill="#6fa8dc"/>
 </svg>
