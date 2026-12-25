@@ -17,8 +17,8 @@ if (command === 'reset') {
 } else if (command === 'reset-and-discover') {
   await reset()
   const found = await kit.discoverProject(mcp)
-  const weak = await mcp.call(
-    'upsert_moonshot_project',
+  const weakProjectId = await kit.addUntradableProject(
+    mcp,
     kit.projectInput(found.runId, {
       name: 'Hype Only',
       website: 'https://hype-only.example',
@@ -35,7 +35,7 @@ if (command === 'reset') {
       { topInvestmentCandidates: [found.projectId] },
     ),
   )
-  console.log(JSON.stringify({ projectId: found.projectId, weakProjectId: weak.projectId }))
+  console.log(JSON.stringify({ projectId: found.projectId, weakProjectId }))
 } else if (command === 'research') {
   const { tokens } = await mcp.call('get_moonshot_project', { projectId })
   const { runId } = await kit.researchProject(mcp, projectId)

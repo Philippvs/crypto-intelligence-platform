@@ -60,11 +60,13 @@ describe('DiscoveryDesk', () => {
     const html = discovery({
       projects: [project, { ...project, id: 'p2', name: 'Beta', projectPhase: 'EARLY_TRADABLE' }],
     })
-    const [tradable, rest] = html.split('No tradable token yet')
+    const [tradable, rest] = html.split('Not tradable yet (1)')
     expect(tradable).toContain('Tradable now')
     expect(tradable).toContain('Beta')
     expect(tradable).not.toContain('Acme Proofs')
     expect(rest).toContain('Acme Proofs')
+    expect(html).not.toContain('<details open')
+    expect(discovery({ filter: { phase: 'PRE_TOKEN' } })).toContain('<details open')
     expect(discovery()).not.toContain('Tradable now')
   })
 

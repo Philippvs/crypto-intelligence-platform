@@ -10,6 +10,7 @@ import {
 } from './lib/domain/moonshot/decisions.js'
 import { MOONSHOT_TOOLS } from './lib/mcp/constants.js'
 import {
+  addUntradableProject,
   ADMIN,
   connectMcp,
   createTestContext,
@@ -210,11 +211,11 @@ test('discovery: a run adds at most three new projects', async (t) => {
   assert.equal((await store.list('moonshotProjects')).length, 3)
 })
 
-test('discovery: investment candidates need a token, at most three are named', async (t) => {
+test('discovery: investment candidates need a tradable token, at most three are named', async (t) => {
   const { mcp } = await setup(t)
   const { runId } = await mcp.call('start_moonshot_discovery_run', {})
-  const { projectId } = await mcp.call(
-    'upsert_moonshot_project',
+  const projectId = await addUntradableProject(
+    mcp,
     projectInput(runId, { projectPhase: 'PRE_TOKEN' }),
   )
   const { source } = await mcp.call('save_moonshot_source', sourceInput(runId, projectId))
@@ -236,9 +237,48 @@ test('discovery: investment candidates need a token, at most three are named', a
 
   const token = { runId, projectId, chain: 'base', launchStatus: 'PRE_LAUNCH' }
   await mcp.call('upsert_moonshot_token', token)
+  assert.match(await mcp.callError('complete_moonshot_discovery_run', end), /need a stored token/)
+  await mcp.call('upsert_moonshot_token', {
+    ...token,
+    contractAddress: EVM_ADDRESS,
+    launchStatus: 'TRADABLE',
+  })
   const { run } = await mcp.call('complete_moonshot_discovery_run', end)
   assert.equal(run.status, 'COMPLETED')
   assert.deepEqual(run.report.screenedOut, [])
+})
+
+test('discovery: new projects need a token that trades, known ones may be updated', async (t) => {
+  const { mcp, store } = await setup(t)
+  const { runId } = await mcp.call('start_moonshot_discovery_run', {})
+  for (const projectPhase of ['PRE_LAUNCH', 'TESTNET', 'PRE_TOKEN']) {
+    assert.match(
+      await mcp.callError('upsert_moonshot_project', projectInput(runId, { projectPhase })),
+      /trades today.*screenedOut/,
+    )
+  }
+  assert.equal((await store.list('moonshotProjects')).length, 0)
+
+  const projectId = await addUntradableProject(
+    mcp,
+    projectInput(runId, { projectPhase: 'TESTNET' }),
+  )
+  assert.equal((await store.get('moonshotProjects', projectId)).projectPhase, 'TESTNET')
+  const { source } = await mcp.call('save_moonshot_source', sourceInput(runId, projectId))
+  const { observation } = await mcp.call('save_moonshot_observation', {
+    runId,
+    projectId,
+    kind: 'PRODUCT',
+    statement: 'The testnet is live.',
+    classification: 'FACT',
+    sentiment: 'POSITIVE',
+    sourceIds: [source.id],
+    observedAt: '2026-12-25T07:30:00Z',
+  })
+  await mcp.call('save_moonshot_score', { runId, projectId, ...fullRatings(observation.id) })
+  await mcp.call('complete_moonshot_discovery_run', discoveryEnd(runId))
+  const next = await mcp.call('start_moonshot_discovery_run', {})
+  assert.deepEqual(next.focusProjects, [], 'Grok does not deepen what cannot be bought')
 })
 
 test('discovery: the next run starts with known projects and their gaps', async (t) => {
@@ -343,7 +383,6 @@ test('projects: incomplete data is stored as missing; no link at all is refused'
     ...nameOnly,
     socialUrls: ['https://x.com/acmeproofs'],
     chains: [],
-    projectPhase: 'PRE_TOKEN',
   })
   const stored = await project(projectId)
   assert.equal(stored.investmentScore, undefined)

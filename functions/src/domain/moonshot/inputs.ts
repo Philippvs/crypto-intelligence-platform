@@ -74,7 +74,7 @@ export const completeDiscoverySchema = z.strictObject({
     narratives: z.array(z.strictObject({ narrative: text(80), note: text(500) })).max(15),
     changedProjects: z.array(z.strictObject({ projectId, change: text(500) })).max(50),
     topInvestmentCandidates: topCandidateIds.describe(
-      'At most 3 project ids; each needs an investment score and a stored token that is TRADABLE or PRE_LAUNCH. Empty is a good answer.',
+      'At most 3 project ids; each needs an investment score and a stored token that is TRADABLE. Empty is a good answer.',
     ),
     topTradingCandidates: topCandidateIds.describe(
       'At most 3 project ids; each needs a trading score',
@@ -118,7 +118,11 @@ export const upsertProjectSchema = z.strictObject({
   socialUrls: z.array(url).max(10).optional().describe('Official accounts only'),
   narratives: z.array(text(60)).min(1).max(8),
   chains: z.array(text(60)).max(20).describe('Empty when the chain is not known yet'),
-  projectPhase: z.enum(PROJECT_PHASES),
+  projectPhase: z
+    .enum(PROJECT_PHASES)
+    .describe(
+      'What you saw. New projects need NEWLY_LAUNCHED, EARLY_TRADABLE or ESTABLISHED: the token trades today',
+    ),
   changeSummary: text(500).optional().describe('What changed since the last run'),
 })
 

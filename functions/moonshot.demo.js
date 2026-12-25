@@ -7,7 +7,7 @@ import {
   setWatchlistAsUser,
 } from './lib/domain/moonshot/decisions.js'
 import { createGrokWebhookDispatcher } from './lib/domain/moonshot/dispatch.js'
-import { CATEGORIES, connectMcp } from './moonshot.testkit.js'
+import { addUntradableProject, CATEGORIES, connectMcp } from './moonshot.testkit.js'
 
 /**
  * Invented projects for the local emulator, one for each state the app can show. They are written
@@ -75,7 +75,9 @@ export async function seedMoonshotDemo({ store, userId, createId, now = new Date
       ...fields,
     })
   const project = async (runId, fields) =>
-    (await call('upsert_moonshot_project', { runId, ...fields })).projectId
+    ['TESTNET', 'PRE_TOKEN', 'PRE_LAUNCH'].includes(fields.projectPhase)
+      ? addUntradableProject(mcp, { runId, ...fields })
+      : (await call('upsert_moonshot_project', { runId, ...fields })).projectId
   const source = async (runId, projectId, type, url, evidenceStatus, evidenceExcerpt) =>
     (
       await call('save_moonshot_source', {

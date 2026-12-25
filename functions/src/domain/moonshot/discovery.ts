@@ -12,7 +12,7 @@ import { assertRunTransition } from './stateMachines'
 const NEXT_STEPS: readonly string[] = [
   'Load history: list_moonshot_projects, get_moonshot_discovery_history, list_pending_research_approvals.',
   'Work on focusProjects first: close their missingRatings before you look for anything new.',
-  `Then search with your own tools. requiredSources is a menu, not a checklist. Add at most ${MAX_NEW_PROJECTS_PER_RUN} new projects; none is a good result.`,
+  `Then search with your own tools. requiredSources is a menu, not a checklist. Add at most ${MAX_NEW_PROJECTS_PER_RUN} new projects, only with a token that trades today; none is a good result.`,
   'For every relevant project: upsert_moonshot_project, upsert_moonshot_token, save_moonshot_source, save_moonshot_observation, save_moonshot_score, in this order and with this runId.',
   'Finish with complete_moonshot_discovery_run, or fail_moonshot_discovery_run if you cannot continue.',
 ]
@@ -34,22 +34,21 @@ export type FocusProject = Pick<
   missingRatings: string[]
 }
 
-/** The strongest open projects, tradable ones first, each with the gaps to close next. */
+/** The strongest open projects that can be bought, each with the gaps to close next. */
 async function focusProjects(ctx: MoonshotContext): Promise<FocusProject[]> {
   const [projects, tokens] = await Promise.all([
     ctx.store.list('moonshotProjects'),
     ctx.store.list('moonshotTokens', { launchStatus: 'TRADABLE' }),
   ])
-  const tradable = new Set(tokens.map((token) => token.projectId))
+  const tradableIds = new Set(tokens.map((token) => token.projectId))
   const strongest = projects
     .filter(
-      (project) => FOCUS_STATUSES.has(project.status) && project.investmentScore !== undefined,
+      (project) =>
+        FOCUS_STATUSES.has(project.status) &&
+        project.investmentScore !== undefined &&
+        tradableIds.has(project.id),
     )
-    .sort(
-      (a, b) =>
-        Number(tradable.has(b.id)) - Number(tradable.has(a.id)) ||
-        (b.investmentScore ?? 0) - (a.investmentScore ?? 0),
-    )
+    .sort((a, b) => (b.investmentScore ?? 0) - (a.investmentScore ?? 0))
     .slice(0, MAX_FOCUS_PROJECTS)
   return Promise.all(
     strongest.map(async (project) => {
@@ -57,16 +56,13 @@ async function focusProjects(ctx: MoonshotContext): Promise<FocusProject[]> {
         project.latestScoreId === undefined
           ? null
           : await ctx.store.get('moonshotScores', project.latestScoreId)
-      // Trading and token risks cannot be rated before there is a market.
-      const families: ScoreFamily[] = tradable.has(project.id)
-        ? ['investment', 'trading', 'risk']
-        : ['investment']
+      const families: ScoreFamily[] = ['investment', 'trading', 'risk']
       return {
         projectId: project.id,
         name: project.name,
         website: project.website,
         status: project.status,
-        tradable: tradable.has(project.id),
+        tradable: true,
         investmentScore: project.investmentScore,
         evidenceConfidence: project.evidenceConfidence,
         missingRatings: families.flatMap((family) =>
@@ -224,17 +220,14 @@ export async function completeDiscoveryRun(
       await Promise.all(
         report.topInvestmentCandidates.map(async (projectId) => {
           const tokens = await tx.list('moonshotTokens', { projectId })
-          const investable = tokens.some(({ launchStatus }) =>
-            ['TRADABLE', 'PRE_LAUNCH'].includes(launchStatus),
-          )
-          return investable ? [] : [projectId]
+          return tokens.some(({ launchStatus }) => launchStatus === 'TRADABLE') ? [] : [projectId]
         }),
       )
     ).flat()
     if (withoutToken.length > 0) {
       throw new MoonshotError(
         'VALIDATION',
-        `Investment candidates need a stored token that is TRADABLE or PRE_LAUNCH. Move to watchlistCandidates: ${withoutToken.join(', ')}`,
+        `Investment candidates need a stored token that is TRADABLE. Move to watchlistCandidates: ${withoutToken.join(', ')}`,
       )
     }
     if (input.noSignificantChange && run.projectsDiscovered > 0) {

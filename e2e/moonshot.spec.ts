@@ -99,6 +99,8 @@ test.describe('moonshot lab @smoke', () => {
     await signInAsDemo(page)
     await openMoonshot(page)
     const row = projectRow(page, 'Hype Only')
+    await expect(row).toBeHidden()
+    await page.getByText('Not tradable yet (1)').click()
     await expect(row.getByText('No data').first()).toBeVisible()
     await row.getByRole('button', { name: 'Reject' }).click()
     const dialog = page.getByRole('dialog', { name: 'Reject Hype Only?' })

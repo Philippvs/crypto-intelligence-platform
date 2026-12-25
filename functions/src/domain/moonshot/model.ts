@@ -10,6 +10,13 @@ export const PROJECT_PHASES = [
 ] as const
 export type ProjectPhase = (typeof PROJECT_PHASES)[number]
 
+/** Discovery adds only projects whose token can be bought today. Older ones stay stored. */
+export const TRADABLE_PHASES: readonly ProjectPhase[] = [
+  'NEWLY_LAUNCHED',
+  'EARLY_TRADABLE',
+  'ESTABLISHED',
+]
+
 export const PROJECT_STATUSES = [
   'DISCOVERED',
   'PENDING_REVIEW',

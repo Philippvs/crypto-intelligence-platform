@@ -206,35 +206,35 @@ Returns one discovery run with status, counters, sources, errors and report. Use
 
 ## `complete_moonshot_discovery_run`
 
-Ends a discovery run and stores its report. Call it LAST, after all projects, sources, observations and scores are saved: a finished run accepts no more data. The server counts projects itself and sets the status: COMPLETED, or PARTIAL when sourcesFailed or errors is not empty. Put sources you have no access to into sourcesUnavailable, not sourcesFailed. Top candidates are at most 3 project ids with a published score, best first; investment candidates also need a stored token that is TRADABLE or PRE_LAUNCH. List candidates you checked but did not save in report.screenedOut. If nothing relevant changed, set noSignificantChange true and start your reply with "NO SIGNIFICANT CHANGE". Repeating the call returns the stored run unchanged.
+Ends a discovery run and stores its report. Call it LAST, after all projects, sources, observations and scores are saved: a finished run accepts no more data. The server counts projects itself and sets the status: COMPLETED, or PARTIAL when sourcesFailed or errors is not empty. Put sources you have no access to into sourcesUnavailable, not sourcesFailed. Top candidates are at most 3 project ids with a published score, best first; investment candidates also need a stored token that is TRADABLE. List candidates you checked but did not save in report.screenedOut. If nothing relevant changed, set noSignificantChange true and start your reply with "NO SIGNIFICANT CHANGE". Repeating the call returns the stored run unchanged.
 
 **Input**
 
-| Field                                | Type       | Required | Meaning                                                                                                                                                               |
-| ------------------------------------ | ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runId`                              | string     | yes      | max 200 characters                                                                                                                                                    |
-| `sourcesQueried`                     | (string)[] | yes      | Source ids from requiredSources, or a short name. Only sources you really opened. max 60 items, each max 80 characters                                                |
-| `sourcesFailed`                      | (string)[] | yes      | Sources that work normally but failed during this run. max 60 items, each max 80 characters                                                                           |
-| `sourcesUnavailable`                 | (string)[] | yes      | Sources you have no access to at all. max 60 items, each max 80 characters                                                                                            |
-| `noSignificantChange`                | boolean    | yes      | true only when no project was discovered and nothing relevant changed                                                                                                 |
-| `errors`                             | (string)[] | no       | max 30 items, default [], each max 500 characters                                                                                                                     |
-| `report`                             | object     | yes      |                                                                                                                                                                       |
-| `report.executiveSummary`            | string     | yes      | max 2000 characters                                                                                                                                                   |
-| `report.narratives`                  | (object)[] | yes      | max 15 items                                                                                                                                                          |
-| `report.narratives[].narrative`      | string     | yes      | max 80 characters                                                                                                                                                     |
-| `report.narratives[].note`           | string     | yes      | max 500 characters                                                                                                                                                    |
-| `report.changedProjects`             | (object)[] | yes      | max 50 items                                                                                                                                                          |
-| `report.changedProjects[].projectId` | string     | yes      | Project id returned by a tool. Never invent one. max 200 characters                                                                                                   |
-| `report.changedProjects[].change`    | string     | yes      | max 500 characters                                                                                                                                                    |
-| `report.topInvestmentCandidates`     | (string)[] | yes      | At most 3 project ids; each needs an investment score and a stored token that is TRADABLE or PRE_LAUNCH. Empty is a good answer. max 3 items, each max 200 characters |
-| `report.topTradingCandidates`        | (string)[] | yes      | At most 3 project ids; each needs a trading score. max 3 items, each max 200 characters                                                                               |
-| `report.watchlistCandidates`         | (string)[] | yes      | max 10 items, each max 200 characters                                                                                                                                 |
-| `report.criticalRisks`               | (string)[] | yes      | max 20 items, each max 500 characters                                                                                                                                 |
-| `report.missingData`                 | (string)[] | yes      | max 30 items, each max 500 characters                                                                                                                                 |
-| `report.screenedOut`                 | (object)[] | no       | Candidates you checked but did not save, with the reason. max 15 items, default []                                                                                    |
-| `report.screenedOut[].name`          | string     | yes      | max 120 characters                                                                                                                                                    |
-| `report.screenedOut[].url`           | string     | no       | min 8 characters, max 2000 characters                                                                                                                                 |
-| `report.screenedOut[].reason`        | string     | yes      | max 300 characters                                                                                                                                                    |
+| Field                                | Type       | Required | Meaning                                                                                                                                                 |
+| ------------------------------------ | ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`                              | string     | yes      | max 200 characters                                                                                                                                      |
+| `sourcesQueried`                     | (string)[] | yes      | Source ids from requiredSources, or a short name. Only sources you really opened. max 60 items, each max 80 characters                                  |
+| `sourcesFailed`                      | (string)[] | yes      | Sources that work normally but failed during this run. max 60 items, each max 80 characters                                                             |
+| `sourcesUnavailable`                 | (string)[] | yes      | Sources you have no access to at all. max 60 items, each max 80 characters                                                                              |
+| `noSignificantChange`                | boolean    | yes      | true only when no project was discovered and nothing relevant changed                                                                                   |
+| `errors`                             | (string)[] | no       | max 30 items, default [], each max 500 characters                                                                                                       |
+| `report`                             | object     | yes      |                                                                                                                                                         |
+| `report.executiveSummary`            | string     | yes      | max 2000 characters                                                                                                                                     |
+| `report.narratives`                  | (object)[] | yes      | max 15 items                                                                                                                                            |
+| `report.narratives[].narrative`      | string     | yes      | max 80 characters                                                                                                                                       |
+| `report.narratives[].note`           | string     | yes      | max 500 characters                                                                                                                                      |
+| `report.changedProjects`             | (object)[] | yes      | max 50 items                                                                                                                                            |
+| `report.changedProjects[].projectId` | string     | yes      | Project id returned by a tool. Never invent one. max 200 characters                                                                                     |
+| `report.changedProjects[].change`    | string     | yes      | max 500 characters                                                                                                                                      |
+| `report.topInvestmentCandidates`     | (string)[] | yes      | At most 3 project ids; each needs an investment score and a stored token that is TRADABLE. Empty is a good answer. max 3 items, each max 200 characters |
+| `report.topTradingCandidates`        | (string)[] | yes      | At most 3 project ids; each needs a trading score. max 3 items, each max 200 characters                                                                 |
+| `report.watchlistCandidates`         | (string)[] | yes      | max 10 items, each max 200 characters                                                                                                                   |
+| `report.criticalRisks`               | (string)[] | yes      | max 20 items, each max 500 characters                                                                                                                   |
+| `report.missingData`                 | (string)[] | yes      | max 30 items, each max 500 characters                                                                                                                   |
+| `report.screenedOut`                 | (object)[] | no       | Candidates you checked but did not save, with the reason. max 15 items, default []                                                                      |
+| `report.screenedOut[].name`          | string     | yes      | max 120 characters                                                                                                                                      |
+| `report.screenedOut[].url`           | string     | no       | min 8 characters, max 2000 characters                                                                                                                   |
+| `report.screenedOut[].reason`        | string     | yes      | max 300 characters                                                                                                                                      |
 
 **Output:** `{ persisted, run: DiscoveryRun, alreadyFinished }`
 
@@ -706,24 +706,24 @@ Returns everything stored about one project: tokens, sources, observations, find
 
 ## `upsert_moonshot_project`
 
-Creates a project or updates the one that owns the given links. Needs a RUNNING run; only a discovery run can create projects, at most 3 per run. A new project needs at least one of website, githubUrl or socialUrls, because links identify it and names do not. Send the full current description on every call: name, description, narratives and projectPhase are replaced; omitted links are kept; chains and socialUrls are added. The earlier version is kept as a revision. outcome is CREATED, UPDATED or UNCHANGED. The status is never changed here. If possibleDuplicates is not empty, compare those projects before you save anything else.
+Creates a project or updates the one that owns the given links. Needs a RUNNING run; only a discovery run can create projects, at most 3 per run. A new project needs a token that trades today (projectPhase NEWLY_LAUNCHED, EARLY_TRADABLE or ESTABLISHED), and at least one of website, githubUrl or socialUrls, because links identify it and names do not. Send the full current description on every call: name, description, narratives and projectPhase are replaced; omitted links are kept; chains and socialUrls are added. The earlier version is kept as a revision. outcome is CREATED, UPDATED or UNCHANGED. The status is never changed here. If possibleDuplicates is not empty, compare those projects before you save anything else.
 
 **Input**
 
-| Field           | Type                                                                                              | Required | Meaning                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `runId`         | string                                                                                            | yes      | Id of the RUNNING run this write belongs to (disc_…, res_… or agt_…). max 200 characters |
-| `projectId`     | string                                                                                            | no       | Set when updating a project you found in the list. max 200 characters                    |
-| `name`          | string                                                                                            | yes      | max 120 characters                                                                       |
-| `description`   | string                                                                                            | yes      | What the project does, in your own words, without hype. max 1500 characters              |
-| `website`       | string                                                                                            | no       | min 8 characters, max 2000 characters                                                    |
-| `githubUrl`     | string                                                                                            | no       | Organisation or main repository. min 8 characters, max 2000 characters                   |
-| `docsUrl`       | string                                                                                            | no       | min 8 characters, max 2000 characters                                                    |
-| `socialUrls`    | (string)[]                                                                                        | no       | Official accounts only. max 10 items, each max 2000 characters                           |
-| `narratives`    | (string)[]                                                                                        | yes      | min 1 items, max 8 items, each max 60 characters                                         |
-| `chains`        | (string)[]                                                                                        | yes      | Empty when the chain is not known yet. max 20 items, each max 60 characters              |
-| `projectPhase`  | "PRE_LAUNCH" \| "TESTNET" \| "PRE_TOKEN" \| "NEWLY_LAUNCHED" \| "EARLY_TRADABLE" \| "ESTABLISHED" | yes      |                                                                                          |
-| `changeSummary` | string                                                                                            | no       | What changed since the last run. max 500 characters                                      |
+| Field           | Type                                                                                              | Required | Meaning                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `runId`         | string                                                                                            | yes      | Id of the RUNNING run this write belongs to (disc_…, res_… or agt_…). max 200 characters              |
+| `projectId`     | string                                                                                            | no       | Set when updating a project you found in the list. max 200 characters                                 |
+| `name`          | string                                                                                            | yes      | max 120 characters                                                                                    |
+| `description`   | string                                                                                            | yes      | What the project does, in your own words, without hype. max 1500 characters                           |
+| `website`       | string                                                                                            | no       | min 8 characters, max 2000 characters                                                                 |
+| `githubUrl`     | string                                                                                            | no       | Organisation or main repository. min 8 characters, max 2000 characters                                |
+| `docsUrl`       | string                                                                                            | no       | min 8 characters, max 2000 characters                                                                 |
+| `socialUrls`    | (string)[]                                                                                        | no       | Official accounts only. max 10 items, each max 2000 characters                                        |
+| `narratives`    | (string)[]                                                                                        | yes      | min 1 items, max 8 items, each max 60 characters                                                      |
+| `chains`        | (string)[]                                                                                        | yes      | Empty when the chain is not known yet. max 20 items, each max 60 characters                           |
+| `projectPhase`  | "PRE_LAUNCH" \| "TESTNET" \| "PRE_TOKEN" \| "NEWLY_LAUNCHED" \| "EARLY_TRADABLE" \| "ESTABLISHED" | yes      | What you saw. New projects need NEWLY_LAUNCHED, EARLY_TRADABLE or ESTABLISHED: the token trades today |
+| `changeSummary` | string                                                                                            | no       | What changed since the last run. max 500 characters                                                   |
 
 **Output:** `{ persisted: boolean, projectId: string, outcome: string, project: object, possibleDuplicates: unknown[] }`
 
@@ -775,7 +775,7 @@ Creates a project or updates the one that owns the given links. Needs a RUNNING 
 }
 ```
 
-**Errors:** CONFLICT (links belong to different projects), NOT_FOUND (unknown projectId or run), VALIDATION (no link, unknown chain), INVALID_STATE (run finished).
+**Errors:** CONFLICT (links belong to different projects), NOT_FOUND (unknown projectId or run), VALIDATION (no link, unknown chain, new project without a tradable token), INVALID_STATE (run finished).
 
 **Repeated call:** `outcome: "UNCHANGED"`. Links identify the project, so no second one is created.
 

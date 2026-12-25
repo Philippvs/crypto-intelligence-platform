@@ -239,13 +239,20 @@ export const DiscoveryDesk: React.FunctionComponent<DiscoveryDeskProps> = ({
             projects={tradable}
             renderRow={renderRow}
           />
-          <ProjectGroup
-            title="No tradable token yet"
-            label="Projects without a tradable token"
-            note="These cannot be bought. Their scores do not compare with the list above."
-            projects={notTradable}
-            renderRow={renderRow}
-          />
+          {tradable.length === 0 ? (
+            <Typography>No project with a tradable coin here yet.</Typography>
+          ) : null}
+          {notTradable.length > 0 ? (
+            <details open={filter.phase !== undefined}>
+              <summary>Not tradable yet ({notTradable.length})</summary>
+              <Typography variant="body2" color="text.secondary" sx={{ my: 1 }}>
+                These cannot be bought. Grok no longer looks for such projects.
+              </Typography>
+              <RowList aria-label="Projects without a tradable token">
+                {notTradable.map(renderRow)}
+              </RowList>
+            </details>
+          ) : null}
         </>
       )}
     </Stack>

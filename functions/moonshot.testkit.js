@@ -222,6 +222,16 @@ export function discoveryEnd(runId, overrides = {}, report = {}) {
 }
 
 /** One discovered, sourced and scored project in a RUNNING discovery run. */
+/** A project without a tradable token, as earlier runs could still add them. */
+export async function addUntradableProject(mcp, input) {
+  const { projectId } = await mcp.call('upsert_moonshot_project', {
+    ...input,
+    projectPhase: 'NEWLY_LAUNCHED',
+  })
+  await mcp.call('upsert_moonshot_project', { ...input, projectId })
+  return projectId
+}
+
 export async function discoverProject(mcp, overrides = {}) {
   const { runId } = await mcp.call('start_moonshot_discovery_run', {})
   const { projectId } = await mcp.call('upsert_moonshot_project', projectInput(runId, overrides))

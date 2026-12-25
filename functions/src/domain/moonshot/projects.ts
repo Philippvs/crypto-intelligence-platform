@@ -12,7 +12,12 @@ import {
   tokenIdOf,
 } from './identity'
 import type { listProjectsSchema, upsertProjectSchema, upsertTokenSchema } from './inputs'
-import type { MoonshotProject, MoonshotRevision, MoonshotToken } from './model'
+import {
+  TRADABLE_PHASES,
+  type MoonshotProject,
+  type MoonshotRevision,
+  type MoonshotToken,
+} from './model'
 import { applyRunEffect, loadWritableRun } from './runs'
 import type { MoonshotTransaction } from './store'
 
@@ -125,6 +130,12 @@ export async function upsertProject(
     }
     if (existing === null && run.kind !== 'discovery') {
       throw new MoonshotError('INVALID_STATE', 'Only a discovery run can add new projects')
+    }
+    if (existing === null && !TRADABLE_PHASES.includes(input.projectPhase)) {
+      throw new MoonshotError(
+        'VALIDATION',
+        'The user wants only projects whose token trades today. Do not change projectPhase to pass this check. Name the candidate in report.screenedOut.',
+      )
     }
     if (
       existing === null &&
