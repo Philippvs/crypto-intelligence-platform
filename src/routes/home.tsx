@@ -52,6 +52,7 @@ const HomeRoute: React.FunctionComponent = () => {
       interval={interval}
       range={range}
       signedIn={!isLoading && user !== null}
+      userId={!isLoading && user !== null ? user.uid : null}
       usesEmulators={usesEmulators}
       onLoginClick={() => {
         void navigate({ to: '/login' })

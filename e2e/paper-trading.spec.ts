@@ -21,7 +21,7 @@ test.describe('paper trading seed @smoke', () => {
     await openPaperTrading(page)
 
     await expect(page.getByRole('combobox', { name: 'Exchange' })).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.availableCashText, { exact: true })).toBeVisible()
 
     await expect(page.getByRole('heading', { name: 'Open positions' })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.positionSymbol, { exact: true })).toBeVisible()
@@ -37,8 +37,8 @@ test.describe('paper trading seed @smoke', () => {
     await expect(page).toHaveURL(/section=trades/)
     await expect(page.getByText(PAPER_SEED.positionSymbol, { exact: true })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.filledQty, { exact: true }).first()).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.filledPrice, { exact: true }).first()).toBeVisible()
-    await expect(page.getByText('BUY', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.filledPriceText, { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Buy', { exact: true }).first()).toBeVisible()
   })
 
   test('re-seed wipe restores exactly one OPEN and one FILLED order', async ({ page }) => {
@@ -54,8 +54,8 @@ test.describe('paper trading seed @smoke', () => {
 
     await expect(page.getByText(PAPER_SEED.openOrderSymbol, { exact: true })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.openOrderQty, { exact: true })).toBeVisible()
-    await expect(page.getByRole('cell', { name: 'OPEN', exact: true })).toHaveCount(1)
-    await expect(page.getByRole('cell', { name: 'FILLED', exact: true })).toHaveCount(1)
+    await expect(page.getByRole('cell', { name: 'Open', exact: true })).toHaveCount(1)
+    await expect(page.getByRole('cell', { name: 'Filled', exact: true })).toHaveCount(1)
   })
 
   test('settings list the coins after a page reload', async ({ page }) => {
@@ -74,19 +74,19 @@ test.describe('paper trading seed @smoke', () => {
 
     const exchangeSelect = page.getByRole('combobox', { name: 'Exchange' })
     await expect(exchangeSelect).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.availableCashText, { exact: true })).toBeVisible()
 
     await exchangeSelect.click()
     await page.getByRole('option', { name: new RegExp(DEMO_OKX_SEED.exchangeLabel) }).click()
     await expect(page).toHaveURL(new RegExp(`exchangeId=${DEMO_OKX_SEED.exchangeId}`))
     await expect(page.getByText(/OKX preview link/i)).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toHaveCount(0)
+    await expect(page.getByText(PAPER_SEED.availableCashText, { exact: true })).toHaveCount(0)
     await expect(page.getByRole('tab', { name: 'Orders' })).toHaveCount(0)
 
     await exchangeSelect.click()
     await page.getByRole('option', { name: new RegExp(PAPER_SEED.exchangeLabel) }).click()
     await expect(page).toHaveURL(new RegExp(`exchangeId=${PAPER_SEED.exchangeId}`))
-    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.availableCashText, { exact: true })).toBeVisible()
     await expect(page.getByRole('tab', { name: 'Orders' })).toBeVisible()
   })
 
@@ -108,6 +108,6 @@ test.describe('paper trading seed @smoke', () => {
 
     await page.getByRole('row').getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByText('No open orders.')).toBeVisible()
-    await expect(page.getByText('8950.6', { exact: true })).toBeVisible()
+    await expect(page.getByText('8,950.60', { exact: true })).toBeVisible()
   })
 })

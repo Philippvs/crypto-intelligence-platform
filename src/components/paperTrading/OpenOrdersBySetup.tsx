@@ -5,6 +5,7 @@ import { groupOrdersBySetup, isCancellable, type SetupOrders } from '../../data/
 import type { PaperBracket, PaperOrder } from '../../data/paperTradingSchemas'
 import { describeTrades, listActiveSetupTrades } from '../../data/setupTrades'
 import { formatPrice } from '../formatPrice'
+import { orderLabel } from './orderLabels'
 import {
   HiddenTableHead,
   LadderCell,
@@ -31,12 +32,6 @@ function orderTone(order: PaperOrder): OrderTone {
   return order.side === 'BUY' ? 'buy' : 'takeProfit'
 }
 
-function orderLabel(order: PaperOrder): string {
-  if (order.role === 'STOP') return 'Stop'
-  if (order.role === 'TAKE_PROFIT') return 'Take profit'
-  return order.side === 'BUY' ? 'Buy' : 'Sell'
-}
-
 function formatQuantity(order: PaperOrder): string {
   const asset = order.symbol.split('/')[0] ?? ''
   const amount = Number(order.quantity).toLocaleString('en-US', { maximumSignificantDigits: 4 })
@@ -60,10 +55,10 @@ const OrderLadder: React.FunctionComponent<OrderLadderProps> = ({
 }) => (
   <LadderTable size="small" aria-label={label}>
     <colgroup>
-      <col style={{ width: '25%' }} />
       <col style={{ width: '23%' }} />
-      <col style={{ width: '31%' }} />
       <col style={{ width: '21%' }} />
+      <col style={{ width: '36%' }} />
+      <col style={{ width: '20%' }} />
     </colgroup>
     <HiddenTableHead>
       <TableRow>
@@ -89,7 +84,13 @@ const OrderLadder: React.FunctionComponent<OrderLadderProps> = ({
               {formatPrice(Number(order.triggerPrice ?? order.limitPrice))}
             </LadderPrice>
           </LadderCell>
-          <LadderCell align="right" sx={{ fontFamily: '"IBM Plex Mono", monospace' }}>
+          <LadderCell
+            align="right"
+            sx={{
+              fontFamily: '"IBM Plex Mono", monospace',
+              fontSize: { xs: '0.8125rem', sm: '0.875rem' },
+            }}
+          >
             {formatQuantity(order)}
           </LadderCell>
           <LadderCell align="right">

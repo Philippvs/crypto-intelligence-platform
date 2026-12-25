@@ -2,10 +2,13 @@ import type * as React from 'react'
 
 import { IntelligenceDashboard } from '../components/intelligence/IntelligenceDashboard'
 import { deskAssetsFromAnalyses } from '../data/listAnalyzedAssets'
+import { paperHoldingsFor } from '../data/paperHoldings'
 import type { ChartInterval, ChartRange } from '../data/marketSchemas'
 import { useAnalyzedAssets } from '../hooks/useAnalyzedAssets'
 import { useLatestAnalyses } from '../hooks/useLatestAnalyses'
 import { useMarketOverview } from '../hooks/useMarketOverview'
+import { usePaperOrders } from '../hooks/usePaperOrders'
+import { usePaperPositions } from '../hooks/usePaperPositions'
 import { useYoutubeVideos } from '../hooks/useYoutubeVideos'
 
 export type IntelligencePageProps = {
@@ -13,6 +16,7 @@ export type IntelligencePageProps = {
   interval: ChartInterval
   range: ChartRange
   signedIn: boolean
+  userId: string | null
   usesEmulators: boolean
   onLoginClick: () => void
   onAssetChange: (asset: string) => void
@@ -25,6 +29,7 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
   interval,
   range,
   signedIn,
+  userId,
   usesEmulators,
   onLoginClick,
   onAssetChange,
@@ -49,6 +54,12 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
     latest?.sourceVideoIds ?? [],
     signedIn && latest !== undefined,
   )
+  const positionsQuery = usePaperPositions(userId, signedIn)
+  const ordersQuery = usePaperOrders(userId, signedIn)
+  const holdings =
+    asset !== undefined && positionsQuery.data !== undefined && ordersQuery.data !== undefined
+      ? paperHoldingsFor(asset, positionsQuery.data, ordersQuery.data)
+      : undefined
 
   return (
     <IntelligenceDashboard
@@ -66,6 +77,8 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
       }
       overviewError={overviewQuery.error ? overviewQuery.error.message : null}
       videos={videosQuery.data ?? []}
+      holdings={holdings}
+      holdingsError={positionsQuery.isError || ordersQuery.isError}
       interval={interval}
       range={range}
       onLoginClick={onLoginClick}

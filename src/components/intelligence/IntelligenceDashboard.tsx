@@ -3,6 +3,7 @@ import { Alert, Typography } from '@mui/material'
 
 import type { AnalysisDocument } from '../../data/analysisSchemas'
 import type { YoutubeVideoSummary } from '../../data/getYoutubeVideos'
+import type { PaperHoldings } from '../../data/paperHoldings'
 import type { ChartInterval, ChartRange, MarketOverview } from '../../data/marketSchemas'
 import { AIIntelligenceSection } from './AIIntelligenceSection'
 import { CoinHeader } from './CoinHeader'
@@ -26,6 +27,8 @@ export type IntelligenceDashboardProps = {
   overviewLoading: boolean
   overviewError: string | null
   videos: YoutubeVideoSummary[]
+  holdings: PaperHoldings | undefined
+  holdingsError: boolean
   interval: ChartInterval
   range: ChartRange
   onLoginClick: () => void
@@ -47,6 +50,8 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
   overviewLoading,
   overviewError,
   videos,
+  holdings,
+  holdingsError,
   interval,
   range,
   onLoginClick,
@@ -96,6 +101,7 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
         overview={overview}
         analysis={analysis}
         previous={previous}
+        holdings={holdings}
         sourceCount={videos.length || (analysis?.sourceVideoIds.length ?? 0)}
       />
 
@@ -112,7 +118,7 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
 
       <TwoCol>
         <AIIntelligenceSection analysis={analysis} previous={previous} videos={videos} />
-        <PortfolioSection />
+        <PortfolioSection asset={asset} holdings={holdings} holdingsError={holdingsError} />
       </TwoCol>
 
       <CrossDomainInsights overview={overview} analysis={analysis} />
