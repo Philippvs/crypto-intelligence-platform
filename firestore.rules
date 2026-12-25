@@ -70,7 +70,7 @@ service cloud.firestore {
       }
     }
 
-    // Domain data: signed-in read for Cetus dashboard; writes only via Admin SDK.
+    // Domain data: signed-in read for Tenor dashboard; writes only via Admin SDK.
     match /youtubeVideos/{videoId} {
       allow read: if isSignedIn();
       allow write: if false;

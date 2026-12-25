@@ -110,7 +110,7 @@ Anti-patterns (do not do these — they flood the dashboard)
 - Padding notes with "not restated on …" / "earlier videos also…"
 ```
 
-The Cetus dashboard lists tabs from analyses in Firestore (`/?asset=BTC` to pin one).
+The Tenor dashboard lists tabs from analyses in Firestore (`/?asset=BTC` to pin one).
 
 ## save_analysis shape
 

@@ -3,9 +3,9 @@ import { Box, Stack, styled, Typography } from '@mui/material'
 export const Desk = styled(Stack)(({ theme }) => ({
   gap: theme.spacing(3),
   '@media (prefers-reduced-motion: no-preference)': {
-    animation: 'cetusReveal 480ms ease-out',
+    animation: 'deskReveal 480ms ease-out',
   },
-  '@keyframes cetusReveal': {
+  '@keyframes deskReveal': {
     from: { opacity: 0, transform: 'translateY(6px)' },
     to: { opacity: 1, transform: 'translateY(0)' },
   },

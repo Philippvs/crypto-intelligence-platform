@@ -25,7 +25,7 @@ export async function signInAs(
   await page.getByLabel('Password').fill(account.password)
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click()
 
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Cetus' })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Tenor' })).toBeVisible()
   await expectSignedInAs(page, account.email)
 }
 

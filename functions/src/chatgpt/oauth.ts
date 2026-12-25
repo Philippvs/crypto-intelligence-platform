@@ -45,7 +45,7 @@ export function resourceMetadata(config: ChatGptConfig): object {
     authorization_servers: [config.issuer],
     scopes_supported: [CHATGPT_SCOPE],
     bearer_methods_supported: ['header'],
-    resource_name: 'Cetus Moonshot Lab',
+    resource_name: 'Tenor Moonshot Lab',
   }
 }
 

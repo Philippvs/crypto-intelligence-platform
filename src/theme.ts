@@ -1,7 +1,7 @@
 import { createTheme } from '@mui/material/styles'
 
 /**
- * Cetus research desk: cool paper, ink type, sparse blue accent.
+ * Tenor research desk: cool paper, ink type, sparse blue accent.
  * Brand/titles in Fraunces; UI in Plex Sans; numbers in Plex Mono.
  */
 export const theme = createTheme({

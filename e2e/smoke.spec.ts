@@ -6,7 +6,7 @@ test.describe('smoke @smoke', () => {
   test('home page loads against emulators', async ({ page }) => {
     await page.goto('/')
 
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Cetus' })).toBeVisible()
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Tenor' })).toBeVisible()
     await expect(page.getByText('Emulators are active')).toBeVisible()
     await expect(page.getByText('Sign in to load the crypto intelligence workspace')).toBeVisible()
   })

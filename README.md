@@ -123,7 +123,7 @@ HTTPS Function `mcp` (`europe-west8`), Streamable HTTP, Bearer auth (`MCP_BEARER
 - Phase 0 connector setup: [`docs/mcp-poc.md`](docs/mcp-poc.md)
 - Phase 1 tools (YouTube + analyses): [`docs/phase1-mcp.md`](docs/phase1-mcp.md)
 - Phase 2 market data: [`docs/phase2-market.md`](docs/phase2-market.md)
-- Phase 3 Cetus dashboard: [`docs/phase3-dashboard.md`](docs/phase3-dashboard.md)
+- Phase 3 Tenor dashboard: [`docs/phase3-dashboard.md`](docs/phase3-dashboard.md)
 
 ## Moonshot Lab
 

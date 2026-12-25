@@ -99,7 +99,7 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
 
       {usesEmulators ? (
         <Alert severity="warning">
-          Emulators are active. Live Cetus data needs the production project.
+          Emulators are active. Live Tenor data needs the production project.
         </Alert>
       ) : null}
 

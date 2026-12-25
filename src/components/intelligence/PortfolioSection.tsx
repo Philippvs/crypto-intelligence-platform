@@ -63,7 +63,7 @@ export const PortfolioSection: React.FunctionComponent<PortfolioSectionProps> = 
             </Typography>
           ))}
           {orderLines.length === 0 ? <EmptyNote>No open {asset} orders.</EmptyNote> : null}
-          <EmptyNote>Paper trades are simulated. Cetus does not trade on real exchanges.</EmptyNote>
+          <EmptyNote>Paper trades are simulated. Tenor does not trade on real exchanges.</EmptyNote>
         </Stack>
       )}
     </Surface>

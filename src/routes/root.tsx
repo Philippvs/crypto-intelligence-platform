@@ -25,7 +25,7 @@ const RootRoute: React.FunctionComponent = () => {
 
   return (
     <AppShell
-      title="Cetus"
+      title="Tenor"
       email={user?.email ?? null}
       activeNav={activeNav}
       onHomeClick={() => {
