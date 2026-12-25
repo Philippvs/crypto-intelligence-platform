@@ -90,12 +90,16 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
           },
         })
       }}
-      onCreateOrder={(input) => createOrder.mutate(input)}
+      onCreateOrder={async (input) => {
+        await createOrder.mutateAsync(input)
+      }}
       createPending={createOrder.isPending}
       onCancelOrder={(orderId) => cancelOrder.mutate(orderId)}
       cancelPending={cancelOrder.isPending}
       onSaveSettings={(input) => updateSettings.mutate(input)}
       settingsPending={updateSettings.isPending}
+      cancelError={cancelOrder.error?.message ?? null}
+      settingsError={updateSettings.error?.message ?? null}
     />
   )
 }

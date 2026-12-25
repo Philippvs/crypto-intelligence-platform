@@ -28,7 +28,7 @@ export type MarketDataProvider = {
   fetchLatestPrices: (symbols: string[]) => Promise<MarketPrice[]>
 }
 
-const CANDLE_MS = 15 * 60 * 1000
+export const CANDLE_MS = 15 * 60 * 1000
 const OVERLAP_MS = CANDLE_MS
 
 export function parseTradingPair(symbol: string): { asset: string; quote: SpotQuote } {

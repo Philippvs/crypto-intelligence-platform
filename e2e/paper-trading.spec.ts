@@ -55,4 +55,25 @@ test.describe('paper trading seed @smoke', () => {
     await expect(page.getByRole('cell', { name: 'OPEN', exact: true })).toHaveCount(1)
     await expect(page.getByRole('cell', { name: 'FILLED', exact: true })).toHaveCount(1)
   })
+
+  test('rejected order shows the reason; accepted order can be cancelled', async ({ page }) => {
+    await signInAsDemo(page)
+    await openPaperTrading(page)
+    await page.getByRole('button', { name: 'New order' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Limit price').fill('60000')
+    await dialog.getByLabel('Quantity').fill('100')
+    await dialog.getByRole('button', { name: 'Confirm order' }).click()
+    await expect(dialog.getByText(/Insufficient available cash/)).toBeVisible()
+
+    await dialog.getByLabel('Quantity').fill('0.02')
+    await dialog.getByRole('button', { name: 'Confirm order' }).click()
+    await expect(dialog).toBeHidden()
+
+    const row = page.getByRole('row').filter({ hasText: '0.02' })
+    await row.getByRole('button', { name: 'Cancel' }).click()
+    await expect(row).toBeHidden()
+    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+  })
 })

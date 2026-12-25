@@ -49,12 +49,14 @@ export type PaperTradingDeskProps = {
     side: 'BUY' | 'SELL'
     limitPrice: string
     quantity: string
-  }) => void
+  }) => Promise<void>
   createPending: boolean
   onCancelOrder: (orderId: string) => void
   cancelPending: boolean
   onSaveSettings: (input: { feeRate: string; allowedPairs: string[] }) => void
   settingsPending: boolean
+  cancelError: string | null
+  settingsError: string | null
 }
 
 const mono = { fontFamily: '"IBM Plex Mono", monospace' } as const
@@ -86,6 +88,8 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   cancelPending,
   onSaveSettings,
   settingsPending,
+  cancelError,
+  settingsError,
 }) => {
   const [orderOpen, setOrderOpen] = useState(false)
   const [rangeDays, setRangeDays] = useState<number | null>(30)
@@ -186,6 +190,10 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
             {lastRefresh.errors.length > 0 ? ` · ${lastRefresh.errors.join('; ')}` : ''}
           </Typography>
         </Alert>
+      ) : null}
+
+      {cancelError !== null ? (
+        <Alert severity="error">Order not cancelled: {cancelError}</Alert>
       ) : null}
 
       <Tabs
@@ -313,6 +321,9 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           <Typography variant="body2" sx={mono}>
             Market data: {account.marketDataExchange} · Timeframe: 15m
           </Typography>
+          {settingsError !== null ? (
+            <Alert severity="error">Settings not saved: {settingsError}</Alert>
+          ) : null}
           <Button
             type="button"
             variant="contained"
@@ -339,10 +350,7 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
         positions={positions}
         submitting={createPending}
         onClose={() => setOrderOpen(false)}
-        onSubmit={(input) => {
-          onCreateOrder(input)
-          setOrderOpen(false)
-        }}
+        onSubmit={onCreateOrder}
       />
     </Stack>
   )
@@ -353,6 +361,11 @@ function orderPriceLabel(order: PaperOrder): string {
     return `stop @ ${order.triggerPrice}`
   }
   return order.limitPrice
+}
+
+/** Stop and take-profit protect a position; the backend rejects cancelling them. */
+function isCancellable(order: PaperOrder): boolean {
+  return order.status === 'OPEN' && order.role !== 'STOP' && order.role !== 'TAKE_PROFIT'
 }
 
 function orderRoleLabel(order: PaperOrder): string {
@@ -394,7 +407,7 @@ const OrdersTable: React.FunctionComponent<{
             <TableCell sx={mono}>{order.status}</TableCell>
             <TableCell sx={mono}>{new Date(order.createdAt).toLocaleString()}</TableCell>
             <TableCell>
-              {order.status === 'OPEN' ? (
+              {isCancellable(order) ? (
                 <Button
                   type="button"
                   size="small"

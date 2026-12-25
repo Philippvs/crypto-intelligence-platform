@@ -78,6 +78,10 @@ export type PaperAccount = {
   updatedAt: string
 }
 
+export function isRefreshLockActive(account: PaperAccount, nowMs: number): boolean {
+  return account.refreshLock !== null && Date.parse(account.refreshLock.expiresAt) > nowMs
+}
+
 export type PaperPortfolioSnapshot = {
   id: string
   refreshId: string | null

@@ -17,6 +17,18 @@ function userRoot(userId: string) {
   return getFirestore().collection('users').doc(userId)
 }
 
+export type PaperLedgerTransaction = {
+  getAccount: () => Promise<PaperAccount | null>
+  getOrder: (orderId: string) => Promise<PaperOrder | null>
+  getPosition: (symbol: string) => Promise<PaperPosition | null>
+  getBracket: (bracketId: string) => Promise<PaperBracket | null>
+  listOpenOrders: () => Promise<PaperOrder[]>
+  saveAccount: (account: PaperAccount) => void
+  saveOrder: (order: PaperOrder) => void
+  savePosition: (position: PaperPosition) => void
+  saveBracket: (bracket: PaperBracket) => void
+}
+
 export type PaperTradingRepository = {
   getAccount: (userId: string) => Promise<PaperAccount | null>
   createAccountIfAbsent: (
@@ -63,12 +75,14 @@ export type PaperTradingRepository = {
   getBracket: (userId: string, bracketId: string) => Promise<PaperBracket | null>
   listBrackets: (userId: string) => Promise<PaperBracket[]>
   saveBracket: (userId: string, bracket: PaperBracket) => Promise<PaperBracket>
-  commitPlaceBracketBatch: (input: {
-    userId: string
-    account: PaperAccount
-    bracket: PaperBracket
-    orders: PaperOrder[]
-  }) => Promise<void>
+  /**
+   * Run `work` atomically. Reads see the stored state; writes are applied together
+   * after `work` resolves, and not at all when it throws. `work` may run repeatedly.
+   */
+  runLedgerTransaction: <Result>(
+    userId: string,
+    work: (tx: PaperLedgerTransaction) => Promise<Result>,
+  ) => Promise<Result>
 }
 
 export function createPaperTradingRepository(): PaperTradingRepository {
@@ -294,20 +308,47 @@ export function createPaperTradingRepository(): PaperTradingRepository {
       return bracket
     },
 
-    async commitPlaceBracketBatch({ userId, account, bracket, orders }) {
-      const db = getFirestore()
-      const batch = db.batch()
+    async runLedgerTransaction(userId, work) {
       const root = userRoot(userId)
+      const accountRef = root.collection('paperAccounts').doc(PAPER_ACCOUNT_ID)
+      const orderRef = (orderId: string) => root.collection('paperOrders').doc(orderId)
+      const positionRef = (symbol: string) =>
+        root.collection('paperPositions').doc(symbolIdFromPair(symbol))
+      const bracketRef = (bracketId: string) => root.collection('paperBrackets').doc(bracketId)
 
-      batch.set(root.collection('paperAccounts').doc(account.id), stripUndefinedDeep(account), {
-        merge: true,
+      return getFirestore().runTransaction(async (tx) => {
+        // Firestore requires all reads before the first write.
+        const writes: Array<() => void> = []
+
+        const result = await work({
+          getAccount: async () => ((await tx.get(accountRef)).data() as PaperAccount) ?? null,
+          getOrder: async (orderId) =>
+            ((await tx.get(orderRef(orderId))).data() as PaperOrder) ?? null,
+          getPosition: async (symbol) =>
+            ((await tx.get(positionRef(symbol))).data() as PaperPosition) ?? null,
+          getBracket: async (bracketId) =>
+            ((await tx.get(bracketRef(bracketId))).data() as PaperBracket) ?? null,
+          listOpenOrders: async () => {
+            const snap = await tx.get(root.collection('paperOrders').where('status', '==', 'OPEN'))
+            return snap.docs.map((doc) => doc.data() as PaperOrder)
+          },
+          saveAccount: (account) => {
+            writes.push(() => tx.set(accountRef, stripUndefinedDeep(account), { merge: true }))
+          },
+          saveOrder: (order) => {
+            writes.push(() => tx.set(orderRef(order.id), stripUndefinedDeep(order)))
+          },
+          savePosition: (position) => {
+            writes.push(() => tx.set(positionRef(position.symbol), stripUndefinedDeep(position)))
+          },
+          saveBracket: (bracket) => {
+            writes.push(() => tx.set(bracketRef(bracket.id), stripUndefinedDeep(bracket)))
+          },
+        })
+
+        for (const write of writes) write()
+        return result
       })
-      batch.set(root.collection('paperBrackets').doc(bracket.id), stripUndefinedDeep(bracket))
-      for (const order of orders) {
-        batch.set(root.collection('paperOrders').doc(order.id), stripUndefinedDeep(order))
-      }
-
-      await batch.commit()
     },
   }
 }

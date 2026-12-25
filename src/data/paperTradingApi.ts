@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import * as v from 'valibot'
 
@@ -93,6 +93,8 @@ export async function refreshPaperTrading(): Promise<PaperRefreshResult> {
   const callable = httpsCallable<Record<string, never>, unknown>(
     firebaseFunctions,
     'refreshPaperTrading',
+    // Catching up on a long history outlasts the SDK default of 70 s; the function stops at 300 s.
+    { timeout: 310_000 },
   )
   const result = await callable({})
   return v.parse(paperRefreshResultSchema, result.data)
@@ -110,6 +112,15 @@ export async function listPaperOrders(userId: string): Promise<PaperOrder[]> {
     .map((row) => parsePaperOrder(row.data()))
     .filter((row): row is PaperOrder => row !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export async function listOpenPaperBrackets(userId: string): Promise<PaperBracket[]> {
+  const snap = await getDocs(
+    query(collection(firestore, 'users', userId, 'paperBrackets'), where('status', '==', 'OPEN')),
+  )
+  return snap.docs
+    .map((row) => parsePaperBracket(row.data()))
+    .filter((row): row is PaperBracket => row !== null)
 }
 
 export async function listPaperFills(userId: string): Promise<PaperFill[]> {
