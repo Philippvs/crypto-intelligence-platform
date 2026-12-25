@@ -335,7 +335,7 @@ export const moonshotDecisionSchema = v.object({
   id: text,
   kind: text,
   projectId: text,
-  actor: v.object({ type: actorTypeSchema, id: text }),
+  actor: v.object({ type: actorTypeSchema, id: text, via: optionalText }),
   reason: optionalText,
   decidedAt: text,
   proposalVersion: optionalNumber,
@@ -360,7 +360,7 @@ export type AgentRun = v.InferOutput<typeof agentRunSchema>
 export const moonshotActivitySchema = v.object({
   id: text,
   at: text,
-  actor: v.object({ type: actorTypeSchema, id: text }),
+  actor: v.object({ type: actorTypeSchema, id: text, via: optionalText }),
   action: text,
   summary: text,
   projectId: optionalText,

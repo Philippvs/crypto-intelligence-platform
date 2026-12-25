@@ -12,7 +12,10 @@ export const MCP_TOOL_LIST_TRADE_SETUPS = 'list_trade_setups' as const
 export const MCP_TOOL_GET_SPOT_PRICE = 'get_spot_price' as const
 export const MCP_TOOL_COMPARE_ZONES_TO_MARKET = 'compare_zones_to_market' as const
 
-/** Moonshot Lab. User approvals are deliberately missing: only the app can give them. */
+/**
+ * Moonshot Lab. User approvals are deliberately missing: Grok must never get them.
+ * The server for ChatGPT has them, behind the user's own login (see ../chatgpt/server.ts).
+ */
 export const MOONSHOT_TOOLS = {
   startDiscovery: 'start_moonshot_discovery_run',
   getDiscovery: 'get_moonshot_discovery_run',

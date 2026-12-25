@@ -26,6 +26,7 @@ export const ActivityLog: React.FunctionComponent<ActivityLogProps> = ({
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'baseline' }}>
               <Tag tone={entry.actor.type === 'user' ? 'info' : 'neutral'}>
                 {actorLabels[entry.actor.type]}
+                {entry.actor.via === 'chatgpt' ? ' through ChatGPT' : ''}
               </Tag>
               <Typography variant="caption" color="text.secondary">
                 {formatDateTime(entry.at)}

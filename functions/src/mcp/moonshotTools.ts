@@ -49,7 +49,7 @@ type ToolSpec<Schema extends z.ZodObject> = {
   run: (input: z.output<Schema>) => Promise<object>
 }
 
-function toErrorResult(name: string, writes: boolean, error: unknown) {
+export function toErrorResult(name: string, writes: boolean, error: unknown) {
   if (error instanceof MoonshotError) {
     return errorToolResult(`[${error.code}] ${error.message}${writes ? ' Nothing was saved.' : ''}`)
   }

@@ -199,7 +199,8 @@ export type ScoreFamily = 'investment' | 'trading' | 'risk'
 
 export type Actor =
   | { type: 'agent'; id: 'grok_mcp' }
-  | { type: 'user'; id: string }
+  /** Without `via`, the user decided in the app. */
+  | { type: 'user'; id: string; via?: 'chatgpt' }
   | { type: 'system'; id: 'run_timeout' }
 
 export type MoonshotProject = {

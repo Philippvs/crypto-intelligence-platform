@@ -131,6 +131,7 @@ Grok finds and researches crypto projects through MCP; you decide at `/moonshot`
 
 - Overview: [`architecture.md`](docs/moonshot-lab/architecture.md), [`workflows.md`](docs/moonshot-lab/workflows.md) (includes setup and first test)
 - Reference: [`mcp-tools.md`](docs/moonshot-lab/mcp-tools.md), [`data-model.md`](docs/moonshot-lab/data-model.md), [`security.md`](docs/moonshot-lab/security.md)
+- ChatGPT as second opinion: [`chatgpt.md`](docs/moonshot-lab/chatgpt.md)
 - Grok routines: [`discovery`](docs/grok/moonshot-discovery-routine.md), [`research`](docs/grok/moonshot-research-agent.md)
 
 `pnpm dev:local` fills the local emulator with nine invented projects in different states. They never reach a real Firebase project.

@@ -1,5 +1,6 @@
 import { createRouter } from '@tanstack/react-router'
 
+import { connectChatGptRoute } from './routes/connectChatGpt'
 import { exchangesRoute } from './routes/exchanges'
 import { homeRoute } from './routes/home'
 import { loginRoute } from './routes/login'
@@ -24,6 +25,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     homeRoute,
     loginRoute,
+    connectChatGptRoute,
     setupsRoute,
     exchangesRoute,
     paperTradingRoute,

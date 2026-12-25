@@ -22,8 +22,8 @@ import {
 } from './domain/moonshot/inputs'
 
 /** Webhook trigger of the Grok research routine. Set both to "none" to use polling only. */
-const grokWebhookUrl = defineSecret('GROK_RESEARCH_WEBHOOK_URL')
-const grokWebhookKey = defineSecret('GROK_RESEARCH_WEBHOOK_KEY')
+export const grokWebhookUrl = defineSecret('GROK_RESEARCH_WEBHOOK_URL')
+export const grokWebhookKey = defineSecret('GROK_RESEARCH_WEBHOOK_KEY')
 
 const options = { region: 'europe-west8', timeoutSeconds: 60, memory: '256MiB' } as const
 const dispatchOptions = { ...options, secrets: [grokWebhookUrl, grokWebhookKey] }
@@ -61,7 +61,7 @@ async function handleDecision<Schema extends z.ZodObject, Result>(
   }
 }
 
-const createDispatcher = () =>
+export const createDispatcher = () =>
   createGrokWebhookDispatcher({ url: grokWebhookUrl.value(), key: grokWebhookKey.value() })
 
 /** Approval 1: allows exactly one research order for a project. */

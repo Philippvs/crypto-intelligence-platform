@@ -14,6 +14,12 @@ import { handleMcpHttpRequest } from './mcp/handler'
 initializeApp()
 
 export {
+  answerChatGptConnection,
+  chatgpt,
+  disconnectChatGpt,
+  getChatGptConnection,
+} from './chatgpt/functions'
+export {
   approveMoonshotProject,
   decideMoonshotProposal,
   rejectMoonshotProject,

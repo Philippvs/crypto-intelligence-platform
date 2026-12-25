@@ -13,6 +13,7 @@
 
 - **Approvals are checked on the server.** The callables read the user id from the Firebase login and the role from `users/{uid}`. The security rules do not let an account change its own role.
 - **Grok cannot fake an approval.** No approval tool exists, and `start_moonshot_research` fails with FORBIDDEN without a stored decision.
+- **ChatGPT acts for you, with your login.** It has a separate server and can approve research, but not proposals. See [`chatgpt.md`](chatgpt.md).
 - **An approval covers one version.** The server compares version and content hash with the stored proposal.
 
 ## No transactions

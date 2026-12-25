@@ -35,7 +35,7 @@ export async function requireApprover(ctx: MoonshotContext, userId: string): Pro
       'Your account may not decide about projects and investments. It needs the role "admin".',
     )
   }
-  return { type: 'user', id: userId }
+  return { type: 'user', id: userId, ...(ctx.via === undefined ? {} : { via: ctx.via }) }
 }
 
 function newDecision(

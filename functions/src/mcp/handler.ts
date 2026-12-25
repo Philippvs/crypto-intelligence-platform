@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { Request } from 'firebase-functions/v2/https'
 
@@ -67,17 +68,21 @@ export async function handleMcpHttpRequest(
     return
   }
 
-  if (req.method === 'GET' || req.method === 'DELETE') {
-    sendMethodNotAllowed(res)
-    return
-  }
+  await serveMcpRequest(req, res, () => createMcpServer(options.deps))
+}
 
+/** Answers one POST of a caller who is already authenticated. */
+export async function serveMcpRequest(
+  req: Request | IncomingMessage,
+  res: ServerResponse,
+  createServer: () => McpServer,
+): Promise<void> {
   if (req.method !== 'POST') {
     sendMethodNotAllowed(res)
     return
   }
 
-  const server = createMcpServer(options.deps)
+  const server = createServer()
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
