@@ -39,7 +39,7 @@ export async function signInAsOther(page: Page): Promise<void> {
 
 export async function chooseFromAccountMenu(
   page: Page,
-  item: 'Exchanges' | 'Sign out',
+  item: 'Exchanges' | 'Connect ChatGPT' | 'Sign out',
 ): Promise<void> {
   await page.getByRole('button', { name: /^Account menu/ }).click()
   await page.getByRole('menuitem', { name: item }).click()

@@ -3,10 +3,11 @@ import { Alert, Button, Stack, Typography } from '@mui/material'
 
 import { useAnswerChatGptConnection } from '../hooks/useAnswerChatGptConnection'
 import { useCanDecideMoonshot } from '../hooks/useCanDecideMoonshot'
+import { ChatGptGuidePage } from './ChatGptGuidePage'
 import { LoginPage } from './LoginPage'
 
 export type ConnectChatGptPageProps = {
-  /** Request of ChatGPT as the server encoded it; null when the page was opened directly. */
+  /** Request of ChatGPT as the server encoded it; null shows the guide. */
   request: string | null
   session: { loading: boolean; userId: string | null; email: string | null }
   showDemoHint: boolean
@@ -25,19 +26,14 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
   const answer = useAnswerChatGptConnection()
   const canDecide = useCanDecideMoonshot(session.userId)
 
-  if (request === null) {
-    return (
-      <Alert severity="info">
-        This page belongs to the connection with ChatGPT. Start the connection in ChatGPT.
-      </Alert>
-    )
-  }
   if (session.loading) return <Typography role="status">Loading…</Typography>
   if (session.userId === null) {
     return (
       <Stack spacing={2}>
         <Typography sx={{ maxWidth: 420, mx: 'auto' }}>
-          ChatGPT wants to connect to this app. Sign in to continue.
+          {request === null
+            ? 'Sign in to see how to connect ChatGPT.'
+            : 'ChatGPT wants to connect to this app. Sign in to continue.'}
         </Typography>
         <LoginPage
           showDemoHint={showDemoHint}
@@ -47,6 +43,8 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
       </Stack>
     )
   }
+
+  if (request === null) return <ChatGptGuidePage userId={session.userId} />
 
   const busy = answer.isPending || answer.isSuccess
   const respond = (allow: boolean): void => {

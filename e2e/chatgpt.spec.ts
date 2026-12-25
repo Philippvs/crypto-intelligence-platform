@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { demoAccount, otherAccount, signInAsDemo } from './helpers'
+import { chooseFromAccountMenu, demoAccount, otherAccount, signInAsDemo } from './helpers'
 
 const CLIENT_ID = 'https://chatgpt.com/oauth/client.json'
 const REDIRECT_URI = 'https://chatgpt.com/connector_platform_oauth_redirect'
@@ -102,9 +102,23 @@ test.describe('ChatGPT connection', () => {
     expect(answer.has('code')).toBe(false)
   })
 
-  test('the page alone explains itself', async ({ page }) => {
+  test('the account menu leads to the guide, which fits a phone', async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await signInAsDemo(page)
-    await page.goto('/connect/chatgpt')
-    await expect(page.getByText('Start the connection in ChatGPT')).toBeVisible()
+    await chooseFromAccountMenu(page, 'Connect ChatGPT')
+    await expect(page.getByRole('heading', { name: 'Connect ChatGPT', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Copy address' }).click()
+    await expect(page.getByText('Address copied.')).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${baseURL}/chatgpt/mcp`)
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBe(0)
   })
 })

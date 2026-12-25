@@ -7,14 +7,18 @@ import { AccountEmail } from './AppShell.styles'
 export type AccountMenuProps = {
   email: string
   exchangesActive: boolean
+  chatGptActive: boolean
   onExchangesClick: () => void
+  onChatGptClick: () => void
   onSignOutClick: () => void
 }
 
 export const AccountMenu: React.FunctionComponent<AccountMenuProps> = ({
   email,
   exchangesActive,
+  chatGptActive,
   onExchangesClick,
+  onChatGptClick,
   onSignOutClick,
 }) => {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
@@ -67,6 +71,16 @@ export const AccountMenu: React.FunctionComponent<AccountMenuProps> = ({
           }}
         >
           Exchanges
+        </MenuItem>
+        <MenuItem
+          selected={chatGptActive}
+          aria-current={chatGptActive ? 'page' : undefined}
+          onClick={() => {
+            close()
+            onChatGptClick()
+          }}
+        >
+          Connect ChatGPT
         </MenuItem>
         <MenuItem
           onClick={() => {

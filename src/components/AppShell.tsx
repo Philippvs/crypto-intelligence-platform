@@ -12,7 +12,8 @@ import {
 } from './AppShell.styles'
 import { PullToRefresh } from './PullToRefresh'
 
-export type AppShellNav = 'intelligence' | 'setups' | 'exchanges' | 'paperTrading' | 'moonshot'
+export type AppShellNav =
+  'intelligence' | 'setups' | 'exchanges' | 'paperTrading' | 'moonshot' | 'chatGpt'
 
 export type AppShellProps = {
   title: string
@@ -21,6 +22,7 @@ export type AppShellProps = {
   onHomeClick: () => void
   onSetupsClick: () => void
   onExchangesClick: () => void
+  onChatGptClick: () => void
   onPaperTradingClick: () => void
   onMoonshotClick: () => void
   onLoginClick: () => void
@@ -50,6 +52,7 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
   onHomeClick,
   onSetupsClick,
   onExchangesClick,
+  onChatGptClick,
   onPaperTradingClick,
   onMoonshotClick,
   onLoginClick,
@@ -118,7 +121,9 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
             <AccountMenu
               email={email}
               exchangesActive={activeNav === 'exchanges'}
+              chatGptActive={activeNav === 'chatGpt'}
               onExchangesClick={onExchangesClick}
+              onChatGptClick={onChatGptClick}
               onSignOutClick={onSignOutClick}
             />
           ) : (

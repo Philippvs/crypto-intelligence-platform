@@ -18,6 +18,8 @@ Decisions use the same functions as the buttons in the app and appear under Acti
 
 ## Set up
 
+The app shows these steps too: account menu → **Connect ChatGPT**.
+
 1. Your account needs the role `admin`: field `role` with the text `admin` in the Firestore document `users/<your uid>`.
 2. In ChatGPT on the web, open <https://chatgpt.com/plugins>, choose the plus button and **Add custom MCP server**.
 3. Name: `Moonshot Lab`. Server URL: `https://cryptointelligenceplatform.web.app/chatgpt/mcp`. Authentication: OAuth. If you are asked how to register the client, choose the client metadata document (CIMD).

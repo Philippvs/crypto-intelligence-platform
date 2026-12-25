@@ -1,7 +1,15 @@
 import { httpsCallable } from 'firebase/functions'
 import * as v from 'valibot'
 
-import { firebaseFunctions } from '../firebase'
+import { firebaseApp, firebaseFunctions, usesEmulators } from '../firebase'
+import { emulatorHost, emulatorPorts } from './emulatorPorts'
+
+/** Same address as in functions/src/chatgpt/config.ts: ChatGPT accepts no other domain of the app. */
+export const chatGptServerUrl = `${
+  usesEmulators
+    ? `http://${emulatorHost}:${emulatorPorts.app}`
+    : `https://${firebaseApp.options.projectId}.web.app`
+}/chatgpt/mcp`
 
 const answerSchema = v.object({
   // The server only knows this one target. Checked again, because the browser will open it.
