@@ -39,7 +39,7 @@ function orderLabel(order: PaperOrder): string {
 
 function formatQuantity(order: PaperOrder): string {
   const asset = order.symbol.split('/')[0] ?? ''
-  const amount = Number(order.quantity).toLocaleString('en-US', { maximumSignificantDigits: 6 })
+  const amount = Number(order.quantity).toLocaleString('en-US', { maximumSignificantDigits: 4 })
   return `${amount} ${asset}`
 }
 
@@ -59,6 +59,12 @@ const OrderLadder: React.FunctionComponent<OrderLadderProps> = ({
   cancelPending,
 }) => (
   <LadderTable size="small" aria-label={label}>
+    <colgroup>
+      <col style={{ width: '25%' }} />
+      <col style={{ width: '23%' }} />
+      <col style={{ width: '31%' }} />
+      <col style={{ width: '21%' }} />
+    </colgroup>
     <HiddenTableHead>
       <TableRow>
         <LadderCell>Order</LadderCell>

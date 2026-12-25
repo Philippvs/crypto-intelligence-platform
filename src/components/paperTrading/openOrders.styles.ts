@@ -49,7 +49,6 @@ export const LadderRow = styled(TableRow)({
 export const LadderCell = styled(TableCell)(({ theme }) => ({
   padding: `${theme.spacing(0.75)} ${theme.spacing(1)}`,
   verticalAlign: 'baseline',
-  overflowWrap: 'anywhere',
   '&:first-of-type': { paddingLeft: theme.spacing(2) },
   '&:last-of-type': { paddingRight: theme.spacing(2) },
 }))
