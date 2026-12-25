@@ -677,9 +677,7 @@ export async function seedMoonshotDemo({ store, userId, createId, now = new Date
     {
       executiveSummary: 'Two new projects worth a look. One copy was sorted out.',
       narratives: [{ narrative: 'agentic-payments', note: 'Several teams build payment limits.' }],
-      topInvestmentCandidates: [gridlane],
-      topTradingCandidates: [gridlane],
-      watchlistCandidates: [paylet],
+      watchlistCandidates: [gridlane],
       criticalRisks: ['Gridlane reports more batteries than independent data shows.'],
       missingData: ['Paylet: no token information'],
       screenedOut: [
@@ -830,7 +828,6 @@ export async function seedMoonshotDemo({ store, userId, createId, now = new Date
     executiveSummary: 'Three new projects. Gridlane has a large token unlock next week.',
     narratives: [{ narrative: 'fhe-mpc', note: 'Companies start to test encrypted computing.' }],
     changedProjects: [{ projectId: gridlane, change: 'Token unlock in 9 days.' }],
-    watchlistCandidates: [cipherfold],
     criticalRisks: ['Gridlane: more tokens unlock than are in circulation.'],
     missingData: ['Stackmesh: no blockchain, no team, no code'],
   })

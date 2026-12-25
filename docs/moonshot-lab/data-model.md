@@ -86,6 +86,9 @@ export const TRADABLE_PHASES: readonly ProjectPhase[] = [
   'ESTABLISHED',
 ]
 
+/** What a project needs before discovery may name it as a top candidate. */
+export const TOP_CANDIDATE_LIMITS = { minScore: 65, maxRisk: 60 } as const
+
 export const PROJECT_STATUSES = [
   'DISCOVERED',
   'PENDING_REVIEW',

@@ -248,6 +248,64 @@ test('discovery: investment candidates need a tradable token, at most three are 
   assert.deepEqual(run.report.screenedOut, [])
 })
 
+test('discovery: top candidates need a minimum score and a limited risk', async (t) => {
+  const { mcp } = await setup(t)
+  const { runId, projectId, observationId } = await discoverProject(mcp)
+  const rateAs = (investment, trading, risk) => {
+    const only = (family, value) =>
+      Object.fromEntries(
+        Object.entries(fullRatings(observationId)[family]).map(([name, rating]) => [
+          name,
+          { ...rating, score: value },
+        ]),
+      )
+    return mcp.call('save_moonshot_score', {
+      runId,
+      projectId,
+      investment: only('investment', investment),
+      trading: only('trading', trading),
+      risk: only('risk', risk),
+    })
+  }
+  const invest = discoveryEnd(runId, {}, { topInvestmentCandidates: [projectId] })
+  const trade = discoveryEnd(runId, {}, { topTradingCandidates: [projectId] })
+  const refused = (input) => mcp.callError('complete_moonshot_discovery_run', input)
+
+  await rateAs(64, 64, 60)
+  assert.match(await refused(invest), /investment score of at least 65.*has 64/)
+  assert.match(await refused(trade), /trading score of at least 65.*has 64/)
+  await rateAs(90, 90, 61)
+  assert.match(await refused(invest), /risk of at most 60.*has 61/)
+  assert.match(await refused(trade), /risk of at most 60.*has 61/)
+
+  await rateAs(65, 65, 60)
+  const both = { topInvestmentCandidates: [projectId], topTradingCandidates: [projectId] }
+  const { run } = await mcp.call('complete_moonshot_discovery_run', discoveryEnd(runId, {}, both))
+  assert.equal(run.status, 'COMPLETED')
+})
+
+test('discovery: every candidate list takes only projects with a tradable token', async (t) => {
+  const { mcp } = await setup(t)
+  const { runId, projectId: tradable } = await discoverProject(mcp)
+  const untradable = await addUntradableProject(
+    mcp,
+    projectInput(runId, {
+      name: 'Not Yet',
+      website: 'https://not-yet.example',
+      githubUrl: undefined,
+      projectPhase: 'TESTNET',
+    }),
+  )
+  const end = (ids) => discoveryEnd(runId, {}, { watchlistCandidates: ids })
+  const message = await mcp.callError(
+    'complete_moonshot_discovery_run',
+    end([tradable, untradable]),
+  )
+  assert.match(message, /need a stored token that is TRADABLE/)
+  assert.ok(message.includes(untradable) && !message.includes(tradable))
+  await mcp.call('complete_moonshot_discovery_run', end([tradable]))
+})
+
 test('discovery: new projects need a token that trades, known ones may be updated', async (t) => {
   const { mcp, store } = await setup(t)
   const { runId } = await mcp.call('start_moonshot_discovery_run', {})

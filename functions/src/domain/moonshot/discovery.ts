@@ -4,7 +4,13 @@ import { DISCOVERY_SOURCES, SEED_NARRATIVES } from './catalog'
 import { GROK, recordActivity, type MoonshotContext } from './context'
 import { MoonshotError } from './errors'
 import type { completeDiscoverySchema, failRunSchema, startDiscoverySchema } from './inputs'
-import type { DiscoveryRun, MoonshotProject, ProjectStatus, ScoreFamily } from './model'
+import {
+  TOP_CANDIDATE_LIMITS,
+  type DiscoveryRun,
+  type MoonshotProject,
+  type ProjectStatus,
+  type ScoreFamily,
+} from './model'
 import { MAX_NEW_PROJECTS_PER_RUN } from './projects'
 import { expireStaleRuns } from './runs'
 import { assertRunTransition } from './stateMachines'
@@ -14,6 +20,7 @@ const NEXT_STEPS: readonly string[] = [
   'Work on focusProjects first: close their missingRatings before you look for anything new.',
   `Then search with your own tools. requiredSources is a menu, not a checklist. Add at most ${MAX_NEW_PROJECTS_PER_RUN} new projects, only with a token that trades today; none is a good result.`,
   'For every relevant project: upsert_moonshot_project, upsert_moonshot_token, save_moonshot_source, save_moonshot_observation, save_moonshot_score, in this order and with this runId.',
+  `Top candidates need a score of at least ${TOP_CANDIDATE_LIMITS.minScore}, a risk of at most ${TOP_CANDIDATE_LIMITS.maxRisk} and a tradable token. Every candidate you checked but did not save belongs in report.screenedOut.`,
   'Finish with complete_moonshot_discovery_run, or fail_moonshot_discovery_run if you cannot continue.',
 ]
 
@@ -173,6 +180,24 @@ export async function getDiscoveryRun(ctx: MoonshotContext, runId: string): Prom
   return run
 }
 
+function candidateProblems(
+  id: string,
+  family: 'investment' | 'trading',
+  score: number | undefined,
+  project: MoonshotProject | null | undefined,
+): string[] {
+  const { minScore, maxRisk } = TOP_CANDIDATE_LIMITS
+  const risk = project?.riskScore
+  return [
+    ...(score === undefined || score < minScore
+      ? [`${id}: ${family} score of at least ${minScore} needed, has ${score ?? 'none'}`]
+      : []),
+    ...(risk === undefined || risk > maxRisk
+      ? [`${id}: risk of at most ${maxRisk} needed, has ${risk ?? 'none'}`]
+      : []),
+  ]
+}
+
 export async function completeDiscoveryRun(
   ctx: MoonshotContext,
   input: z.output<typeof completeDiscoverySchema>,
@@ -216,9 +241,16 @@ export async function completeDiscoveryRun(
         `Top candidates need a published score. Remove or score: ${unscored.join(', ')}`,
       )
     }
+    const candidateIds = [
+      ...new Set([
+        ...report.topInvestmentCandidates,
+        ...report.topTradingCandidates,
+        ...report.watchlistCandidates,
+      ]),
+    ]
     const withoutToken = (
       await Promise.all(
-        report.topInvestmentCandidates.map(async (projectId) => {
+        candidateIds.map(async (projectId) => {
           const tokens = await tx.list('moonshotTokens', { projectId })
           return tokens.some(({ launchStatus }) => launchStatus === 'TRADABLE') ? [] : [projectId]
         }),
@@ -227,7 +259,21 @@ export async function completeDiscoveryRun(
     if (withoutToken.length > 0) {
       throw new MoonshotError(
         'VALIDATION',
-        `Investment candidates need a stored token that is TRADABLE. Move to watchlistCandidates: ${withoutToken.join(', ')}`,
+        `Candidates in every list need a stored token that is TRADABLE. Remove from the candidate lists: ${withoutToken.join(', ')}`,
+      )
+    }
+    const tooWeak = [
+      ...report.topInvestmentCandidates.flatMap((id) =>
+        candidateProblems(id, 'investment', projects.get(id)?.investmentScore, projects.get(id)),
+      ),
+      ...report.topTradingCandidates.flatMap((id) =>
+        candidateProblems(id, 'trading', projects.get(id)?.tradingScore, projects.get(id)),
+      ),
+    ]
+    if (tooWeak.length > 0) {
+      throw new MoonshotError(
+        'VALIDATION',
+        `Top candidates are too weak. Move them to watchlistCandidates and do not change ratings to pass this check. ${tooWeak.join('; ')}`,
       )
     }
     if (input.noSignificantChange && run.projectsDiscovered > 0) {

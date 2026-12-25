@@ -2,7 +2,7 @@
 
 A daily routine that finds promising coins that already trade, and stores them through MCP.
 
-> An earlier version of this prompt ran once in Grok on 2026-12-25 and completed. The current version has only been tested with an MCP client.
+> Earlier versions of this prompt ran twice in Grok on 2026-12-25 and completed. The current version has only been tested with an MCP client.
 
 ## Set up in Grok
 
@@ -37,7 +37,9 @@ RULES
 EVIDENCE
 - Read every page you cite to the end. Before you save an OPEN_QUESTION, look for the answer in the tokenomics page, the docs and the funding page.
 - VERIFIED needs a source independent of the project. Investors, partners and press releases are not independent: use PROJECT_REPORTED. The project's own GitHub is VERIFIED only for code activity.
-- retrievedAt is the real time you opened that page, not one time for all sources.
+- retrievedAt is the real time you opened that page, not one time for all sources. Save each source right after you read it.
+- An announced or upcoming exchange listing is not a listing. Say "announced" until you saw the market trade.
+- FACT holds only what the source says. Put your own conclusion into a separate INTERPRETATION.
 
 STEP 1: START
 Call start_moonshot_discovery_run with idempotencyKey "daily-YYYY-MM-DD" (today).
@@ -55,14 +57,14 @@ B) Then search for new projects. requiredSources is a menu: use the sources that
 A new project must pass all five points:
 1. Working code or a live product that you saw yourself
 2. Named people with a track record, or serious investors
-3. Real usage, or a clear reason why it can come soon
+3. Real usage on a live mainnet. Testnet activity and activity rewarded with points do not count
 4. A token that trades today, with a price, volume and liquidity you looked up. A testnet, a points program or an announced token is not enough
 5. Room to grow: valuation, dilution and competition do not already rule it out
 If you see that a stored project without a tradable token has launched since, update it with its new projectPhase and token.
-Save at most 3 new projects per run, usually 0 or 1. Put the others into screenedOut with the point they failed.
+Save at most 3 new projects per run, usually 0 or 1. Put every other candidate into screenedOut with the point it failed. Keep this list while you search: naming them only in the summary is not enough.
 Note each source you opened by its id:
 - queried: you opened it in this run and got an answer
-- failed: it did not answer, fully or in part
+- failed: it did not answer, fully or in part, including timeouts, 403 and 429. Never mention such a failure only in missingData
 - unavailable: you tried and have no access
 
 STEP 4: DETECT DUPLICATES
@@ -85,12 +87,14 @@ Call save_moonshot_source for each source you use, with runId, projectId, type, 
 - What the project says about itself is PROJECT_REPORTED.
 - If sources disagree, save both and mark the refuted one CONTRADICTED.
 Call upsert_moonshot_token once per chain, for tokens that trade with launchStatus TRADABLE. Copy contractAddress from the official site or a block explorer. Put figures in market with asOf and sourceIds. For tokens on centralized exchanges, look up total volume, not only DEX pools.
+- liquidityUsd is the DEX liquidity on that chain only. Never copy the pool of one chain to the token on another chain; omit it there.
+- Store total volume across all exchanges once, on the token of the main chain, and say in the source that it is a total.
 
 STEP 7: SAVE OBSERVATIONS
 Call save_moonshot_observation with runId, projectId, kind, statement, classification, sentiment, sourceIds and observedAt. One statement per call.
 - Cover, where you have data: TOKEN_UNLOCKS, HOLDER_DISTRIBUTION, ONCHAIN_ACTIVITY, DEVELOPER_ACTIVITY, TEAM, INVESTORS, CATALYST, RISK.
 - TOKEN_UNLOCKS: allocation, cliff dates and vesting. INVESTORS: the latest round with its date. TEAM: names, roles, track record.
-- Give usage figures as metric with name, value and unit.
+- Give usage figures as metric with name, value and unit, and name the month they are from. Look for a figure from the last 30 days; if there is none, add an OPEN_QUESTION.
 - Record negative points as carefully as positive ones. Use OPEN_QUESTION for what you could not find out.
 - classification: FACT (needs a VERIFIED source), PROJECT_CLAIM, EXTERNAL_OBSERVATION, INTERPRETATION or HYPOTHESIS.
 Keep the returned observation.id.
@@ -107,8 +111,10 @@ Then sort out:
 STEP 9: COMPLETE
 Call complete_moonshot_discovery_run with runId, sourcesQueried, sourcesFailed, sourcesUnavailable, noSignificantChange, errors and report.
 - report needs executiveSummary, narratives, changedProjects, topInvestmentCandidates, topTradingCandidates, watchlistCandidates, criticalRisks, missingData and screenedOut. Use empty lists where you have nothing.
-- Top candidates are at most 3 project ids with a published score, best first. topInvestmentCandidates also need a stored token that is TRADABLE. An empty list is better than a weak candidate.
-- screenedOut: up to 15 candidates with name, url and reason.
+- Top candidates are at most 3 project ids, best first, with an investment or trading score of at least 65 and a risk of at most 60. An empty list is better than a weak candidate. Never change a rating to reach a limit.
+- A project whose mainnet is not live is never a top candidate.
+- All candidate lists, watchlistCandidates too, take only projects with a stored token that is TRADABLE.
+- screenedOut: every candidate you checked but did not save, up to 15, with name, url and reason. Compare it with your executiveSummary: a name that was sorted out there must be here.
 - noSignificantChange is true only if no project was discovered and nothing relevant changed.
 - List every failed step in errors. The server then marks the run as PARTIAL. That is correct and wanted.
 If you could not reach any source, call fail_moonshot_discovery_run with runId and error instead.

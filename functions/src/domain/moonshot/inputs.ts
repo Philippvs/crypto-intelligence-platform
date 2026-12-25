@@ -13,6 +13,7 @@ import {
   RESEARCH_OUTCOMES,
   SENTIMENTS,
   SOURCE_TYPES,
+  TOP_CANDIDATE_LIMITS,
   VERDICTS,
   type ScoreFamily,
 } from './model'
@@ -74,19 +75,23 @@ export const completeDiscoverySchema = z.strictObject({
     narratives: z.array(z.strictObject({ narrative: text(80), note: text(500) })).max(15),
     changedProjects: z.array(z.strictObject({ projectId, change: text(500) })).max(50),
     topInvestmentCandidates: topCandidateIds.describe(
-      'At most 3 project ids; each needs an investment score and a stored token that is TRADABLE. Empty is a good answer.',
+      `At most 3 project ids; each needs an investment score of at least ${TOP_CANDIDATE_LIMITS.minScore}, a risk score of at most ${TOP_CANDIDATE_LIMITS.maxRisk} and a stored token that is TRADABLE. Empty is a good answer.`,
     ),
     topTradingCandidates: topCandidateIds.describe(
-      'At most 3 project ids; each needs a trading score',
+      `At most 3 project ids; each needs a trading score of at least ${TOP_CANDIDATE_LIMITS.minScore}, a risk score of at most ${TOP_CANDIDATE_LIMITS.maxRisk} and a stored token that is TRADABLE. Empty is a good answer.`,
     ),
-    watchlistCandidates: candidateIds,
+    watchlistCandidates: candidateIds.describe(
+      'Projects worth following; each needs a stored token that is TRADABLE',
+    ),
     criticalRisks: z.array(text(500)).max(20),
     missingData: z.array(text(500)).max(30),
     screenedOut: z
       .array(z.strictObject({ name: text(120), url: url.optional(), reason: text(300) }))
       .max(15)
       .default([])
-      .describe('Candidates you checked but did not save, with the reason'),
+      .describe(
+        'Every candidate you checked but did not save, with the reason. The next run reads this list, not the summary text.',
+      ),
   }),
 })
 

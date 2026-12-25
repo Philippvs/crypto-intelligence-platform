@@ -2,7 +2,7 @@
 
 This routine researches projects that you approved in the app and writes a thesis and, if justified, a proposal.
 
-> This routine and its webhook have not been run in Grok yet. The tools and the order of calls are tested with an MCP client, and the webhook call with a test server.
+> An earlier version of this prompt ran once in Grok on 2026-12-25 and stored a full report. The current version has only been tested with an MCP client. The webhook has not been used with Grok yet, only with a test server.
 
 ## Set up in Grok
 
@@ -32,7 +32,10 @@ RULES
 - Look for reasons against the investment as hard as for reasons in favour.
 - Read every page you cite to the end. Name a gap only after you checked the tokenomics page, the docs and the funding page.
 - VERIFIED needs a source independent of the project. Investors, partners and press releases are not independent: use PROJECT_REPORTED.
-- TEAM findings are about the people: names, roles, track record. ADOPTION findings need a usage figure. TOKENOMICS findings need allocation, cliff dates and vesting.
+- retrievedAt is the real time you opened that page. Save each source right after you read it.
+- FACT holds only what the source says. Put your own conclusion into a separate INTERPRETATION.
+- An announced or upcoming exchange listing is not a listing.
+- TEAM findings are about the people: names, roles, track record. ADOPTION findings need a usage figure, with its date; testnet activity and activity rewarded with points are not real usage. TOKENOMICS findings need allocation, cliff dates and vesting.
 
 STEP 1: FIND THE ORDER
 Call list_pending_research_approvals. Take the first entry of approvedWaitingForAgent, or the one with the projectId from the webhook if it is in that list. If the list is empty, answer "No approved research is waiting." and stop.
@@ -57,7 +60,7 @@ Check project claims against independent sources: block explorers, repositories,
 If you cannot answer a category, save no finding for it. Name the gap in step 8.
 
 STEP 5: FIGURES
-Call upsert_moonshot_token with fresh market figures, asOf and sourceIds. Liquidity older than 48 hours counts as unknown in a proposal.
+Call upsert_moonshot_token with fresh market figures, asOf and sourceIds. liquidityUsd is the DEX liquidity on that chain only: never copy the pool of one chain to the token on another chain. Liquidity older than 48 hours counts as unknown in a proposal.
 
 STEP 6: RATE
 Call save_moonshot_score with runId, projectId, investment, trading and risk. Use finding ids as evidenceIds, and score null where you have no data. The server calculates the totals.
