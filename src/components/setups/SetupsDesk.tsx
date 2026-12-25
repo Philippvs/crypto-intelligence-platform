@@ -13,6 +13,8 @@ import {
   formatRewardRiskRange,
 } from '../../data/estimateTradeProfit'
 import type { SpotPriceResult } from '../../data/getSpotPrice'
+import { isStopBreached } from '../../data/isStopBreached'
+import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
 import { OpenTradeDialog } from './OpenTradeDialog'
 import { rankSetupsForDesk, type RankedSetup } from './setupRank'
@@ -160,13 +162,16 @@ const SetupMeta: React.FunctionComponent<SetupMetaProps> = ({ setup }) => {
 
 type SetupLineProps = {
   setup: RankedSetup
+  trades: SetupTrade[]
   onOpenTrade: (setup: RankedSetup) => void
 }
 
-const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, onOpenTrade }) => {
+const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, trades, onOpenTrade }) => {
   const incomplete = setup.completeness === 'incomplete'
   const inZone = setup.position === 'inside'
   const canOpen = setup.direction === 'long'
+  const stopBreached = isStopBreached(setup)
+  const related = findRelatedTrades(setup, trades)
   const profit = estimateTradeProfit({
     direction: setup.direction,
     entryLow: setup.entryLow,
@@ -188,12 +193,29 @@ const SetupLine: React.FunctionComponent<SetupLineProps> = ({ setup, onOpenTrade
             incomplete
           </Typography>
         ) : null}
+        {stopBreached ? (
+          <Typography
+            variant="caption"
+            color="error"
+            sx={{ display: 'block', fontFamily: '"IBM Plex Mono", monospace', mt: 0.25 }}
+          >
+            stop passed
+          </Typography>
+        ) : null}
       </Box>
 
       <Box>
         <Mono>
           {formatPx(setup.entryLow)}–{formatPx(setup.entryHigh)}
         </Mono>
+        {related.own.length > 0 ? (
+          <Mono sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'primary.main' }}>
+            {describeTrades(related.own)}
+          </Mono>
+        ) : null}
+        {related.similar.length > 0 ? (
+          <Mono sx={{ fontSize: '0.75rem', color: 'warning.dark' }}>similar trade open</Mono>
+        ) : null}
         <Box sx={{ display: { xs: 'grid', md: 'none' }, gap: 0.35, mt: 0.75 }}>
           <Mono sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
             stop {setup.stop != null ? formatPx(setup.stop) : '—'}
@@ -285,6 +307,9 @@ export type SetupsDeskProps = {
   setups: TradeSetupDocument[]
   spots: Record<string, SpotPriceResult>
   exchanges: ExchangeDocument[]
+  /** Active Paper trades of the user, across all setups. */
+  trades: SetupTrade[]
+  tradesUnavailable: boolean
   showIncomplete: boolean
   loading: boolean
   error: string | null
@@ -302,6 +327,8 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   setups,
   spots,
   exchanges,
+  trades,
+  tradesUnavailable,
   showIncomplete,
   loading,
   error,
@@ -417,6 +444,12 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
         ) : null}
       </Box>
 
+      {tradesUnavailable ? (
+        <Alert severity="warning">
+          Your Paper trades could not be loaded, so existing trades may not be marked here.
+        </Alert>
+      ) : null}
+
       <DeskTable>
         <DeskColHeader aria-hidden>
           <ColLabel>Side</ColLabel>
@@ -441,7 +474,7 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
               </SpotReadout>
             </AssetHeader>
             {group.rows.map((row) => (
-              <SetupLine key={row.id} setup={row} onOpenTrade={setTradeSetup} />
+              <SetupLine key={row.id} setup={row} trades={trades} onOpenTrade={setTradeSetup} />
             ))}
           </AssetBlock>
         ))}
@@ -450,7 +483,9 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
       <OpenTradeDialog
         open={tradeSetup !== null}
         setup={tradeSetup}
+        spot={tradeSetup !== null ? (spots[tradeSetup.asset]?.spot.price ?? null) : null}
         exchanges={exchanges}
+        trades={trades}
         onClose={() => setTradeSetup(null)}
         onAddExchangeClick={() => {
           setTradeSetup(null)

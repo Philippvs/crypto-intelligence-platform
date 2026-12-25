@@ -23,6 +23,8 @@ import {
   formatProfitPctRange,
   formatRewardRiskRange,
 } from '../../data/estimateTradeProfit'
+import { isStopBreached } from '../../data/isStopBreached'
+import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
 import { buildOpenTradePreviewModel } from './planPreviewModel'
 import {
@@ -287,7 +289,11 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
 
 type OpenTradeFormProps = {
   setup: TradeSetupDocument
+  /** Latest spot price, or null when unknown. */
+  spot: number | null
   exchanges: ExchangeDocument[]
+  /** Active Paper trades of the user, across all setups. */
+  trades: SetupTrade[]
   onClose: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -298,7 +304,9 @@ type OpenTradeFormProps = {
 
 const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
   setup,
+  spot,
   exchanges,
+  trades,
   onClose,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -362,6 +370,7 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
     }
   }
 
+  const related = findRelatedTrades(setup, trades)
   const maxSells = Math.max(availableTargets.length, 0)
 
   return (
@@ -435,6 +444,38 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
             <Alert severity="warning">Spot short is not supported yet.</Alert>
           ) : null}
 
+          {related.own.length > 0 ? (
+            <Alert severity="warning">
+              You already have a Paper trade for this setup: {describeTrades(related.own)}.
+            </Alert>
+          ) : null}
+
+          {related.similar.length > 0 ? (
+            <Alert severity="warning">
+              Another setup already has a {setup.asset} trade in an overlapping entry zone:{' '}
+              {related.similar
+                .map(
+                  (trade) =>
+                    `${formatPx(trade.entryLow)}–${formatPx(trade.entryHigh)} (${describeTrades([trade])})`,
+                )
+                .join(', ')}
+              .
+            </Alert>
+          ) : null}
+
+          {spot === null ? (
+            <Alert severity="info">
+              Current price unavailable. Check yourself whether the stop has already been passed.
+            </Alert>
+          ) : null}
+
+          {spot !== null && isStopBreached({ ...setup, spot }) ? (
+            <Alert severity="warning">
+              Price ({formatPx(spot)}) has already passed the stop. A new entry would likely be
+              stopped out at a loss right away.
+            </Alert>
+          ) : null}
+
           {plan !== null && !plan.ok ? (
             <Alert severity="error">{plan.error.replaceAll('_', ' ')}</Alert>
           ) : null}
@@ -477,7 +518,11 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
 export type OpenTradeDialogProps = {
   open: boolean
   setup: TradeSetupDocument | null
+  /** Latest spot price, or null when unknown. */
+  spot: number | null
   exchanges: ExchangeDocument[]
+  /** Active Paper trades of the user, across all setups. */
+  trades: SetupTrade[]
   onClose: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -489,7 +534,9 @@ export type OpenTradeDialogProps = {
 export const OpenTradeDialog: React.FunctionComponent<OpenTradeDialogProps> = ({
   open,
   setup,
+  spot,
   exchanges,
+  trades,
   onClose,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -501,7 +548,9 @@ export const OpenTradeDialog: React.FunctionComponent<OpenTradeDialogProps> = ({
         <OpenTradeForm
           key={`${setup.id}:${setup.revision}`}
           setup={setup}
+          spot={spot}
           exchanges={exchanges}
+          trades={trades}
           onClose={onClose}
           onAddExchangeClick={onAddExchangeClick}
           onPlaceSpotOrderPlan={onPlaceSpotOrderPlan}

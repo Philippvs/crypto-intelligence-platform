@@ -1,7 +1,10 @@
 import type * as React from 'react'
 
 import { SetupsDesk } from '../components/setups/SetupsDesk'
+import { listActiveSetupTrades } from '../data/setupTrades'
 import { useExchanges } from '../hooks/useExchanges'
+import { usePaperBrackets } from '../hooks/usePaperBrackets'
+import { usePaperOrders } from '../hooks/usePaperOrders'
 import { useSpotPrices } from '../hooks/useSpotPrices'
 import { useSubmitSpotOrderPlan } from '../hooks/useSubmitSpotOrderPlan'
 import { useTradeSetups } from '../hooks/useTradeSetups'
@@ -28,6 +31,8 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
   const assets = [...new Set(setups.map((row) => row.asset))]
   const spotsQuery = useSpotPrices(assets, signedIn && assets.length > 0)
   const exchangesQuery = useExchanges(userId)
+  const bracketsQuery = usePaperBrackets(userId, signedIn)
+  const ordersQuery = usePaperOrders(userId, signedIn)
   const placeSpotOrderPlan = useSubmitSpotOrderPlan(userId)
 
   return (
@@ -36,6 +41,8 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
       setups={setups}
       spots={spotsQuery.data ?? {}}
       exchanges={exchangesQuery.data ?? []}
+      trades={listActiveSetupTrades(bracketsQuery.data ?? [], ordersQuery.data ?? [])}
+      tradesUnavailable={bracketsQuery.isError || ordersQuery.isError}
       showIncomplete={showIncomplete}
       loading={setupsQuery.isLoading || (assets.length > 0 && spotsQuery.isLoading)}
       error={
