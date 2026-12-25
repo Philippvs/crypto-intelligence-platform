@@ -162,7 +162,7 @@ async function seedPaperTrading(firestore, userId, seed) {
     })
 }
 
-async function ensureUser(auth, firestore, { email, password, displayName }) {
+async function ensureUser(auth, firestore, { email, password, displayName, role }) {
   let user
   try {
     user = await auth.getUserByEmail(email)
@@ -179,7 +179,7 @@ async function ensureUser(auth, firestore, { email, password, displayName }) {
     {
       email,
       displayName,
-      role: 'user',
+      role,
       createdAt: new Date().toISOString(),
     },
     { merge: true },
@@ -197,11 +197,14 @@ async function main() {
     email: DEMO_EMAIL,
     password: DEMO_PASSWORD,
     displayName: 'Demo User',
+    // May decide in Moonshot Lab.
+    role: 'admin',
   })
   const otherUser = await ensureUser(auth, firestore, {
     email: OTHER_EMAIL,
     password: OTHER_PASSWORD,
     displayName: 'Other User',
+    role: 'user',
   })
 
   const wiped = await wipeAllPaperTrading(firestore)

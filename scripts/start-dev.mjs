@@ -29,16 +29,16 @@ function buildFunctions() {
   })
 }
 
-async function seed() {
+async function seed(script) {
   await new Promise((resolve, reject) => {
-    const child = supervisor.spawn('node', ['scripts/seed-emulator.mjs'], { critical: false })
+    const child = supervisor.spawn('node', [script], { critical: false })
     child.on('error', reject)
     child.on('exit', (code) => {
       if (code === 0) {
         resolve()
         return
       }
-      reject(new Error(`seed-emulator exited with code ${code}`))
+      reject(new Error(`${script} exited with code ${code}`))
     })
   })
 }
@@ -59,7 +59,8 @@ async function main() {
   await waitForEmulators()
 
   console.log('[dev] Seeding emulator…')
-  await seed()
+  await seed('scripts/seed-emulator.mjs')
+  await seed('scripts/seed-moonshot.mjs')
 
   console.log('[dev] Starting Vite…')
   supervisor.spawn(

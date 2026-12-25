@@ -17,6 +17,7 @@ import {
   MCP_TOOL_LIST_TRADE_SETUPS,
   MCP_TOOL_SAVE_ANALYSIS,
   MCP_TOOL_SAVE_TRADE_SETUPS,
+  MOONSHOT_TOOLS,
 } from './lib/mcp/constants.js'
 import { createMcpServer } from './lib/mcp/server.js'
 
@@ -158,7 +159,7 @@ test('MCP initialize exposes server metadata', async () => {
   }
 })
 
-test('tools/list returns phase-2 tools', async () => {
+test('tools/list returns all tools', async () => {
   const { client, server } = await connectClient()
   try {
     const listed = await client.listTools()
@@ -176,6 +177,7 @@ test('tools/list returns phase-2 tools', async () => {
         MCP_TOOL_LIST_TRADE_SETUPS,
         MCP_TOOL_SAVE_ANALYSIS,
         MCP_TOOL_SAVE_TRADE_SETUPS,
+        ...Object.values(MOONSHOT_TOOLS),
       ].sort(),
     )
   } finally {

@@ -13,6 +13,14 @@ import { handleMcpHttpRequest } from './mcp/handler'
 
 initializeApp()
 
+export {
+  approveMoonshotProject,
+  decideMoonshotProposal,
+  rejectMoonshotProject,
+  requestMoonshotResearch,
+  setMoonshotWatchlist,
+} from './moonshotCallables'
+
 const mcpBearerToken = defineSecret('MCP_BEARER_TOKEN')
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY')
 const telegramApiId = defineSecret('TELEGRAM_API_ID')

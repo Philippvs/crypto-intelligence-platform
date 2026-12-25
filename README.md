@@ -60,19 +60,23 @@ Vite only (no emulators): `pnpm dev`
 
 ## Scripts
 
-| Script                               | Purpose                                   |
-| ------------------------------------ | ----------------------------------------- |
-| `pnpm dev:local`                     | Emulators + seed + Vite                   |
-| `pnpm free:ports`                    | Kill listeners on template ports          |
-| `pnpm emulators`                     | Emulators only                            |
-| `pnpm seed`                          | Seed running emulators                    |
-| `pnpm typecheck` / `lint` / `format` | Quality                                   |
-| `pnpm test`                          | Vitest (architecture, schemas, port sync) |
-| `pnpm test:e2e`                      | Playwright against emulators + Vite       |
-| `pnpm test:e2e:install`              | Install Chromium for Playwright           |
-| `pnpm verify`                        | Unit/build gate                           |
-| `pnpm verify:e2e`                    | `verify` + Playwright                     |
-| `pnpm build` / `deploy`              | Hosting build / deploy                    |
+| Script                               | Purpose                                        |
+| ------------------------------------ | ---------------------------------------------- |
+| `pnpm dev:local`                     | Emulators + seed + Vite                        |
+| `pnpm free:ports`                    | Kill listeners on template ports               |
+| `pnpm emulators`                     | Emulators only                                 |
+| `pnpm seed`                          | Seed running emulators                         |
+| `pnpm seed:moonshot`                 | Replace local Moonshot data with demo projects |
+| `pnpm typecheck` / `lint` / `format` | Quality                                        |
+| `pnpm test`                          | Vitest (architecture, schemas, port sync)      |
+| `pnpm test:functions`                | Functions and MCP tests                        |
+| `pnpm test:emulator`                 | Moonshot Lab against the Firestore emulator    |
+| `pnpm docs:moonshot`                 | Regenerate the Moonshot tool reference         |
+| `pnpm test:e2e`                      | Playwright against emulators + Vite            |
+| `pnpm test:e2e:install`              | Install Chromium for Playwright                |
+| `pnpm verify`                        | Unit/build gate                                |
+| `pnpm verify:e2e`                    | `verify` + emulator tests + Playwright         |
+| `pnpm build` / `deploy`              | Hosting build / deploy                         |
 
 ## GitHub Actions Secrets
 
@@ -120,6 +124,18 @@ HTTPS Function `mcp` (`europe-west8`), Streamable HTTP, Bearer auth (`MCP_BEARER
 - Phase 1 tools (YouTube + analyses): [`docs/phase1-mcp.md`](docs/phase1-mcp.md)
 - Phase 2 market data: [`docs/phase2-market.md`](docs/phase2-market.md)
 - Phase 3 Cetus dashboard: [`docs/phase3-dashboard.md`](docs/phase3-dashboard.md)
+
+## Moonshot Lab
+
+Grok finds and researches crypto projects through MCP; you decide at `/moonshot`. Nothing is ever bought.
+
+- Overview: [`architecture.md`](docs/moonshot-lab/architecture.md), [`workflows.md`](docs/moonshot-lab/workflows.md) (includes setup and first test)
+- Reference: [`mcp-tools.md`](docs/moonshot-lab/mcp-tools.md), [`data-model.md`](docs/moonshot-lab/data-model.md), [`security.md`](docs/moonshot-lab/security.md)
+- Grok routines: [`discovery`](docs/grok/moonshot-discovery-routine.md), [`research`](docs/grok/moonshot-research-agent.md)
+
+`pnpm dev:local` fills the local emulator with nine invented projects in different states. They never reach a real Firebase project.
+
+Decisions need `role: 'admin'` in `users/{uid}`. The seeded demo user has it.
 
 ## New Firebase project checklist
 

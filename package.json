@@ -13,6 +13,7 @@
     "free:ports": "node scripts/free-ports.mjs",
     "emulators": "node scripts/free-ports.mjs && firebase emulators:start --only auth,firestore,storage,functions,ui --project demo-react-firebase-template",
     "seed": "node scripts/seed-emulator.mjs",
+    "seed:moonshot": "node scripts/seed-moonshot.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 3100 --host 127.0.0.1",
     "typecheck": "tsc -b --pretty false",
@@ -22,11 +23,13 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:functions": "npm --prefix functions test",
+    "test:emulator": "npm --prefix functions run build && firebase emulators:exec --only firestore --project demo-react-firebase-template \"node --test functions/moonshot.emulator.js\"",
+    "docs:moonshot": "npm --prefix functions run build && node scripts/generate-moonshot-docs.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:install": "playwright install chromium",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:functions",
-    "verify:e2e": "pnpm verify && pnpm test:e2e",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:functions && node scripts/generate-moonshot-docs.mjs --check",
+    "verify:e2e": "pnpm verify && pnpm test:emulator && pnpm test:e2e",
     "deploy": "node -e \"if(!process.env.VITE_FIREBASE_API_KEY||process.env.VITE_FIREBASE_API_KEY==='demo-api-key'){console.error('Refusing deploy: set VITE_FIREBASE_* for cryptointelligenceplatform');process.exit(1)}\" && rm -rf .firebase/hosting.*.cache && pnpm build && firebase deploy --only hosting --project cryptointelligenceplatform"
   },
   "dependencies": {

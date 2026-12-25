@@ -10,6 +10,7 @@ function navFromPathname(pathname: string): AppShellNav {
   if (pathname === '/setups' || pathname.startsWith('/setups/')) return 'setups'
   if (pathname === '/exchanges' || pathname.startsWith('/exchanges/')) return 'exchanges'
   if (pathname === '/paper-trading' || pathname.startsWith('/paper-trading/')) return 'paperTrading'
+  if (pathname === '/moonshot' || pathname.startsWith('/moonshot/')) return 'moonshot'
   return 'intelligence'
 }
 
@@ -37,6 +38,9 @@ const RootRoute: React.FunctionComponent = () => {
       }}
       onPaperTradingClick={() => {
         void navigate({ to: '/paper-trading', search: {}, resetScroll: false })
+      }}
+      onMoonshotClick={() => {
+        void navigate({ to: '/moonshot', search: {}, resetScroll: false })
       }}
       onLoginClick={() => {
         void navigate({ to: '/login' })

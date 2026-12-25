@@ -3,6 +3,16 @@ import { createRouter } from '@tanstack/react-router'
 import { exchangesRoute } from './routes/exchanges'
 import { homeRoute } from './routes/home'
 import { loginRoute } from './routes/login'
+import {
+  moonshotActivityRoute,
+  moonshotAgentsRoute,
+  moonshotDiscoveryRoute,
+  moonshotProjectRoute,
+  moonshotProposalsRoute,
+  moonshotResearchRoute,
+  moonshotResearchRunRoute,
+  moonshotWatchlistRoute,
+} from './routes/moonshot'
 import { paperTradingRoute } from './routes/paperTrading'
 import { rootRoute } from './routes/root'
 import { RouteError } from './routes/routeError'
@@ -17,6 +27,14 @@ export const router = createRouter({
     setupsRoute,
     exchangesRoute,
     paperTradingRoute,
+    moonshotActivityRoute,
+    moonshotAgentsRoute,
+    moonshotDiscoveryRoute,
+    moonshotProjectRoute,
+    moonshotProposalsRoute,
+    moonshotResearchRoute,
+    moonshotResearchRunRoute,
+    moonshotWatchlistRoute,
   ]),
 })
 

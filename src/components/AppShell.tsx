@@ -12,7 +12,7 @@ import {
 } from './AppShell.styles'
 import { PullToRefresh } from './PullToRefresh'
 
-export type AppShellNav = 'intelligence' | 'setups' | 'exchanges' | 'paperTrading'
+export type AppShellNav = 'intelligence' | 'setups' | 'exchanges' | 'paperTrading' | 'moonshot'
 
 export type AppShellProps = {
   title: string
@@ -22,6 +22,7 @@ export type AppShellProps = {
   onSetupsClick: () => void
   onExchangesClick: () => void
   onPaperTradingClick: () => void
+  onMoonshotClick: () => void
   onLoginClick: () => void
   onSignOutClick: () => void
   onRefresh: () => Promise<void>
@@ -31,11 +32,15 @@ export type AppShellProps = {
 const NAV_ITEMS: ReadonlyArray<{
   id: AppShellNav
   label: string
-  onNavigate: keyof Pick<AppShellProps, 'onHomeClick' | 'onSetupsClick' | 'onPaperTradingClick'>
+  onNavigate: keyof Pick<
+    AppShellProps,
+    'onHomeClick' | 'onSetupsClick' | 'onPaperTradingClick' | 'onMoonshotClick'
+  >
 }> = [
   { id: 'intelligence', label: 'Intelligence', onNavigate: 'onHomeClick' },
   { id: 'setups', label: 'Setups', onNavigate: 'onSetupsClick' },
   { id: 'paperTrading', label: 'Paper', onNavigate: 'onPaperTradingClick' },
+  { id: 'moonshot', label: 'Moonshot Lab', onNavigate: 'onMoonshotClick' },
 ]
 
 export const AppShell: React.FunctionComponent<AppShellProps> = ({
@@ -46,6 +51,7 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
   onSetupsClick,
   onExchangesClick,
   onPaperTradingClick,
+  onMoonshotClick,
   onLoginClick,
   onSignOutClick,
   onRefresh,
@@ -55,6 +61,7 @@ export const AppShell: React.FunctionComponent<AppShellProps> = ({
     onHomeClick,
     onSetupsClick,
     onPaperTradingClick,
+    onMoonshotClick,
   } as const
 
   return (

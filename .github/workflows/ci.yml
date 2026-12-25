@@ -50,6 +50,7 @@ jobs:
           java-version: 21
       - run: pnpm install --frozen-lockfile
       - run: npm --prefix functions ci
+      - run: pnpm test:emulator
       - run: pnpm test:e2e:install
       - run: pnpm test:e2e
         env:

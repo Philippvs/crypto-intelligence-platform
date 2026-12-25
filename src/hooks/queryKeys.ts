@@ -12,6 +12,7 @@ export const queryRootVisibility = {
   spotPrices: 'private',
   exchanges: 'private',
   paperTrading: 'private',
+  moonshot: 'private',
 } as const
 
 export type QueryRoot = keyof typeof queryRootVisibility

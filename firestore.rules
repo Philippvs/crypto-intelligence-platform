@@ -100,5 +100,64 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if false;
     }
+
+    // Moonshot Lab: writes only via Admin SDK (MCP tools and decision callables).
+    // moonshotProjectKeys is server-only and therefore not listed.
+    match /moonshotProjects/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotTokens/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotRevisions/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotSources/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotObservations/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotFindings/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotScores/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotDiscoveryRuns/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotResearchRuns/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotResearchReports/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotProposals/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotDecisions/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotAgentRuns/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /moonshotActivity/{documentId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
   }
 }

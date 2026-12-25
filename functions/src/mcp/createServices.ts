@@ -3,6 +3,7 @@ import { createAnalysisService } from '../domain/analyses/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
 import { createMarketService } from '../domain/market/service'
+import { createMoonshotContext } from '../domain/moonshot/createMoonshotContext'
 import { createTelegramUserClient } from '../domain/telegram/client'
 import { createTelegramMessageRepository } from '../domain/telegram/repository'
 import { createTelegramService, type TelegramService } from '../domain/telegram/service'
@@ -74,5 +75,12 @@ export function createMcpServerDeps(
     repository: createTradeSetupRepository(),
   })
 
-  return { youtubeService, analysisService, marketService, telegramService, tradeSetupService }
+  return {
+    youtubeService,
+    analysisService,
+    marketService,
+    telegramService,
+    tradeSetupService,
+    moonshot: createMoonshotContext(),
+  }
 }

@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import type { AnalysisService } from '../domain/analyses/service'
 import type { MarketService } from '../domain/market/service'
+import type { MoonshotContext } from '../domain/moonshot/context'
 import type { TelegramService } from '../domain/telegram/service'
 import type { TradeSetupService } from '../domain/tradeSetups/service'
 import type { YoutubeService } from '../domain/youtube/service'
@@ -21,6 +22,7 @@ import {
   MCP_TOOL_SAVE_ANALYSIS,
   MCP_TOOL_SAVE_TRADE_SETUPS,
 } from './constants'
+import { registerMoonshotTools } from './moonshotTools'
 import { errorToolResult, jsonToolResult } from './toolResult'
 
 export type McpServerDeps = {
@@ -29,6 +31,7 @@ export type McpServerDeps = {
   marketService: MarketService
   telegramService: TelegramService
   tradeSetupService: TradeSetupService
+  moonshot: MoonshotContext
 }
 
 export function createMcpServer(deps: McpServerDeps): McpServer {
@@ -360,6 +363,8 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
       }
     },
   )
+
+  registerMoonshotTools(server, deps.moonshot)
 
   return server
 }
