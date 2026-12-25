@@ -25,6 +25,8 @@ const homeSearchSchema = v.object({
   /** Zoomed chart window in UTC milliseconds. */
   from: optionalSearchParam(timestampSchema),
   to: optionalSearchParam(timestampSchema),
+  /** Open trades shown in the chart. */
+  trades: optionalSearchParam(v.pipe(v.array(v.string()), v.maxLength(50))),
 })
 
 const HomeRoute: React.FunctionComponent = () => {
@@ -44,7 +46,9 @@ const HomeRoute: React.FunctionComponent = () => {
     range?: typeof range
     /** Every patch states what happens to the zoom. */
     zoom: ChartZoom | undefined
+    trades?: string[]
   }): void => {
+    const trades = patch.trades ?? search.trades ?? []
     void navigate({
       to: '/',
       replace: true,
@@ -55,6 +59,7 @@ const HomeRoute: React.FunctionComponent = () => {
         range: (patch.range ?? range) === '6M' ? undefined : (patch.range ?? range),
         from: patch.zoom?.from,
         to: patch.zoom?.to,
+        trades: trades.length > 0 ? trades : undefined,
       },
     })
   }
@@ -65,6 +70,7 @@ const HomeRoute: React.FunctionComponent = () => {
       interval={interval}
       range={range}
       zoom={zoom}
+      shownTradeIds={search.trades ?? []}
       signedIn={!isLoading && user !== null}
       userId={!isLoading && user !== null ? user.uid : null}
       usesEmulators={usesEmulators}
@@ -72,7 +78,7 @@ const HomeRoute: React.FunctionComponent = () => {
         void navigate({ to: '/login' })
       }}
       onAssetChange={(nextAsset) => {
-        patchSearch({ asset: nextAsset, zoom: undefined })
+        patchSearch({ asset: nextAsset, zoom: undefined, trades: [] })
       }}
       onIntervalChange={(nextInterval) => {
         patchSearch({ interval: nextInterval, zoom })
@@ -82,6 +88,9 @@ const HomeRoute: React.FunctionComponent = () => {
       }}
       onZoomChange={(nextZoom) => {
         patchSearch({ zoom: nextZoom })
+      }}
+      onShownTradesChange={(tradeIds) => {
+        patchSearch({ zoom, trades: tradeIds })
       }}
     />
   )

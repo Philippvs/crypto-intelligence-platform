@@ -190,3 +190,64 @@ describe('zoomed layout', () => {
     expect({ yMin: layout.yMin, yMax: layout.yMax }).toEqual(full)
   })
 })
+
+describe('trade levels in the layout', () => {
+  const level = (price: number) => ({
+    id: String(price),
+    kind: 'stop' as const,
+    price,
+    label: `Stop ${String(price)}`,
+  })
+  const plotBottom = (layout: ReturnType<typeof buildChartLayout>): number =>
+    layout.padTop + layout.plotHeight
+
+  it.each([undefined, { from: 0, to: 999 }])(
+    'keeps every line inside the plot (zoom %o)',
+    (zoom) => {
+      const overview = sampleOverview()
+      overview.series.candles = Array.from({ length: 20 }, (_, index) => ({
+        openTime: index * 100,
+        open: 0.9,
+        high: 0.93,
+        low: 0.88,
+        close: 0.92,
+        volume: 5,
+      }))
+      const layout = buildChartLayout(overview, 1000, 436, 'all', zoom, [
+        level(0.01),
+        level(0.9),
+        level(9),
+      ])
+      expect(layout.tradeLines).toHaveLength(3)
+      for (const line of layout.tradeLines) {
+        expect(line.y).toBeGreaterThan(layout.padTop)
+        expect(line.y).toBeLessThan(plotBottom(layout))
+      }
+    },
+  )
+
+  it('does not change the scale for lines that already fit', () => {
+    const plain = buildChartLayout(sampleOverview(), 1000, 436, 'short_term')
+    const withLine = buildChartLayout(sampleOverview(), 1000, 436, 'short_term', undefined, [
+      level(0.92),
+    ])
+    expect([withLine.yMin, withLine.yMax]).toEqual([plain.yMin, plain.yMax])
+  })
+
+  it('keeps labels apart and makes room for long ones', () => {
+    const overview = sampleOverview()
+    overview.zones[0]!.zone.timeframe = '4h and daily confluence'
+    const layout = buildChartLayout(overview, 1000, 436, 'all', undefined, [
+      level(0.92),
+      level(0.921),
+      level(0.922),
+    ])
+    const labelYs = [...layout.tradeLines, ...layout.focusZones]
+      .map((label) => label.labelY)
+      .sort((a, b) => a - b)
+    labelYs.slice(1).forEach((y, index) => {
+      expect(y - labelYs[index]!).toBeGreaterThanOrEqual(15.99)
+    })
+    expect(layout.padRight).toBeGreaterThan(108)
+  })
+})

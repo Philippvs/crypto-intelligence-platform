@@ -5,6 +5,7 @@ import { Box, Typography } from '@mui/material'
 import type { AnalysisDocument } from '../../data/analysisSchemas'
 import { formatHorizonKind, resolveAnalysisHorizon } from '../../data/analysisSchemas'
 import type { ChartInterval, ChartRange, ChartZoom, MarketOverview } from '../../data/marketSchemas'
+import type { OpenTrade } from '../../data/openTrades'
 import { MarketCandleChart } from './MarketCandleChart'
 import {
   defaultZoneHorizonFilter,
@@ -27,9 +28,12 @@ export type MarketAnalysisSectionProps = {
   interval: ChartInterval
   range: ChartRange
   zoom: ChartZoom | undefined
+  trades: readonly OpenTrade[]
+  shownTradeIds: readonly string[]
   onIntervalChange: (interval: ChartInterval) => void
   onRangeChange: (range: ChartRange) => void
   onZoomChange: (zoom: ChartZoom | undefined) => void
+  onShownTradesChange: (tradeIds: string[]) => void
   isLoading: boolean
 }
 
@@ -51,15 +55,19 @@ export const MarketAnalysisSection: React.FunctionComponent<MarketAnalysisSectio
   interval,
   range,
   zoom,
+  trades,
+  shownTradeIds,
   onIntervalChange,
   onRangeChange,
   onZoomChange,
+  onShownTradesChange,
   isLoading,
 }) => {
   const horizon = analysis !== undefined ? resolveAnalysisHorizon(analysis) : null
   const defaultFilter = defaultZoneHorizonFilter(horizon?.kind)
   const [zoneFilterOverride, setZoneFilterOverride] = useState<ZoneHorizonFilter | null>(null)
   const zoneFilter = zoneFilterOverride ?? defaultFilter
+  const shownTrades = trades.filter((trade) => shownTradeIds.includes(trade.id))
   const focusRows = overview !== undefined ? selectFocusZones(overview, zoneFilter) : []
 
   return (
@@ -130,6 +138,34 @@ export const MarketAnalysisSection: React.FunctionComponent<MarketAnalysisSectio
         </Box>
       </Box>
 
+      {trades.length > 0 ? (
+        <Box role="group" aria-label="Open trades in the chart" sx={{ mb: 1.5 }}>
+          <Meta sx={{ mb: 0.5 }}>Open trades</Meta>
+          <SegmentRow>
+            {trades.map((trade) => {
+              const isShown = shownTrades.includes(trade)
+              return (
+                <SegmentButton
+                  key={trade.id}
+                  type="button"
+                  active={isShown}
+                  aria-pressed={isShown}
+                  onClick={() => {
+                    // Built from the shown trades, so IDs of closed trades drop out of the URL.
+                    const others = shownTrades.filter((shown) => shown !== trade)
+                    onShownTradesChange(
+                      (isShown ? others : [...others, trade]).map((shown) => shown.id),
+                    )
+                  }}
+                >
+                  {trade.state.length > 0 ? `${trade.name} · ${trade.state}` : trade.name}
+                </SegmentButton>
+              )
+            })}
+          </SegmentRow>
+        </Box>
+      ) : null}
+
       {overview === undefined ? (
         <EmptyNote>{isLoading ? 'Loading market chart…' : 'Chart data unavailable.'}</EmptyNote>
       ) : (
@@ -138,6 +174,7 @@ export const MarketAnalysisSection: React.FunctionComponent<MarketAnalysisSectio
             key={`${analysis?.id ?? 'none'}-${zoneFilter}`}
             overview={overview}
             zoneFilter={zoneFilter}
+            trades={shownTrades}
             zoom={zoom}
             onZoomChange={onZoomChange}
           />

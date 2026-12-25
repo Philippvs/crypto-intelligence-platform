@@ -2,11 +2,13 @@ import type * as React from 'react'
 
 import { IntelligenceDashboard } from '../components/intelligence/IntelligenceDashboard'
 import { deskAssetsFromAnalyses } from '../data/listAnalyzedAssets'
+import { listOpenTrades } from '../data/openTrades'
 import { paperHoldingsFor } from '../data/paperHoldings'
 import type { ChartInterval, ChartRange, ChartZoom } from '../data/marketSchemas'
 import { useAnalyzedAssets } from '../hooks/useAnalyzedAssets'
 import { useLatestAnalyses } from '../hooks/useLatestAnalyses'
 import { useMarketOverview } from '../hooks/useMarketOverview'
+import { usePaperBrackets } from '../hooks/usePaperBrackets'
 import { usePaperOrders } from '../hooks/usePaperOrders'
 import { usePaperPositions } from '../hooks/usePaperPositions'
 import { useYoutubeVideos } from '../hooks/useYoutubeVideos'
@@ -16,6 +18,7 @@ export type IntelligencePageProps = {
   interval: ChartInterval
   range: ChartRange
   zoom: ChartZoom | undefined
+  shownTradeIds: readonly string[]
   signedIn: boolean
   userId: string | null
   usesEmulators: boolean
@@ -24,6 +27,7 @@ export type IntelligencePageProps = {
   onIntervalChange: (interval: ChartInterval) => void
   onRangeChange: (range: ChartRange) => void
   onZoomChange: (zoom: ChartZoom | undefined) => void
+  onShownTradesChange: (tradeIds: string[]) => void
 }
 
 export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = ({
@@ -31,6 +35,7 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
   interval,
   range,
   zoom,
+  shownTradeIds,
   signedIn,
   userId,
   usesEmulators,
@@ -39,6 +44,7 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
   onIntervalChange,
   onRangeChange,
   onZoomChange,
+  onShownTradesChange,
 }) => {
   const assetsQuery = useAnalyzedAssets(assetParam, signedIn)
   const assets = deskAssetsFromAnalyses(assetsQuery.data ?? [], assetParam)
@@ -60,10 +66,19 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
   )
   const positionsQuery = usePaperPositions(userId, signedIn)
   const ordersQuery = usePaperOrders(userId, signedIn)
+  const bracketsQuery = usePaperBrackets(userId, signedIn)
   const holdings =
     asset !== undefined && positionsQuery.data !== undefined && ordersQuery.data !== undefined
       ? paperHoldingsFor(asset, positionsQuery.data, ordersQuery.data)
       : undefined
+
+  const trades =
+    asset !== undefined &&
+    positionsQuery.data !== undefined &&
+    ordersQuery.data !== undefined &&
+    !bracketsQuery.isPending
+      ? listOpenTrades(asset, ordersQuery.data, bracketsQuery.data ?? null, positionsQuery.data)
+      : []
 
   return (
     <IntelligenceDashboard
@@ -86,11 +101,14 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
       interval={interval}
       range={range}
       zoom={zoom}
+      trades={trades}
+      shownTradeIds={shownTradeIds}
       onLoginClick={onLoginClick}
       onAssetChange={onAssetChange}
       onIntervalChange={onIntervalChange}
       onRangeChange={onRangeChange}
       onZoomChange={onZoomChange}
+      onShownTradesChange={onShownTradesChange}
     />
   )
 }

@@ -1,27 +1,42 @@
 import type * as React from 'react'
 
 import type { ChartZoom, MarketOverview } from '../../data/marketSchemas'
+import type { OpenTrade, TradeLevelKind } from '../../data/openTrades'
 import { ChartSelectionOverlay } from './ChartSelectionOverlay'
 import { formatPeriod, MIN_ZOOM_CANDLES } from './chartZoom'
 import { ChartHeader, ZoomHint } from './marketChart.styles'
+import { labelTradeLevels } from './tradeLevels'
 import { Meta, SegmentButton } from './workspace.styles'
 import { buildChartLayout, type ZoneHorizonFilter } from './zoneChartMath'
 
 export type MarketCandleChartProps = {
   overview: MarketOverview
   zoneFilter?: ZoneHorizonFilter
+  /** Trades drawn as price lines. */
+  trades: readonly OpenTrade[]
   zoom: ChartZoom | undefined
   onZoomChange: (zoom: ChartZoom | undefined) => void
 }
 
 const UP = '#1f6b4a'
 const DOWN = '#9b2f2f'
+const ENTRY = '#2a5f8f'
 const GRID = 'rgba(200, 206, 214, 0.55)'
 const SPOT = '#12151a'
 const SUPPORT = 'rgba(31, 107, 74, 0.16)'
 const RESISTANCE = 'rgba(155, 47, 47, 0.14)'
 const SUPPORT_LONG = 'rgba(31, 107, 74, 0.08)'
 const RESISTANCE_LONG = 'rgba(155, 47, 47, 0.08)'
+
+const LINE_STYLES: Record<TradeLevelKind, { color: string; dash?: string }> = {
+  averageEntry: { color: ENTRY },
+  entry: { color: ENTRY },
+  buy: { color: ENTRY, dash: '6 4' },
+  sell: { color: UP, dash: '6 4' },
+  takeProfit: { color: UP, dash: '6 4' },
+  stop: { color: DOWN, dash: '6 4' },
+}
+const TAG_HEIGHT = 15
 
 function bandFill(role: 'support' | 'resistance', bucket: string): string {
   if (role === 'support') return bucket === 'long_term' ? SUPPORT_LONG : SUPPORT
@@ -31,12 +46,20 @@ function bandFill(role: 'support' | 'resistance', bucket: string): string {
 export const MarketCandleChart: React.FunctionComponent<MarketCandleChartProps> = ({
   overview,
   zoneFilter = 'all',
+  trades,
   zoom,
   onZoomChange,
 }) => {
   const width = 1100
   const height = 436
-  const layout = buildChartLayout(overview, width, height, zoneFilter, zoom)
+  const layout = buildChartLayout(
+    overview,
+    width,
+    height,
+    zoneFilter,
+    zoom,
+    labelTradeLevels(trades),
+  )
   const volumeBottom = layout.volumeTop + layout.volumeHeight
   const { interval } = overview.series
   const firstCandle = layout.candles[0]
@@ -68,14 +91,13 @@ export const MarketCandleChart: React.FunctionComponent<MarketCandleChartProps> 
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`${overview.asset} candlestick chart with ${zoneFilter} horizon zones, ${period}`}
+        aria-label={`${overview.asset} candlestick chart with ${zoneFilter} horizon zones, ${period}${layout.tradeLines.map((line) => `, ${line.label}`).join('')}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
       >
         {layout.yTicks.map((tick) => {
-          const y =
-            layout.padTop + ((layout.yMax - tick) / (layout.yMax - layout.yMin)) * layout.plotHeight
+          const { price, y } = tick
           return (
-            <g key={tick}>
+            <g key={price}>
               <line
                 x1={layout.padLeft}
                 x2={plotRight}
@@ -84,15 +106,17 @@ export const MarketCandleChart: React.FunctionComponent<MarketCandleChartProps> 
                 stroke={GRID}
                 strokeWidth={1}
               />
-              <text
-                x={plotRight + 8}
-                y={y + 3}
-                fill="#4a5562"
-                fontFamily="IBM Plex Mono, Menlo, monospace"
-                fontSize="11"
-              >
-                {tick >= 1000 ? tick.toFixed(0) : tick.toFixed(3)}
-              </text>
+              {tick.isLabelShown ? (
+                <text
+                  x={plotRight + 8}
+                  y={y + 3}
+                  fill="#4a5562"
+                  fontFamily="IBM Plex Mono, Menlo, monospace"
+                  fontSize="11"
+                >
+                  {price >= 1000 ? price.toFixed(0) : price.toFixed(3)}
+                </text>
+              ) : null}
             </g>
           )
         })}
@@ -131,7 +155,7 @@ export const MarketCandleChart: React.FunctionComponent<MarketCandleChartProps> 
             />
             <text
               x={plotRight + 8}
-              y={(zone.yTop + zone.yBottom) / 2 + 4}
+              y={zone.labelY + 4}
               fill={zone.role === 'support' ? '#1f6b4a' : '#9b2f2f'}
               fontFamily="IBM Plex Mono, Menlo, monospace"
               fontSize="10"
@@ -210,6 +234,48 @@ export const MarketCandleChart: React.FunctionComponent<MarketCandleChartProps> 
           stroke={GRID}
           strokeWidth={1}
         />
+
+        {layout.tradeLines.map((line) => {
+          const { color, dash } = LINE_STYLES[line.kind]
+          return (
+            <g key={line.id} data-testid="trade-line">
+              <line
+                x1={layout.padLeft}
+                x2={plotRight}
+                y1={line.y}
+                y2={line.y}
+                stroke={color}
+                strokeWidth={1.25}
+                strokeDasharray={dash}
+              />
+              <line
+                x1={plotRight}
+                x2={plotRight + 8}
+                y1={line.y}
+                y2={line.labelY}
+                stroke={color}
+                strokeWidth={1.25}
+              />
+              <rect
+                x={plotRight + 8}
+                y={line.labelY - TAG_HEIGHT / 2}
+                width={line.label.length * 6.6 + 10}
+                height={TAG_HEIGHT}
+                rx={2}
+                fill={color}
+              />
+              <text
+                x={plotRight + 13}
+                y={line.labelY + 4}
+                fill="#ffffff"
+                fontFamily="IBM Plex Mono, Menlo, monospace"
+                fontSize="11"
+              >
+                {line.label}
+              </text>
+            </g>
+          )
+        })}
 
         {layout.candles.length > MIN_ZOOM_CANDLES ? (
           <ChartSelectionOverlay

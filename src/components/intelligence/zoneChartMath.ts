@@ -1,6 +1,8 @@
 import { classifyZoneHorizon, type AnalysisHorizonKind } from '../../data/analysisSchemas'
 import type { Candle, ChartZoom, MarketOverview } from '../../data/marketSchemas'
 import { buildTimeTicks, selectVisibleCandles } from './chartZoom'
+import { spreadLabels } from './spreadLabels'
+import type { LabeledLevel } from './tradeLevels'
 
 export type ChartPoint = {
   x: number
@@ -20,10 +22,14 @@ export type FocusZone = {
   high: number
   yTop: number
   yBottom: number
+  labelY: number
   timeframe?: string
   distancePct: number
   horizonBucket: 'short_term' | 'long_term' | 'unspecified'
 }
+
+/** `y` is the true price; `labelY` may differ so labels do not overlap. */
+export type TradeLine = LabeledLevel & { y: number; labelY: number }
 
 export type ChartLayout = {
   width: number
@@ -41,7 +47,8 @@ export type ChartLayout = {
   points: ChartPoint[]
   spotY: number
   focusZones: FocusZone[]
-  yTicks: number[]
+  tradeLines: TradeLine[]
+  yTicks: Array<{ price: number; y: number; isLabelShown: boolean }>
   timeTicks: Array<{ x: number; label: string }>
   /** Visible candles, one per point. */
   candles: Candle[]
@@ -50,6 +57,9 @@ export type ChartLayout = {
   isZoomed: boolean
   spotInView: boolean
 }
+
+const LABEL_GAP = 16
+const LABEL_CHAR_WIDTH = 6.6
 
 /** Which zone timeframes to draw on the chart. */
 export type ZoneHorizonFilter = AnalysisHorizonKind | 'all'
@@ -224,6 +234,23 @@ function computeZoomedYDomain(candles: Candle[]): { yMin: number; yMax: number }
   return { yMin: low - pad, yMax: high + pad }
 }
 
+/** Widens the scale just enough that every level sits inside the plot. */
+function includePrices(
+  { yMin, yMax }: { yMin: number; yMax: number },
+  prices: readonly number[],
+): { yMin: number; yMax: number } {
+  const low = Math.min(yMin, ...prices)
+  const high = Math.max(yMax, ...prices)
+  const pad = (high - low) * 0.04
+  return { yMin: low < yMin ? low - pad : yMin, yMax: high > yMax ? high + pad : yMax }
+}
+
+/** Space right of the plot for the longest label. */
+function labelColumnWidth(labels: readonly string[]): number {
+  const longest = Math.max(0, ...labels.map((label) => label.length))
+  return Math.min(Math.max(longest * LABEL_CHAR_WIDTH + 24, 108), 230)
+}
+
 function niceTicks(min: number, max: number, count: number): number[] {
   if (!(max > min) || count < 2) return [min, max]
   const step = (max - min) / (count - 1)
@@ -236,45 +263,31 @@ export function buildChartLayout(
   height: number,
   zoneFilter: ZoneHorizonFilter = 'all',
   zoom?: ChartZoom,
+  levels: readonly LabeledLevel[] = [],
 ): ChartLayout {
   const padLeft = 8
-  const padRight = 108
   const padTop = 12
   const volumeHeight = Math.max(Math.floor(height * 0.16), 36)
   const gap = 10
   const timeAxisHeight = 24
   const plotHeight = Math.max(height - padTop - volumeHeight - gap - timeAxisHeight, 1)
   const volumeTop = padTop + plotHeight + gap
-  const plotWidth = Math.max(width - padLeft - padRight, 1)
 
   const spot = overview.spot.price
   const { candles, isZoomed } = selectVisibleCandles(overview.series.candles, zoom)
   const allFocusRows = selectFocusZones(overview, zoneFilter)
-  const { yMin, yMax } = isZoomed
-    ? computeZoomedYDomain(candles)
-    : computeYDomain(candles, spot, allFocusRows)
+  const { yMin, yMax } = includePrices(
+    isZoomed ? computeZoomedYDomain(candles) : computeYDomain(candles, spot, allFocusRows),
+    levels.map((level) => level.price),
+  )
   const focusRows = isZoomed
     ? allFocusRows.filter((row) => row.zone.high >= yMin && row.zone.low <= yMax)
     : allFocusRows
   const ySpan = yMax - yMin
   const volumeMax = Math.max(...candles.map((c) => c.volume), 1)
-  const slot = candles.length > 0 ? plotWidth / candles.length : plotWidth
-  const candleWidth = Math.max(Math.min(slot * 0.7, isZoomed ? 28 : 9), 2)
-
-  const toX = (index: number): number => padLeft + slot * index + slot / 2
   const toY = (price: number): number => padTop + ((yMax - price) / ySpan) * plotHeight
 
-  const points: ChartPoint[] = candles.map((candle, index) => ({
-    x: toX(index),
-    open: candle.open,
-    high: candle.high,
-    low: candle.low,
-    close: candle.close,
-    volume: candle.volume,
-    openTime: candle.openTime,
-  }))
-
-  const focusZones: FocusZone[] = focusRows.map((row) => {
+  const unplacedZones = focusRows.map((row) => {
     const role: FocusZone['role'] = isSupport(row.zone.kind) ? 'support' : 'resistance'
     const rawTop = toY(row.zone.high)
     const rawBottom = toY(row.zone.low)
@@ -306,6 +319,45 @@ export function buildChartLayout(
     }
   })
 
+  const padRight = labelColumnWidth([
+    ...unplacedZones.map((zone) => `S ${zone.label}`),
+    ...levels.map((level) => level.label),
+  ])
+  const plotWidth = Math.max(width - padLeft - padRight, 1)
+  const slot = candles.length > 0 ? plotWidth / candles.length : plotWidth
+  const candleWidth = Math.max(Math.min(slot * 0.7, isZoomed ? 28 : 9), 2)
+
+  const toX = (index: number): number => padLeft + slot * index + slot / 2
+
+  const points: ChartPoint[] = candles.map((candle, index) => ({
+    x: toX(index),
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+    volume: candle.volume,
+    openTime: candle.openTime,
+  }))
+
+  const labelYs = spreadLabels(
+    [
+      ...unplacedZones.map((zone) => (zone.yTop + zone.yBottom) / 2),
+      ...levels.map((level) => toY(level.price)),
+    ],
+    LABEL_GAP,
+    padTop,
+    volumeTop + volumeHeight,
+  )
+  const focusZones: FocusZone[] = unplacedZones.map((zone, index) => ({
+    ...zone,
+    labelY: labelYs[index]!,
+  }))
+  const tradeLines: TradeLine[] = levels.map((level, index) => ({
+    ...level,
+    y: toY(level.price),
+    labelY: labelYs[unplacedZones.length + index]!,
+  }))
+
   return {
     width,
     height,
@@ -323,7 +375,12 @@ export function buildChartLayout(
     spotY: toY(spot),
     spotInView: spot >= yMin && spot <= yMax,
     focusZones,
-    yTicks: niceTicks(yMin, yMax, 4),
+    tradeLines,
+    yTicks: niceTicks(yMin, yMax, 4).map((price) => ({
+      price,
+      y: toY(price),
+      isLabelShown: labelYs.every((labelY) => Math.abs(labelY - toY(price)) >= 13),
+    })),
     timeTicks: buildTimeTicks(candles.map((candle) => candle.openTime)).map((tick) => ({
       x: toX(tick.index),
       label: tick.label,
