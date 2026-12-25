@@ -1,5 +1,6 @@
 import { classifyZoneHorizon, type AnalysisHorizonKind } from '../../data/analysisSchemas'
-import type { MarketOverview } from '../../data/marketSchemas'
+import type { Candle, ChartZoom, MarketOverview } from '../../data/marketSchemas'
+import { buildTimeTicks, selectVisibleCandles } from './chartZoom'
 
 export type ChartPoint = {
   x: number
@@ -41,6 +42,13 @@ export type ChartLayout = {
   spotY: number
   focusZones: FocusZone[]
   yTicks: number[]
+  timeTicks: Array<{ x: number; label: string }>
+  /** Visible candles, one per point. */
+  candles: Candle[]
+  /** Horizontal space per candle. */
+  slot: number
+  isZoomed: boolean
+  spotInView: boolean
 }
 
 /** Which zone timeframes to draw on the chart. */
@@ -208,6 +216,14 @@ export function computeYDomain(
   return { yMin, yMax }
 }
 
+/** Scale for a zoomed chart: only the visible candles count, however far spot is. */
+function computeZoomedYDomain(candles: Candle[]): { yMin: number; yMax: number } {
+  const low = Math.min(...candles.map((candle) => candle.low))
+  const high = Math.max(...candles.map((candle) => candle.high))
+  const pad = high > low ? (high - low) * 0.08 : high * 0.01
+  return { yMin: low - pad, yMax: high + pad }
+}
+
 function niceTicks(min: number, max: number, count: number): number[] {
   if (!(max > min) || count < 2) return [min, max]
   const step = (max - min) / (count - 1)
@@ -219,23 +235,31 @@ export function buildChartLayout(
   width: number,
   height: number,
   zoneFilter: ZoneHorizonFilter = 'all',
+  zoom?: ChartZoom,
 ): ChartLayout {
   const padLeft = 8
   const padRight = 108
   const padTop = 12
   const volumeHeight = Math.max(Math.floor(height * 0.16), 36)
   const gap = 10
-  const plotHeight = Math.max(height - padTop - volumeHeight - gap - 8, 1)
+  const timeAxisHeight = 24
+  const plotHeight = Math.max(height - padTop - volumeHeight - gap - timeAxisHeight, 1)
   const volumeTop = padTop + plotHeight + gap
   const plotWidth = Math.max(width - padLeft - padRight, 1)
 
-  const focusRows = selectFocusZones(overview, zoneFilter)
-  const candles = overview.series.candles
-  const { yMin, yMax } = computeYDomain(candles, overview.spot.price, focusRows)
+  const spot = overview.spot.price
+  const { candles, isZoomed } = selectVisibleCandles(overview.series.candles, zoom)
+  const allFocusRows = selectFocusZones(overview, zoneFilter)
+  const { yMin, yMax } = isZoomed
+    ? computeZoomedYDomain(candles)
+    : computeYDomain(candles, spot, allFocusRows)
+  const focusRows = isZoomed
+    ? allFocusRows.filter((row) => row.zone.high >= yMin && row.zone.low <= yMax)
+    : allFocusRows
   const ySpan = yMax - yMin
   const volumeMax = Math.max(...candles.map((c) => c.volume), 1)
   const slot = candles.length > 0 ? plotWidth / candles.length : plotWidth
-  const candleWidth = Math.max(Math.min(slot * 0.7, 9), 2)
+  const candleWidth = Math.max(Math.min(slot * 0.7, isZoomed ? 28 : 9), 2)
 
   const toX = (index: number): number => padLeft + slot * index + slot / 2
   const toY = (price: number): number => padTop + ((yMax - price) / ySpan) * plotHeight
@@ -264,7 +288,7 @@ export function buildChartLayout(
       !/^not\s*specified$/i.test(row.zone.timeframe)
         ? row.zone.timeframe
         : undefined
-    const clipped = rawTop < padTop || rawBottom > padTop + plotHeight
+    const clipped = !isZoomed && (rawTop < padTop || rawBottom > padTop + plotHeight)
     return {
       id: `${row.zone.id}-${bucket}`,
       role,
@@ -296,8 +320,16 @@ export function buildChartLayout(
     yMax,
     volumeMax,
     points,
-    spotY: toY(overview.spot.price),
+    spotY: toY(spot),
+    spotInView: spot >= yMin && spot <= yMax,
     focusZones,
     yTicks: niceTicks(yMin, yMax, 4),
+    timeTicks: buildTimeTicks(candles.map((candle) => candle.openTime)).map((tick) => ({
+      x: toX(tick.index),
+      label: tick.label,
+    })),
+    candles,
+    slot,
+    isZoomed,
   }
 }

@@ -4,7 +4,7 @@ import { Box, Typography } from '@mui/material'
 
 import type { AnalysisDocument } from '../../data/analysisSchemas'
 import { formatHorizonKind, resolveAnalysisHorizon } from '../../data/analysisSchemas'
-import type { ChartInterval, ChartRange, MarketOverview } from '../../data/marketSchemas'
+import type { ChartInterval, ChartRange, ChartZoom, MarketOverview } from '../../data/marketSchemas'
 import { MarketCandleChart } from './MarketCandleChart'
 import {
   defaultZoneHorizonFilter,
@@ -26,8 +26,10 @@ export type MarketAnalysisSectionProps = {
   analysis: AnalysisDocument | undefined
   interval: ChartInterval
   range: ChartRange
+  zoom: ChartZoom | undefined
   onIntervalChange: (interval: ChartInterval) => void
   onRangeChange: (range: ChartRange) => void
+  onZoomChange: (zoom: ChartZoom | undefined) => void
   isLoading: boolean
 }
 
@@ -48,8 +50,10 @@ export const MarketAnalysisSection: React.FunctionComponent<MarketAnalysisSectio
   analysis,
   interval,
   range,
+  zoom,
   onIntervalChange,
   onRangeChange,
+  onZoomChange,
   isLoading,
 }) => {
   const horizon = analysis !== undefined ? resolveAnalysisHorizon(analysis) : null
@@ -134,6 +138,8 @@ export const MarketAnalysisSection: React.FunctionComponent<MarketAnalysisSectio
             key={`${analysis?.id ?? 'none'}-${zoneFilter}`}
             overview={overview}
             zoneFilter={zoneFilter}
+            zoom={zoom}
+            onZoomChange={onZoomChange}
           />
           <Box sx={{ mt: 2, display: 'grid', gap: 1 }}>
             <Typography sx={{ fontFamily: 'Fraunces, Georgia, serif', fontSize: '1rem' }}>

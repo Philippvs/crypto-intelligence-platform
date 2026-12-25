@@ -143,3 +143,50 @@ describe('zoneChartMath horizon filters', () => {
     expect(layout.focusZones.every((zone) => zone.horizonBucket === 'short_term')).toBe(true)
   })
 })
+
+describe('zoomed layout', () => {
+  const withCandles = (): MarketOverview => {
+    const overview = sampleOverview()
+    overview.series.candles = Array.from({ length: 20 }, (_, index) => ({
+      openTime: index * 100,
+      open: index < 10 ? 0.5 : 0.9,
+      high: index < 10 ? 0.52 : 0.93,
+      low: index < 10 ? 0.48 : 0.88,
+      close: index < 10 ? 0.51 : 0.92,
+      volume: index < 10 ? 5 : 50,
+    }))
+    return overview
+  }
+
+  it('fits price and volume to the visible candles, away from spot and zones', () => {
+    const layout = buildChartLayout(withCandles(), 1000, 400, 'all', { from: 0, to: 999 })
+    expect(layout.isZoomed).toBe(true)
+    expect(layout.points).toHaveLength(10)
+    expect(layout.yMax).toBeLessThan(0.55)
+    expect(layout.yMin).toBeGreaterThan(0.45)
+    expect(layout.volumeMax).toBe(5)
+    expect(layout.spotInView).toBe(false)
+    expect(layout.focusZones).toEqual([])
+  })
+
+  it('keeps zones and spot that fall inside the visible prices', () => {
+    const layout = buildChartLayout(withCandles(), 1000, 400, 'short_term', {
+      from: 1000,
+      to: 1999,
+    })
+    expect(layout.spotInView).toBe(true)
+    expect(layout.focusZones.map((zone) => zone.role)).toEqual(['support'])
+  })
+
+  it('keeps the full scale without a zoom', () => {
+    const overview = withCandles()
+    const layout = buildChartLayout(overview, 1000, 400, 'short_term')
+    const full = computeYDomain(
+      overview.series.candles,
+      overview.spot.price,
+      selectFocusZones(overview, 'short_term'),
+    )
+    expect(layout.isZoomed).toBe(false)
+    expect({ yMin: layout.yMin, yMax: layout.yMax }).toEqual(full)
+  })
+})

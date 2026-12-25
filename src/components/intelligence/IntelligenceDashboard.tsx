@@ -4,7 +4,7 @@ import { Alert, Typography } from '@mui/material'
 import type { AnalysisDocument } from '../../data/analysisSchemas'
 import type { YoutubeVideoSummary } from '../../data/getYoutubeVideos'
 import type { PaperHoldings } from '../../data/paperHoldings'
-import type { ChartInterval, ChartRange, MarketOverview } from '../../data/marketSchemas'
+import type { ChartInterval, ChartRange, ChartZoom, MarketOverview } from '../../data/marketSchemas'
 import { AIIntelligenceSection } from './AIIntelligenceSection'
 import { CoinHeader } from './CoinHeader'
 import { CrossDomainInsights } from './CrossDomainInsights'
@@ -31,10 +31,12 @@ export type IntelligenceDashboardProps = {
   holdingsError: boolean
   interval: ChartInterval
   range: ChartRange
+  zoom: ChartZoom | undefined
   onLoginClick: () => void
   onAssetChange: (asset: string) => void
   onIntervalChange: (interval: ChartInterval) => void
   onRangeChange: (range: ChartRange) => void
+  onZoomChange: (zoom: ChartZoom | undefined) => void
 }
 
 export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboardProps> = ({
@@ -54,10 +56,12 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
   holdingsError,
   interval,
   range,
+  zoom,
   onLoginClick,
   onAssetChange,
   onIntervalChange,
   onRangeChange,
+  onZoomChange,
 }) => {
   const previous = analyses.length > 1 ? analyses[1] : undefined
 
@@ -111,8 +115,10 @@ export const IntelligenceDashboard: React.FunctionComponent<IntelligenceDashboar
         analysis={analysis}
         interval={interval}
         range={range}
+        zoom={zoom}
         onIntervalChange={onIntervalChange}
         onRangeChange={onRangeChange}
+        onZoomChange={onZoomChange}
         isLoading={signedIn && overviewLoading}
       />
 

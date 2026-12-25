@@ -7,6 +7,9 @@ export const chartRangeSchema = v.picklist(['1M', '3M', '6M', '1Y', 'ALL'] as co
 export type ChartInterval = v.InferOutput<typeof chartIntervalSchema>
 export type ChartRange = v.InferOutput<typeof chartRangeSchema>
 
+/** Zoomed time window in UTC milliseconds, both ends inclusive. */
+export type ChartZoom = { from: number; to: number }
+
 const zoneSchema = v.object({
   id: v.string(),
   kind: v.string(),
@@ -32,6 +35,8 @@ const candleSchema = v.object({
   close: v.number(),
   volume: v.number(),
 })
+
+export type Candle = v.InferOutput<typeof candleSchema>
 
 const ticker24hSchema = v.object({
   symbol: v.string(),

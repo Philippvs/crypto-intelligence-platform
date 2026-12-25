@@ -3,11 +3,13 @@ import { createRoute, useNavigate } from '@tanstack/react-router'
 import * as v from 'valibot'
 
 import { useAuth } from '../auth/AuthProvider'
-import { chartIntervalSchema, chartRangeSchema } from '../data/marketSchemas'
+import { chartIntervalSchema, chartRangeSchema, type ChartZoom } from '../data/marketSchemas'
 import { optionalSearchParam } from '../data/schemas'
 import { usesEmulators } from '../firebase'
 import { IntelligencePage } from '../pages/IntelligencePage'
 import { rootRoute } from './root'
+
+const timestampSchema = v.pipe(v.number(), v.integer(), v.minValue(0))
 
 const homeSearchSchema = v.object({
   asset: optionalSearchParam(
@@ -20,6 +22,9 @@ const homeSearchSchema = v.object({
   ),
   interval: optionalSearchParam(chartIntervalSchema),
   range: optionalSearchParam(chartRangeSchema),
+  /** Zoomed chart window in UTC milliseconds. */
+  from: optionalSearchParam(timestampSchema),
+  to: optionalSearchParam(timestampSchema),
 })
 
 const HomeRoute: React.FunctionComponent = () => {
@@ -28,11 +33,17 @@ const HomeRoute: React.FunctionComponent = () => {
   const search = homeRoute.useSearch()
   const interval = search.interval ?? '1d'
   const range = search.range ?? '6M'
+  const zoom: ChartZoom | undefined =
+    search.from !== undefined && search.to !== undefined
+      ? { from: search.from, to: search.to }
+      : undefined
 
   const patchSearch = (patch: {
     asset?: string
     interval?: typeof interval
     range?: typeof range
+    /** Every patch states what happens to the zoom. */
+    zoom: ChartZoom | undefined
   }): void => {
     void navigate({
       to: '/',
@@ -42,6 +53,8 @@ const HomeRoute: React.FunctionComponent = () => {
         asset: patch.asset ?? search.asset,
         interval: (patch.interval ?? interval) === '1d' ? undefined : (patch.interval ?? interval),
         range: (patch.range ?? range) === '6M' ? undefined : (patch.range ?? range),
+        from: patch.zoom?.from,
+        to: patch.zoom?.to,
       },
     })
   }
@@ -51,6 +64,7 @@ const HomeRoute: React.FunctionComponent = () => {
       asset={search.asset}
       interval={interval}
       range={range}
+      zoom={zoom}
       signedIn={!isLoading && user !== null}
       userId={!isLoading && user !== null ? user.uid : null}
       usesEmulators={usesEmulators}
@@ -58,13 +72,16 @@ const HomeRoute: React.FunctionComponent = () => {
         void navigate({ to: '/login' })
       }}
       onAssetChange={(nextAsset) => {
-        patchSearch({ asset: nextAsset })
+        patchSearch({ asset: nextAsset, zoom: undefined })
       }}
       onIntervalChange={(nextInterval) => {
-        patchSearch({ interval: nextInterval })
+        patchSearch({ interval: nextInterval, zoom })
       }}
       onRangeChange={(nextRange) => {
-        patchSearch({ range: nextRange })
+        patchSearch({ range: nextRange, zoom: undefined })
+      }}
+      onZoomChange={(nextZoom) => {
+        patchSearch({ zoom: nextZoom })
       }}
     />
   )

@@ -19,7 +19,7 @@ Read individual moves in the market chart closely: drag over a time span with th
 - **Deeper:** drag again. Minimum 5 candles; a click or a smaller selection does nothing.
 - **Back:** double-click or "Reset zoom", shown beside the visible period. Esc cancels a drag.
 - **Time axis:** always shown, with finer labels for shorter spans.
-- **State:** the window lives in the URL as candle open times (`from`, `to`), so it survives the 60 s refresh and can be shared. Changing asset or visible range clears it. Changing the interval keeps it; if fewer than 5 loaded candles fall inside, the full chart shows.
+- **State:** the window lives in the URL as UTC milliseconds (`from` = open of the first candle, `to` = last millisecond of the last candle), so it survives the 60 s refresh and can be shared. Changing asset or visible range clears it. Changing the interval keeps it; if fewer than 5 loaded candles fall inside, the full chart shows.
 - **Touch:** unchanged page scrolling. Only the mouse starts a selection.
 
 ## Constraints and non-goals

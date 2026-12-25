@@ -3,7 +3,7 @@ import type * as React from 'react'
 import { IntelligenceDashboard } from '../components/intelligence/IntelligenceDashboard'
 import { deskAssetsFromAnalyses } from '../data/listAnalyzedAssets'
 import { paperHoldingsFor } from '../data/paperHoldings'
-import type { ChartInterval, ChartRange } from '../data/marketSchemas'
+import type { ChartInterval, ChartRange, ChartZoom } from '../data/marketSchemas'
 import { useAnalyzedAssets } from '../hooks/useAnalyzedAssets'
 import { useLatestAnalyses } from '../hooks/useLatestAnalyses'
 import { useMarketOverview } from '../hooks/useMarketOverview'
@@ -15,6 +15,7 @@ export type IntelligencePageProps = {
   asset: string | undefined
   interval: ChartInterval
   range: ChartRange
+  zoom: ChartZoom | undefined
   signedIn: boolean
   userId: string | null
   usesEmulators: boolean
@@ -22,12 +23,14 @@ export type IntelligencePageProps = {
   onAssetChange: (asset: string) => void
   onIntervalChange: (interval: ChartInterval) => void
   onRangeChange: (range: ChartRange) => void
+  onZoomChange: (zoom: ChartZoom | undefined) => void
 }
 
 export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = ({
   asset: assetParam,
   interval,
   range,
+  zoom,
   signedIn,
   userId,
   usesEmulators,
@@ -35,6 +38,7 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
   onAssetChange,
   onIntervalChange,
   onRangeChange,
+  onZoomChange,
 }) => {
   const assetsQuery = useAnalyzedAssets(assetParam, signedIn)
   const assets = deskAssetsFromAnalyses(assetsQuery.data ?? [], assetParam)
@@ -81,10 +85,12 @@ export const IntelligencePage: React.FunctionComponent<IntelligencePageProps> = 
       holdingsError={positionsQuery.isError || ordersQuery.isError}
       interval={interval}
       range={range}
+      zoom={zoom}
       onLoginClick={onLoginClick}
       onAssetChange={onAssetChange}
       onIntervalChange={onIntervalChange}
       onRangeChange={onRangeChange}
+      onZoomChange={onZoomChange}
     />
   )
 }
