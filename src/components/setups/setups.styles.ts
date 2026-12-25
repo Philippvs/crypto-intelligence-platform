@@ -202,3 +202,22 @@ export const MetaVal = styled(Typography)({
   lineHeight: 1.4,
   wordBreak: 'break-word',
 })
+
+export const FilterButton = styled('button')(({ theme }) => ({
+  padding: `${theme.spacing(0.25)} 0`,
+  border: 0,
+  background: 'none',
+  font: 'inherit',
+  fontSize: '0.875rem',
+  color: theme.palette.text.secondary,
+  textDecoration: 'underline',
+  textUnderlineOffset: '0.2em',
+  cursor: 'pointer',
+  '&:hover': {
+    color: theme.palette.text.primary,
+  },
+  '&:focus-visible': {
+    outline: `2px solid ${theme.palette.primary.main}`,
+    outlineOffset: 2,
+  },
+}))

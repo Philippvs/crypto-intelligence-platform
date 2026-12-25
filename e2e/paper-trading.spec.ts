@@ -28,8 +28,9 @@ test.describe('paper trading seed @smoke', () => {
 
     await expect(page.getByRole('heading', { name: 'Open orders' })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.openOrderSymbol, { exact: true })).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.openOrderQty, { exact: true })).toBeVisible()
-    await expect(page.getByText('OPEN', { exact: true }).first()).toBeVisible()
+    const manualOrders = page.getByRole('table', { name: 'Orders without a setup' })
+    await expect(manualOrders.getByText(`${PAPER_SEED.openOrderQty} BTC`)).toBeVisible()
+    await expect(manualOrders.getByRole('button', { name: 'Cancel' })).toBeVisible()
 
     await page.getByRole('tab', { name: 'Trades' }).click()
     await expect(page).toHaveURL(/section=trades/)
@@ -83,7 +84,7 @@ test.describe('paper trading seed @smoke', () => {
     await expect(dialog).toBeHidden()
 
     await page.getByRole('row').getByRole('button', { name: 'Cancel' }).click()
-    await expect(page.getByText('No orders.')).toBeVisible()
+    await expect(page.getByText('No open orders.')).toBeVisible()
     await expect(page.getByText('8950.6', { exact: true })).toBeVisible()
   })
 })

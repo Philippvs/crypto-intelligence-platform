@@ -26,6 +26,7 @@ import {
 import { isStopBreached } from '../../data/isStopBreached'
 import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import { formatPrice } from '../formatPrice'
 import { buildOpenTradePreviewModel } from './planPreviewModel'
 import {
   CompatBadge,
@@ -56,12 +57,6 @@ import {
   StrategyBannerTitle,
   TradeDialog,
 } from './openTradeDialog.styles'
-
-function formatPx(n: number): string {
-  if (n >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  if (n >= 1) return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-  return n.toPrecision(4)
-}
 
 function formatSz(n: number): string {
   if (n >= 1) return n.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
@@ -188,17 +183,17 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
           <SectionHead>
             <SectionTitle>Buys</SectionTitle>
             <SectionMeta>
-              {plan.ladderCount} · {formatPx(plan.entryLow)}–{formatPx(plan.entryHigh)}
+              {plan.ladderCount} · {formatPrice(plan.entryLow)}–{formatPrice(plan.entryHigh)}
             </SectionMeta>
           </SectionHead>
           {buysHighToLow.map((entry, index) => {
             const entryLeg = preview.entryLegs.find((l) => l.px === entry.px)
             return (
               <LevelRow key={`buy-${index}`}>
-                <LevelPx tone="buy">{formatPx(entry.px)}</LevelPx>
+                <LevelPx tone="buy">{formatPrice(entry.px)}</LevelPx>
                 <LevelSz>{formatSz(entry.sz)}</LevelSz>
                 <LevelHint>
-                  {formatPx(entry.quote)} {plan.quoteCurrency}
+                  {formatPrice(entry.quote)} {plan.quoteCurrency}
                   {entryLeg !== undefined ? (
                     <>
                       {' · '}
@@ -231,7 +226,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
               const annotated = tpCompatByPx.get(tp.px)
               return (
                 <LevelRow key={`tp-${index}`}>
-                  <LevelPx tone="tp">{formatPx(tp.px)}</LevelPx>
+                  <LevelPx tone="tp">{formatPrice(tp.px)}</LevelPx>
                   <LevelSz>{formatSz(annotated?.sz ?? tp.sz)}</LevelSz>
                   <LevelHint>
                     {venue === 'okx' ? preview.exitActivationLabel : 'take profit'}
@@ -258,7 +253,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
             </SectionMeta>
           </SectionHead>
           <LevelRow>
-            <LevelPx tone="stop">{formatPx(plan.stop.triggerPx)}</LevelPx>
+            <LevelPx tone="stop">{formatPrice(plan.stop.triggerPx)}</LevelPx>
             <LevelSz>{formatSz(stopLeg?.sz ?? plan.stop.sz)}</LevelSz>
             <LevelHint>
               {venue === 'okx' ? preview.exitActivationLabel : 'stop-market'}
@@ -456,7 +451,7 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
               {related.similar
                 .map(
                   (trade) =>
-                    `${formatPx(trade.entryLow)}–${formatPx(trade.entryHigh)} (${describeTrades([trade])})`,
+                    `${formatPrice(trade.entryLow)}–${formatPrice(trade.entryHigh)} (${describeTrades([trade])})`,
                 )
                 .join(', ')}
               .
@@ -471,7 +466,7 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
 
           {spot !== null && isStopBreached({ ...setup, spot }) ? (
             <Alert severity="warning">
-              Price ({formatPx(spot)}) has already passed the stop. A new entry would likely be
+              Price ({formatPrice(spot)}) has already passed the stop. A new entry would likely be
               stopped out at a loss right away.
             </Alert>
           ) : null}

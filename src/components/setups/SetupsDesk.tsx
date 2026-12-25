@@ -29,6 +29,7 @@ import {
   DeskTable,
   DeskTitle,
   DistanceMark,
+  FilterButton,
   MetaButton,
   MetaKey,
   MetaPanel,
@@ -311,9 +312,11 @@ export type SetupsDeskProps = {
   trades: SetupTrade[]
   tradesUnavailable: boolean
   showIncomplete: boolean
+  hideTraded: boolean
   loading: boolean
   error: string | null
   onShowIncompleteChange: (show: boolean) => void
+  onHideTradedChange: (hide: boolean) => void
   onLoginClick: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -330,9 +333,11 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   trades,
   tradesUnavailable,
   showIncomplete,
+  hideTraded,
   loading,
   error,
   onShowIncompleteChange,
+  onHideTradedChange,
   onLoginClick,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -364,46 +369,15 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   }
 
   const incompleteCount = setups.filter((row) => row.completeness === 'incomplete').length
-  const visibleSetups = showIncomplete
+  const matchingSetups = showIncomplete
     ? setups
     : setups.filter((row) => row.completeness === 'complete')
-  const ranked = rankSetupsForDesk(visibleSetups, spots)
-  const groups = groupByAsset(ranked)
-  const hiddenIncomplete = !showIncomplete ? incompleteCount : 0
-
-  if (ranked.length === 0) {
-    return (
-      <Desk>
-        <Box>
-          <DeskTitle>Setups</DeskTitle>
-          <DeskLead>
-            {hiddenIncomplete > 0
-              ? `No complete setups right now. ${hiddenIncomplete} incomplete ${hiddenIncomplete === 1 ? 'setup is' : 'setups are'} hidden.`
-              : 'No active or triggered setups. When Grok saves from Telegram, they show up here.'}
-          </DeskLead>
-          {incompleteCount > 0 ? (
-            <Box
-              component="button"
-              type="button"
-              onClick={() => onShowIncompleteChange(!showIncomplete)}
-              sx={{
-                all: 'unset',
-                mt: 1,
-                cursor: 'pointer',
-                color: 'text.secondary',
-                textDecoration: 'underline',
-                fontSize: '0.875rem',
-              }}
-            >
-              {showIncomplete
-                ? 'Hide incomplete setups'
-                : `Show ${incompleteCount} incomplete ${incompleteCount === 1 ? 'setup' : 'setups'}`}
-            </Box>
-          ) : null}
-        </Box>
-      </Desk>
-    )
-  }
+  const tradedIds = new Set(trades.map((trade) => trade.setupId))
+  const tradedCount = matchingSetups.filter((row) => tradedIds.has(row.id)).length
+  const visibleSetups = hideTraded
+    ? matchingSetups.filter((row) => !tradedIds.has(row.id))
+    : matchingSetups
+  const groups = groupByAsset(rankSetupsForDesk(visibleSetups, spots))
 
   return (
     <Desk>
@@ -419,29 +393,25 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
         <Box>
           <DeskTitle>Setups</DeskTitle>
           <DeskLead>
-            Active entries by asset. Open trade builds a spot preview (ladder, stop, take-profits).
-            {!showIncomplete && incompleteCount > 0
-              ? ` Hiding ${incompleteCount} incomplete.`
-              : null}
+            {visibleSetups.length > 0
+              ? 'Active entries by asset. Open trade builds a spot preview (ladder, stop, take-profits).'
+              : setups.length > 0
+                ? 'All active setups are hidden. Use the filters to show them.'
+                : 'No active or triggered setups. When Grok saves from Telegram, they show up here.'}
           </DeskLead>
         </Box>
-        {incompleteCount > 0 ? (
-          <Box
-            component="button"
-            type="button"
-            onClick={() => onShowIncompleteChange(!showIncomplete)}
-            sx={{
-              all: 'unset',
-              cursor: 'pointer',
-              color: 'text.secondary',
-              textDecoration: 'underline',
-              fontSize: '0.875rem',
-              pb: 0.25,
-            }}
-          >
-            {showIncomplete ? 'Hide incomplete' : 'Show incomplete'}
-          </Box>
-        ) : null}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5 }}>
+          {tradedCount > 0 || hideTraded ? (
+            <FilterButton type="button" onClick={() => onHideTradedChange(!hideTraded)}>
+              {hideTraded ? 'Show' : 'Hide'} setups with a trade ({tradedCount})
+            </FilterButton>
+          ) : null}
+          {incompleteCount > 0 ? (
+            <FilterButton type="button" onClick={() => onShowIncompleteChange(!showIncomplete)}>
+              {showIncomplete ? 'Hide' : 'Show'} incomplete setups ({incompleteCount})
+            </FilterButton>
+          ) : null}
+        </Box>
       </Box>
 
       {tradesUnavailable ? (
@@ -450,35 +420,37 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
         </Alert>
       ) : null}
 
-      <DeskTable>
-        <DeskColHeader aria-hidden>
-          <ColLabel>Side</ColLabel>
-          <ColLabel>Entry</ColLabel>
-          <ColLabel>Stop</ColLabel>
-          <ColLabel>Targets</ColLabel>
-          <ColLabel>Vs zone</ColLabel>
-          <ColLabel>Profit</ColLabel>
-          <ColLabel sx={{ textAlign: 'right' }}>Actions</ColLabel>
-        </DeskColHeader>
+      {groups.length > 0 ? (
+        <DeskTable>
+          <DeskColHeader aria-hidden>
+            <ColLabel>Side</ColLabel>
+            <ColLabel>Entry</ColLabel>
+            <ColLabel>Stop</ColLabel>
+            <ColLabel>Targets</ColLabel>
+            <ColLabel>Vs zone</ColLabel>
+            <ColLabel>Profit</ColLabel>
+            <ColLabel sx={{ textAlign: 'right' }}>Actions</ColLabel>
+          </DeskColHeader>
 
-        {groups.map((group) => (
-          <AssetBlock key={group.asset}>
-            <AssetHeader>
-              <AssetName>{group.asset}</AssetName>
-              <SpotReadout>
-                {group.spot !== null ? `spot ${formatPx(group.spot)}` : 'spot —'}
-                <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>
-                  /
-                </Box>
-                {group.rows.length} {group.rows.length === 1 ? 'setup' : 'setups'}
-              </SpotReadout>
-            </AssetHeader>
-            {group.rows.map((row) => (
-              <SetupLine key={row.id} setup={row} trades={trades} onOpenTrade={setTradeSetup} />
-            ))}
-          </AssetBlock>
-        ))}
-      </DeskTable>
+          {groups.map((group) => (
+            <AssetBlock key={group.asset}>
+              <AssetHeader>
+                <AssetName>{group.asset}</AssetName>
+                <SpotReadout>
+                  {group.spot !== null ? `spot ${formatPx(group.spot)}` : 'spot —'}
+                  <Box component="span" sx={{ color: 'text.disabled', mx: 0.75 }}>
+                    /
+                  </Box>
+                  {group.rows.length} {group.rows.length === 1 ? 'setup' : 'setups'}
+                </SpotReadout>
+              </AssetHeader>
+              {group.rows.map((row) => (
+                <SetupLine key={row.id} setup={row} trades={trades} onOpenTrade={setTradeSetup} />
+              ))}
+            </AssetBlock>
+          ))}
+        </DeskTable>
+      ) : null}
 
       <OpenTradeDialog
         open={tradeSetup !== null}

@@ -14,6 +14,8 @@ export type SetupsPageProps = {
   userId: string | null
   showIncomplete: boolean
   onShowIncompleteChange: (show: boolean) => void
+  hideTraded: boolean
+  onHideTradedChange: (hide: boolean) => void
   onLoginClick: () => void
   onAddExchangeClick: () => void
 }
@@ -23,6 +25,8 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
   userId,
   showIncomplete,
   onShowIncompleteChange,
+  hideTraded,
+  onHideTradedChange,
   onLoginClick,
   onAddExchangeClick,
 }) => {
@@ -44,7 +48,12 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
       trades={listActiveSetupTrades(bracketsQuery.data ?? [], ordersQuery.data ?? [])}
       tradesUnavailable={bracketsQuery.isError || ordersQuery.isError}
       showIncomplete={showIncomplete}
-      loading={setupsQuery.isLoading || (assets.length > 0 && spotsQuery.isLoading)}
+      hideTraded={hideTraded}
+      loading={
+        setupsQuery.isLoading ||
+        (assets.length > 0 && spotsQuery.isLoading) ||
+        (hideTraded && (bracketsQuery.isLoading || ordersQuery.isLoading))
+      }
       error={
         setupsQuery.error instanceof Error
           ? setupsQuery.error.message
@@ -53,6 +62,7 @@ export const SetupsPage: React.FunctionComponent<SetupsPageProps> = ({
             : null
       }
       onShowIncompleteChange={onShowIncompleteChange}
+      onHideTradedChange={onHideTradedChange}
       onLoginClick={onLoginClick}
       onAddExchangeClick={onAddExchangeClick}
       onPlaceSpotOrderPlan={(input) => placeSpotOrderPlan.mutateAsync(input)}

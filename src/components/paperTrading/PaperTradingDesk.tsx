@@ -15,8 +15,10 @@ import {
   Typography,
 } from '@mui/material'
 
+import { isCancellable } from '../../data/groupOrdersBySetup'
 import type {
   PaperAccount,
+  PaperBracket,
   PaperFill,
   PaperOrder,
   PaperPosition,
@@ -25,6 +27,7 @@ import type {
 } from '../../data/paperTradingSchemas'
 import { CreateOrderDialog } from './CreateOrderDialog'
 import { EquityCurve } from './EquityCurve'
+import { OpenOrdersBySetup } from './OpenOrdersBySetup'
 import { PaperSettingsForm } from './PaperSettingsForm'
 
 export type PaperTradingSection = 'overview' | 'orders' | 'trades' | 'settings'
@@ -36,6 +39,9 @@ export type PaperTradingDeskProps = {
   onLoginClick: () => void
   account: PaperAccount | undefined
   orders: PaperOrder[]
+  /** Trades placed from setups; used to group open orders. */
+  brackets: PaperBracket[]
+  bracketsLoading: boolean
   positions: PaperPosition[]
   fills: PaperFill[]
   snapshots: PaperSnapshot[]
@@ -74,6 +80,8 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   onLoginClick,
   account,
   orders,
+  brackets,
+  bracketsLoading,
   positions,
   fills,
   snapshots,
@@ -288,7 +296,13 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           <PositionsTable positions={openPositions} />
 
           <Typography variant="h2">Open orders</Typography>
-          <OrdersTable orders={openOrders} onCancel={onCancelOrder} cancelPending={cancelPending} />
+          <OpenOrdersBySetup
+            orders={openOrders}
+            brackets={brackets}
+            bracketsLoading={bracketsLoading}
+            onCancel={onCancelOrder}
+            cancelPending={cancelPending}
+          />
         </Stack>
       ) : null}
 
@@ -324,11 +338,6 @@ function orderPriceLabel(order: PaperOrder): string {
     return `stop @ ${order.triggerPrice}`
   }
   return order.limitPrice
-}
-
-/** Stop and take-profit protect a position; the backend rejects cancelling them. */
-function isCancellable(order: PaperOrder): boolean {
-  return order.status === 'OPEN' && order.role !== 'STOP' && order.role !== 'TAKE_PROFIT'
 }
 
 function orderRoleLabel(order: PaperOrder): string {

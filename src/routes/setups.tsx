@@ -10,6 +10,8 @@ import { rootRoute } from './root'
 const setupsSearchSchema = v.object({
   /** When set, incomplete setups are listed. Default hides them. */
   incomplete: optionalSearchParam(v.literal('show')),
+  /** When set, setups with an active Paper trade are hidden. Default shows them. */
+  traded: optionalSearchParam(v.literal('hide')),
 })
 
 const SetupsRoute: React.FunctionComponent = () => {
@@ -17,6 +19,10 @@ const SetupsRoute: React.FunctionComponent = () => {
   const navigate = useNavigate()
   const search = setupsRoute.useSearch()
   const showIncomplete = search.incomplete === 'show'
+  const hideTraded = search.traded === 'hide'
+  const updateSearch = (patch: Partial<typeof search>): void => {
+    void navigate({ to: '/setups', search: { ...search, ...patch }, resetScroll: false })
+  }
 
   return (
     <SetupsPage
@@ -24,11 +30,11 @@ const SetupsRoute: React.FunctionComponent = () => {
       userId={!isLoading && user !== null ? user.uid : null}
       showIncomplete={showIncomplete}
       onShowIncompleteChange={(next) => {
-        void navigate({
-          to: '/setups',
-          search: { incomplete: next ? 'show' : undefined },
-          resetScroll: false,
-        })
+        updateSearch({ incomplete: next ? 'show' : undefined })
+      }}
+      hideTraded={hideTraded}
+      onHideTradedChange={(next) => {
+        updateSearch({ traded: next ? 'hide' : undefined })
       }}
       onLoginClick={() => {
         void navigate({

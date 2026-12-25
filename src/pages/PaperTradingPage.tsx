@@ -7,6 +7,7 @@ import {
 } from '../components/paperTrading/PaperTradingDesk'
 import type { PaperRefreshResult } from '../data/paperTradingSchemas'
 import { usePaperAccount } from '../hooks/usePaperAccount'
+import { usePaperBrackets } from '../hooks/usePaperBrackets'
 import { usePaperFills } from '../hooks/usePaperFills'
 import { usePaperOrders } from '../hooks/usePaperOrders'
 import { usePaperPositions } from '../hooks/usePaperPositions'
@@ -35,6 +36,7 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
 }) => {
   const accountQuery = usePaperAccount(userId, signedIn)
   const ordersQuery = usePaperOrders(userId, signedIn)
+  const bracketsQuery = usePaperBrackets(userId, signedIn)
   const positionsQuery = usePaperPositions(userId, signedIn)
   const fillsQuery = usePaperFills(userId, signedIn)
   const snapshotsQuery = usePaperSnapshots(userId, signedIn)
@@ -61,6 +63,8 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
       onLoginClick={onLoginClick}
       account={accountQuery.data}
       orders={ordersQuery.data ?? []}
+      brackets={bracketsQuery.data ?? []}
+      bracketsLoading={bracketsQuery.isLoading}
       positions={positionsQuery.data ?? []}
       fills={fillsQuery.data ?? []}
       snapshots={snapshotsQuery.data ?? []}
