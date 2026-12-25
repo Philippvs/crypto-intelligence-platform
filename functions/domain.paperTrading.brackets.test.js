@@ -83,8 +83,18 @@ test('parsePlacePaperBracketInput rejects empty entries', () => {
   )
 })
 
-function bracketReadyService() {
+async function seedOwnedPaperExchange(repository, userId = 'user-1', exchangeId = 'ex-paper-1') {
+  await repository.saveExchange(userId, {
+    id: exchangeId,
+    venue: 'paper',
+    mode: 'simulated',
+    label: 'Test Paper',
+  })
+}
+
+async function bracketReadyService() {
   const repository = createMemoryPaperRepository()
+  await seedOwnedPaperExchange(repository)
   let seq = 0
   const service = createPaperTradingService({
     marketData: tradableMarket,
@@ -125,7 +135,7 @@ const ladderPlan = {
 }
 
 test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and bracket totals', async () => {
-  const { repository, service } = bracketReadyService()
+  const { repository, service } = await bracketReadyService()
   await service.ensureAccount('user-1')
 
   const bracket = await service.placeBracket(
@@ -150,6 +160,10 @@ test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and brack
   const tpOrders = orders.filter((order) => order.role === 'TAKE_PROFIT')
 
   assert.equal(entryOrders.length, 2)
+  assert.equal(
+    orders.every((order) => order.exchangeId === bracket.exchangeId),
+    true,
+  )
   assert.equal(
     entryOrders.every((order) => order.status === 'OPEN' && order.side === 'BUY'),
     true,
@@ -180,7 +194,7 @@ test('placeBracket persists entry OPEN, stop and tp CONDITIONAL orders and brack
 })
 
 test('placeBracket accepts a new coin and remembers its pair once', async () => {
-  const { repository, service } = bracketReadyService()
+  const { repository, service } = await bracketReadyService()
   await service.ensureAccount('user-1')
 
   await service.placeBracket('user-1', baseInput({ asset: 'DOGE' }))
@@ -188,6 +202,16 @@ test('placeBracket accepts a new coin and remembers its pair once', async () => 
 
   const { allowedPairs } = await repository.getAccount('user-1')
   assert.equal(allowedPairs.filter((pair) => pair === 'DOGE/USDT').length, 1)
+})
+
+test('placeBracket rejects exchangeId that is not an owned paper exchange', async () => {
+  const { service } = await bracketReadyService()
+  await service.ensureAccount('user-1')
+
+  await assert.rejects(
+    () => service.placeBracket('user-1', baseInput({ exchangeId: 'foreign-exchange' })),
+    /Paper exchange not found for this user/,
+  )
 })
 
 const bracketFixture = {

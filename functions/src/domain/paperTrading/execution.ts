@@ -253,6 +253,7 @@ function processLimitEntryFills(input: {
       executedAt: nowIso,
       executionModel: PAPER_EXECUTION_MODEL,
       refreshId,
+      ...(order.exchangeId ? { exchangeId: order.exchangeId } : {}),
     }
 
     applyFill({ state, fill, nowIso, createCycleId })
@@ -365,6 +366,7 @@ function tryFillBracketStop(input: {
     executedAt: input.nowIso,
     executionModel: PAPER_EXECUTION_MODEL,
     refreshId: input.refreshId,
+    ...(stopOrder.exchangeId ? { exchangeId: stopOrder.exchangeId } : {}),
   }
 
   applyFill({ state: input.state, fill, nowIso: input.nowIso, createCycleId: input.createCycleId })
@@ -455,6 +457,7 @@ function tryFillBracketTakeProfits(input: {
       executedAt: input.nowIso,
       executionModel: PAPER_EXECUTION_MODEL,
       refreshId: input.refreshId,
+      ...(tp.exchangeId ? { exchangeId: tp.exchangeId } : {}),
     }
 
     applyFill({

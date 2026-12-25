@@ -23,11 +23,13 @@ import type { PaperAccount, PaperPosition } from '../../data/paperTradingSchemas
 export type CreateOrderDialogProps = {
   open: boolean
   account: PaperAccount
+  exchangeId: string
   positions: PaperPosition[]
   submitting: boolean
   onClose: () => void
   /** Rejects with the reason when the order is not accepted. */
   onSubmit: (input: {
+    exchangeId: string
     symbol: string
     side: 'BUY' | 'SELL'
     limitPrice: string
@@ -58,6 +60,7 @@ function estimate(input: {
 export const CreateOrderDialog: React.FunctionComponent<CreateOrderDialogProps> = ({
   open,
   account,
+  exchangeId,
   positions,
   submitting,
   onClose,
@@ -85,7 +88,7 @@ export const CreateOrderDialog: React.FunctionComponent<CreateOrderDialogProps> 
     if (symbol === null) return
     setSubmitError(null)
     try {
-      await onSubmit({ symbol, side, limitPrice, quantity })
+      await onSubmit({ exchangeId, symbol, side, limitPrice, quantity })
       handleClose()
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Order failed')

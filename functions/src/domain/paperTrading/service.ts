@@ -95,6 +95,7 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
+      await requireOwnedPaperExchange(deps.repository, userId, input.exchangeId)
       if (input.side === 'BUY') await assertMarketData(deps.marketData, input.symbol)
 
       return deps.repository.runLedgerTransaction(userId, async (tx) => {
@@ -128,6 +129,7 @@ export function createPaperTradingService(deps: {
             limitPrice: input.limitPrice,
             quantity: input.quantity,
             status: 'OPEN',
+            exchangeId: input.exchangeId,
             reservedCash: totalCost,
             createdAt: nowIso,
             ...(input.note ? { note: input.note } : {}),
@@ -153,6 +155,7 @@ export function createPaperTradingService(deps: {
           limitPrice: input.limitPrice,
           quantity: input.quantity,
           status: 'OPEN',
+          exchangeId: input.exchangeId,
           reservedQuantity: input.quantity,
           createdAt: nowIso,
           ...(input.note ? { note: input.note } : {}),
@@ -234,6 +237,7 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
+      await requireOwnedPaperExchange(deps.repository, userId, input.exchangeId)
       const symbol = symbolFromAssetQuote(input.asset, input.quoteCurrency)
       await assertMarketData(deps.marketData, symbol)
 
@@ -276,6 +280,7 @@ export function createPaperTradingService(deps: {
             quantity,
             status: 'OPEN',
             role: 'ENTRY',
+            exchangeId: input.exchangeId,
             bracketId,
             reservedCash: totalCost,
             createdAt: nowIso,
@@ -295,6 +300,7 @@ export function createPaperTradingService(deps: {
           status: 'CONDITIONAL',
           triggerPrice: stopTriggerPx,
           role: 'STOP',
+          exchangeId: input.exchangeId,
           bracketId,
           ocoGroupId: bracketId,
           createdAt: nowIso,
@@ -312,6 +318,7 @@ export function createPaperTradingService(deps: {
             quantity: toMoneyString(tp.sz),
             status: 'CONDITIONAL',
             role: 'TAKE_PROFIT',
+            exchangeId: input.exchangeId,
             bracketId,
             ocoGroupId: bracketId,
             createdAt: nowIso,
@@ -412,6 +419,17 @@ async function requireUnlockedAccount(
     throw new Error('A refresh is running. Try again in a moment.')
   }
   return account
+}
+
+async function requireOwnedPaperExchange(
+  repository: PaperTradingRepository,
+  userId: string,
+  exchangeId: string,
+): Promise<void> {
+  const exchange = await repository.getExchange(userId, exchangeId)
+  if (!exchange || exchange.venue !== 'paper') {
+    throw new Error('Paper exchange not found for this user')
+  }
 }
 
 /** Drop an unfilled entry; once none is left and nothing was filled, cancel the exits too. */

@@ -10,6 +10,7 @@ import { rootRoute } from './root'
 
 const paperTradingSearchSchema = v.object({
   section: optionalSearchParam(v.picklist(['overview', 'orders', 'trades', 'settings'] as const)),
+  exchangeId: optionalSearchParam(v.pipe(v.string(), v.minLength(1))),
 })
 
 const PaperTradingRoute: React.FunctionComponent = () => {
@@ -23,11 +24,23 @@ const PaperTradingRoute: React.FunctionComponent = () => {
       signedIn={!isLoading && user !== null}
       userId={!isLoading && user !== null ? user.uid : null}
       section={section}
+      exchangeId={search.exchangeId}
       onSectionChange={(next: PaperTradingSection) => {
         void navigate({
           to: '/paper-trading',
           search: {
             section: next === 'overview' ? undefined : next,
+            exchangeId: search.exchangeId,
+          },
+          resetScroll: false,
+        })
+      }}
+      onExchangeChange={(nextExchangeId: string) => {
+        void navigate({
+          to: '/paper-trading',
+          search: {
+            section: search.section,
+            exchangeId: nextExchangeId,
           },
           resetScroll: false,
         })
