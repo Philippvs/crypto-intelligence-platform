@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { findRelatedTrades, listActiveSetupTrades } from './setupTrades'
+import { findRelatedTrades, hasRelatedTrade, listActiveSetupTrades } from './setupTrades'
 
 const bracket = {
   id: 'b1',
@@ -66,5 +66,27 @@ describe('findRelatedTrades', () => {
     expect(findRelatedTrades({ ...other, asset: 'ETH' }, trades)).toEqual(none)
     expect(findRelatedTrades({ ...other, entryLow: 111 }, trades)).toEqual(none)
     expect(findRelatedTrades({ ...other, direction: 'short' }, trades)).toEqual(none)
+  })
+})
+
+describe('hasRelatedTrade', () => {
+  const trades = listActiveSetupTrades([bracket], [openEntry])
+  const setup = {
+    id: 's2',
+    asset: 'BTC',
+    direction: 'long',
+    entryLow: 105,
+    entryHigh: 120,
+  } as const
+
+  it('matches setups with their own trade or a similar one', () => {
+    expect(hasRelatedTrade({ ...setup, id: 's1' }, trades)).toBe(true)
+    expect(hasRelatedTrade(setup, trades)).toBe(true)
+  })
+
+  it('keeps setups that only share the coin', () => {
+    expect(hasRelatedTrade({ ...setup, entryLow: 111 }, trades)).toBe(false)
+    expect(hasRelatedTrade({ ...setup, direction: 'short' }, trades)).toBe(false)
+    expect(hasRelatedTrade({ ...setup, asset: 'ETH' }, trades)).toBe(false)
   })
 })

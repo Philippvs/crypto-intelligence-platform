@@ -14,7 +14,12 @@ import {
 } from '../../data/estimateTradeProfit'
 import type { SpotPriceResult } from '../../data/getSpotPrice'
 import { isStopBreached } from '../../data/isStopBreached'
-import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
+import {
+  describeTrades,
+  findRelatedTrades,
+  hasRelatedTrade,
+  type SetupTrade,
+} from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
 import { OpenTradeDialog } from './OpenTradeDialog'
 import { SetupLadder } from './SetupLadder'
@@ -358,10 +363,9 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
   const matchingSetups = showIncomplete
     ? setups
     : setups.filter((row) => row.completeness === 'complete')
-  const tradedIds = new Set(trades.map((trade) => trade.setupId))
-  const tradedCount = matchingSetups.filter((row) => tradedIds.has(row.id)).length
+  const tradedCount = matchingSetups.filter((row) => hasRelatedTrade(row, trades)).length
   const visibleSetups = hideTraded
-    ? matchingSetups.filter((row) => !tradedIds.has(row.id))
+    ? matchingSetups.filter((row) => !hasRelatedTrade(row, trades))
     : matchingSetups
   const groups = groupByAsset(rankSetupsForDesk(visibleSetups, spots))
 
@@ -389,7 +393,7 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
         <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2.5, rowGap: 0.5 }}>
           {tradedCount > 0 || hideTraded ? (
             <FilterButton type="button" onClick={() => onHideTradedChange(!hideTraded)}>
-              {hideTraded ? 'Show' : 'Hide'} setups with a trade ({tradedCount})
+              {hideTraded ? 'Show' : 'Hide'} setups with an open or similar trade ({tradedCount})
             </FilterButton>
           ) : null}
           {incompleteCount > 0 ? (

@@ -10,7 +10,7 @@ import { rootRoute } from './root'
 const setupsSearchSchema = v.object({
   /** When set, incomplete setups are listed. Default hides them. */
   incomplete: optionalSearchParam(v.literal('show')),
-  /** When set, setups with an active Paper trade are hidden. Default shows them. */
+  /** When set, setups with an active Paper trade, their own or a similar one, are hidden. Default shows them. */
   traded: optionalSearchParam(v.literal('hide')),
 })
 

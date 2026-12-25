@@ -63,6 +63,15 @@ export function findRelatedTrades(
   }
 }
 
+/** Whether the setup, or a similar one, already has an active trade. */
+export function hasRelatedTrade(
+  setup: Parameters<typeof findRelatedTrades>[0],
+  trades: readonly SetupTrade[],
+): boolean {
+  const related = findRelatedTrades(setup, trades)
+  return related.own.length > 0 || related.similar.length > 0
+}
+
 /** Short state of one or more trades, e.g. "in position · 2 buys open". */
 export function describeTrades(trades: readonly SetupTrade[]): string {
   const openBuys = trades.reduce((sum, trade) => sum + trade.openBuys, 0)
