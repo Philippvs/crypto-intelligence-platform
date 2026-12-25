@@ -8,11 +8,12 @@ import {
   PAPER_INITIAL_CAPITAL,
 } from './lib/domain/paperTrading/schema.js'
 import { createPaperTradingService } from './lib/domain/paperTrading/service.js'
-import { createMemoryPaperRepository } from './domain.paperTrading.memoryRepo.js'
+import { createMemoryPaperRepository, tradableMarket } from './domain.paperTrading.memoryRepo.js'
 
 test('ensureAccount creates 10000 USDT account and initial snapshot once', async () => {
   const repository = createMemoryPaperRepository()
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T12:00:00.000Z'),
   })
@@ -49,6 +50,7 @@ test('ensureAccount is idempotent under concurrent create race', async () => {
   }
 
   const service = createPaperTradingService({
+    marketData: tradableMarket,
     repository,
     now: () => new Date('2026-11-26T12:00:00.000Z'),
   })

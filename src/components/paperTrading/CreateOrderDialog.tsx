@@ -1,6 +1,8 @@
 import type * as React from 'react'
 import { useState } from 'react'
 import {
+  Alert,
+  Autocomplete,
   Button,
   Dialog,
   DialogActions,
@@ -15,6 +17,7 @@ import {
   Typography,
 } from '@mui/material'
 
+import { normalizePairInput } from '../../data/normalizePairInput'
 import type { PaperAccount, PaperPosition } from '../../data/paperTradingSchemas'
 
 export type CreateOrderDialogProps = {
@@ -23,12 +26,13 @@ export type CreateOrderDialogProps = {
   positions: PaperPosition[]
   submitting: boolean
   onClose: () => void
+  /** Rejects with the reason when the order is not accepted. */
   onSubmit: (input: {
     symbol: string
     side: 'BUY' | 'SELL'
     limitPrice: string
     quantity: string
-  }) => void
+  }) => Promise<void>
 }
 
 function estimate(input: {
@@ -59,37 +63,56 @@ export const CreateOrderDialog: React.FunctionComponent<CreateOrderDialogProps> 
   onClose,
   onSubmit,
 }) => {
-  const [symbol, setSymbol] = useState(account.allowedPairs[0] ?? 'BTC/USDT')
+  const [pairInput, setPairInput] = useState(account.allowedPairs[0] ?? 'BTC/USDT')
   const [side, setSide] = useState<'BUY' | 'SELL'>('BUY')
   const [limitPrice, setLimitPrice] = useState('')
   const [quantity, setQuantity] = useState('')
+  const [submitError, setSubmitError] = useState<string | null>(null)
 
+  const symbol = normalizePairInput(pairInput)
   const summary = estimate({ side, limitPrice, quantity, feeRate: account.feeRate })
   const position = positions.find((row) => row.symbol === symbol)
   const availableQty = position
     ? Math.max(0, Number(position.quantity) - Number(position.reservedQuantity))
     : 0
 
+  const handleClose = (): void => {
+    setSubmitError(null)
+    onClose()
+  }
+
+  const handleSubmit = async (): Promise<void> => {
+    if (symbol === null) return
+    setSubmitError(null)
+    try {
+      await onSubmit({ symbol, side, limitPrice, quantity })
+      handleClose()
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Order failed')
+    }
+  }
+
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+    <Dialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
       <DialogTitle>New limit order</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
-          <FormControl fullWidth>
-            <InputLabel id="pair-label">Pair</InputLabel>
-            <Select
-              labelId="pair-label"
-              label="Pair"
-              value={symbol}
-              onChange={(event) => setSymbol(event.target.value)}
-            >
-              {account.allowedPairs.map((pair) => (
-                <MenuItem key={pair} value={pair}>
-                  {pair}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <Autocomplete
+            freeSolo
+            options={account.allowedPairs}
+            // Always offer all known pairs, not only those matching the current text.
+            filterOptions={(options) => options}
+            inputValue={pairInput}
+            onInputChange={(_event, value) => setPairInput(value)}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Coin"
+                error={pairInput.trim().length > 0 && symbol === null}
+                helperText={symbol ?? 'Pick a coin or type any other, e.g. LINK'}
+              />
+            )}
+          />
           <FormControl fullWidth>
             <InputLabel id="side-label">Side</InputLabel>
             <Select
@@ -127,17 +150,20 @@ export const CreateOrderDialog: React.FunctionComponent<CreateOrderDialogProps> 
               {side === 'BUY' ? 'Total cost' : 'Est. proceeds'} {summary.total}
             </Typography>
           ) : null}
+          {submitError !== null ? <Alert severity="error">{submitError}</Alert> : null}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button type="button" onClick={onClose}>
+        <Button type="button" onClick={handleClose}>
           Cancel
         </Button>
         <Button
           type="button"
           variant="contained"
-          disabled={submitting || !summary}
-          onClick={() => onSubmit({ symbol, side, limitPrice, quantity })}
+          disabled={submitting || !summary || symbol === null}
+          onClick={() => {
+            void handleSubmit()
+          }}
         >
           Confirm order
         </Button>

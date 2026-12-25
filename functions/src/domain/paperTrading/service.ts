@@ -1,16 +1,20 @@
 import { ValiError } from 'valibot'
 
 import {
+  afterCancelEntry,
   type PaperBracket,
   parsePlacePaperBracketInput,
   symbolFromAssetQuote,
   type PlacePaperBracketInput,
 } from './brackets'
 import { moneyAdd, moneyCmp, moneyIsPositive, moneyMul, moneySub, toMoneyString } from './money'
-import type { PaperTradingRepository } from './repository'
+import { UnsupportedMarketError } from '../market/marketErrors'
+import type { MarketDataProvider } from './marketData'
+import type { PaperLedgerTransaction, PaperTradingRepository } from './repository'
 import {
   buildInitialAccount,
   buildInitialSnapshot,
+  isRefreshLockActive,
   parseCreatePaperOrderInput,
   parseUpdatePaperSettingsInput,
   type CreatePaperOrderInput,
@@ -34,6 +38,7 @@ export type PaperTradingService = {
 
 export function createPaperTradingService(deps: {
   repository: PaperTradingRepository
+  marketData: Pick<MarketDataProvider, 'assertAvailable'>
   now?: () => Date
   createId?: () => string
 }): PaperTradingService {
@@ -66,14 +71,17 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
-      const account = await requireAccount(deps.repository, userId)
-      const updated: PaperAccount = {
-        ...account,
-        feeRate: input.feeRate ?? account.feeRate,
-        allowedPairs: input.allowedPairs ?? account.allowedPairs,
-        updatedAt: now().toISOString(),
-      }
-      return deps.repository.saveAccount(userId, updated)
+      return deps.repository.runLedgerTransaction(userId, async (tx) => {
+        const account = await requireUnlockedAccount(tx, now())
+        const updated: PaperAccount = {
+          ...account,
+          feeRate: input.feeRate ?? account.feeRate,
+          allowedPairs: input.allowedPairs ?? account.allowedPairs,
+          updatedAt: now().toISOString(),
+        }
+        tx.saveAccount(updated)
+        return updated
+      })
     },
 
     async createOrder(userId, raw) {
@@ -87,118 +95,132 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
-      const account = await requireAccount(deps.repository, userId)
-      if (!account.allowedPairs.includes(input.symbol)) {
-        throw new Error(`Trading pair ${input.symbol} is not enabled for this paper account`)
-      }
+      if (input.side === 'BUY') await assertMarketData(deps.marketData, input.symbol)
 
-      const openOrders = await deps.repository.listOpenOrders(userId)
-      const position = await deps.repository.getPosition(userId, input.symbol)
-      const nowIso = now().toISOString()
-      const orderId = createId()
+      return deps.repository.runLedgerTransaction(userId, async (tx) => {
+        const account = await requireUnlockedAccount(tx, now())
 
-      if (input.side === 'BUY') {
-        const notional = moneyMul(input.limitPrice, input.quantity)
-        const fee = moneyMul(notional, account.feeRate)
-        const totalCost = moneyAdd(notional, fee)
-        if (moneyCmp(account.availableCash, totalCost) < 0) {
-          throw new Error('Insufficient available cash for buy order including estimated fees')
+        const openOrders = await tx.listOpenOrders()
+        const position = await tx.getPosition(input.symbol)
+        const nowIso = now().toISOString()
+        const orderId = createId()
+
+        if (input.side === 'BUY') {
+          const notional = moneyMul(input.limitPrice, input.quantity)
+          const fee = moneyMul(notional, account.feeRate)
+          const totalCost = moneyAdd(notional, fee)
+          if (moneyCmp(account.availableCash, totalCost) < 0) {
+            throw new Error('Insufficient available cash for buy order including estimated fees')
+          }
+
+          const nextAccount: PaperAccount = {
+            ...withPair(account, input.symbol),
+            availableCash: moneySub(account.availableCash, totalCost),
+            reservedCash: moneyAdd(account.reservedCash, totalCost),
+            updatedAt: nowIso,
+          }
+
+          const order: PaperOrder = {
+            id: orderId,
+            symbol: input.symbol,
+            side: 'BUY',
+            type: 'LIMIT',
+            limitPrice: input.limitPrice,
+            quantity: input.quantity,
+            status: 'OPEN',
+            reservedCash: totalCost,
+            createdAt: nowIso,
+            ...(input.note ? { note: input.note } : {}),
+            ...(input.strategyId ? { strategyId: input.strategyId } : {}),
+          }
+
+          tx.saveAccount(nextAccount)
+          tx.saveOrder(order)
+          return order
         }
 
-        const nextAccount: PaperAccount = {
-          ...account,
-          availableCash: moneySub(account.availableCash, totalCost),
-          reservedCash: moneyAdd(account.reservedCash, totalCost),
-          updatedAt: nowIso,
+        // SELL
+        const availableQty = availablePositionQuantity(position, openOrders, input.symbol)
+        if (moneyCmp(availableQty, input.quantity) < 0) {
+          throw new Error('Insufficient available position quantity for sell order')
         }
 
         const order: PaperOrder = {
           id: orderId,
           symbol: input.symbol,
-          side: 'BUY',
+          side: 'SELL',
           type: 'LIMIT',
           limitPrice: input.limitPrice,
           quantity: input.quantity,
           status: 'OPEN',
-          reservedCash: totalCost,
+          reservedQuantity: input.quantity,
           createdAt: nowIso,
           ...(input.note ? { note: input.note } : {}),
           ...(input.strategyId ? { strategyId: input.strategyId } : {}),
         }
 
-        await deps.repository.saveAccount(userId, nextAccount)
-        return deps.repository.saveOrder(userId, order)
-      }
-
-      // SELL
-      const availableQty = availablePositionQuantity(position, openOrders, input.symbol)
-      if (moneyCmp(availableQty, input.quantity) < 0) {
-        throw new Error('Insufficient available position quantity for sell order')
-      }
-
-      const order: PaperOrder = {
-        id: orderId,
-        symbol: input.symbol,
-        side: 'SELL',
-        type: 'LIMIT',
-        limitPrice: input.limitPrice,
-        quantity: input.quantity,
-        status: 'OPEN',
-        reservedQuantity: input.quantity,
-        createdAt: nowIso,
-        ...(input.note ? { note: input.note } : {}),
-        ...(input.strategyId ? { strategyId: input.strategyId } : {}),
-      }
-
-      if (position) {
-        const nextPosition: PaperPosition = {
-          ...position,
-          reservedQuantity: moneyAdd(position.reservedQuantity, input.quantity),
-          updatedAt: nowIso,
+        if (position) {
+          const nextPosition: PaperPosition = {
+            ...position,
+            reservedQuantity: moneyAdd(position.reservedQuantity, input.quantity),
+            updatedAt: nowIso,
+          }
+          tx.savePosition(nextPosition)
         }
-        await deps.repository.savePosition(userId, nextPosition)
-      }
 
-      return deps.repository.saveOrder(userId, order)
+        tx.saveOrder(order)
+        return order
+      })
     },
 
     async cancelOrder(userId, orderId) {
-      const account = await requireAccount(deps.repository, userId)
-      const order = await deps.repository.getOrder(userId, orderId)
-      if (!order) throw new Error(`Order ${orderId} not found`)
-      if (order.status !== 'OPEN') {
-        throw new Error(`Order ${orderId} cannot be cancelled (status ${order.status})`)
-      }
-
-      const nowIso = now().toISOString()
-      const cancelled: PaperOrder = {
-        ...order,
-        status: 'CANCELLED',
-        cancelledAt: nowIso,
-      }
-
-      if (order.side === 'BUY' && order.reservedCash) {
-        const nextAccount: PaperAccount = {
-          ...account,
-          availableCash: moneyAdd(account.availableCash, order.reservedCash),
-          reservedCash: moneySub(account.reservedCash, order.reservedCash),
-          updatedAt: nowIso,
+      return deps.repository.runLedgerTransaction(userId, async (tx) => {
+        const account = await requireUnlockedAccount(tx, now())
+        const order = await tx.getOrder(orderId)
+        if (!order) throw new Error(`Order ${orderId} not found`)
+        if (order.status !== 'OPEN') {
+          throw new Error(`Order ${orderId} cannot be cancelled (status ${order.status})`)
         }
-        await deps.repository.saveAccount(userId, nextAccount)
-      }
 
-      if (order.side === 'SELL' && order.reservedQuantity) {
-        const position = await deps.repository.getPosition(userId, order.symbol)
-        if (position) {
-          await deps.repository.savePosition(userId, {
-            ...position,
-            reservedQuantity: moneySub(position.reservedQuantity, order.reservedQuantity),
+        if (order.role === 'STOP' || order.role === 'TAKE_PROFIT') {
+          throw new Error('This order protects an open position and cannot be cancelled on its own')
+        }
+
+        const nowIso = now().toISOString()
+        const cancelled: PaperOrder = {
+          ...order,
+          status: 'CANCELLED',
+          cancelledAt: nowIso,
+        }
+
+        if (order.side === 'BUY' && order.reservedCash) {
+          const nextAccount: PaperAccount = {
+            ...account,
+            availableCash: moneyAdd(account.availableCash, order.reservedCash),
+            reservedCash: moneySub(account.reservedCash, order.reservedCash),
             updatedAt: nowIso,
-          })
+          }
+          tx.saveAccount(nextAccount)
         }
-      }
 
-      return deps.repository.saveOrder(userId, cancelled)
+        if (order.side === 'SELL' && order.reservedQuantity) {
+          const position = await tx.getPosition(order.symbol)
+          if (position) {
+            tx.savePosition({
+              ...position,
+              reservedQuantity: moneySub(position.reservedQuantity, order.reservedQuantity),
+              updatedAt: nowIso,
+            })
+          }
+        }
+
+        if (order.role === 'ENTRY' && order.bracketId) {
+          await cancelBracketEntry(tx, order.bracketId, order.id, nowIso)
+        }
+
+        tx.saveOrder(cancelled)
+        return cancelled
+      })
     },
 
     async placeBracket(userId, raw) {
@@ -212,159 +234,210 @@ export function createPaperTradingService(deps: {
         throw error
       }
 
-      const account = await requireAccount(deps.repository, userId)
       const symbol = symbolFromAssetQuote(input.asset, input.quoteCurrency)
-      if (!account.allowedPairs.includes(symbol)) {
-        throw new Error(`Trading pair ${symbol} is not enabled for this paper account`)
-      }
+      await assertMarketData(deps.marketData, symbol)
 
-      const nowIso = now().toISOString()
-      const bracketId = createId()
-      const { plan } = input
+      return deps.repository.runLedgerTransaction(userId, async (tx) => {
+        const account = await requireUnlockedAccount(tx, now())
 
-      let workingAccount: PaperAccount = account
-      const orders: PaperOrder[] = []
-      const entryOrderIds: string[] = []
+        const nowIso = now().toISOString()
+        const bracketId = createId()
+        const { plan } = input
 
-      for (const entry of plan.entries) {
-        const limitPrice = toMoneyString(entry.px)
-        const quantity = toMoneyString(entry.sz)
-        const notional = moneyMul(limitPrice, quantity)
-        const fee = moneyMul(notional, workingAccount.feeRate)
-        const totalCost = moneyAdd(notional, fee)
-        if (moneyCmp(workingAccount.availableCash, totalCost) < 0) {
-          throw new Error('Insufficient available cash for buy order including estimated fees')
+        let workingAccount: PaperAccount = withPair(account, symbol)
+        const orders: PaperOrder[] = []
+        const entryOrderIds: string[] = []
+
+        for (const entry of plan.entries) {
+          const limitPrice = toMoneyString(entry.px)
+          const quantity = toMoneyString(entry.sz)
+          const notional = moneyMul(limitPrice, quantity)
+          const fee = moneyMul(notional, workingAccount.feeRate)
+          const totalCost = moneyAdd(notional, fee)
+          if (moneyCmp(workingAccount.availableCash, totalCost) < 0) {
+            throw new Error('Insufficient available cash for buy order including estimated fees')
+          }
+
+          const orderId = createId()
+          entryOrderIds.push(orderId)
+          workingAccount = {
+            ...workingAccount,
+            availableCash: moneySub(workingAccount.availableCash, totalCost),
+            reservedCash: moneyAdd(workingAccount.reservedCash, totalCost),
+            updatedAt: nowIso,
+          }
+
+          orders.push({
+            id: orderId,
+            symbol,
+            side: 'BUY',
+            type: 'LIMIT',
+            limitPrice,
+            quantity,
+            status: 'OPEN',
+            role: 'ENTRY',
+            bracketId,
+            reservedCash: totalCost,
+            createdAt: nowIso,
+          })
         }
 
-        const orderId = createId()
-        entryOrderIds.push(orderId)
-        workingAccount = {
-          ...workingAccount,
-          availableCash: moneySub(workingAccount.availableCash, totalCost),
-          reservedCash: moneyAdd(workingAccount.reservedCash, totalCost),
-          updatedAt: nowIso,
-        }
-
+        const stopOrderId = createId()
+        const stopTriggerPx = toMoneyString(plan.stop.triggerPx)
+        const stopPlannedQty = toMoneyString(plan.stop.sz)
         orders.push({
-          id: orderId,
-          symbol,
-          side: 'BUY',
-          type: 'LIMIT',
-          limitPrice,
-          quantity,
-          status: 'OPEN',
-          role: 'ENTRY',
-          bracketId,
-          reservedCash: totalCost,
-          createdAt: nowIso,
-        })
-      }
-
-      const stopOrderId = createId()
-      const stopTriggerPx = toMoneyString(plan.stop.triggerPx)
-      const stopPlannedQty = toMoneyString(plan.stop.sz)
-      orders.push({
-        id: stopOrderId,
-        symbol,
-        side: 'SELL',
-        type: 'STOP_MARKET',
-        limitPrice: stopTriggerPx,
-        quantity: stopPlannedQty,
-        status: 'CONDITIONAL',
-        triggerPrice: stopTriggerPx,
-        role: 'STOP',
-        bracketId,
-        ocoGroupId: bracketId,
-        createdAt: nowIso,
-      })
-
-      const takeProfits = plan.takeProfits.map((tp) => {
-        const tpOrderId = createId()
-        const tpId = createId()
-        orders.push({
-          id: tpOrderId,
+          id: stopOrderId,
           symbol,
           side: 'SELL',
-          type: 'LIMIT',
-          limitPrice: toMoneyString(tp.px),
-          quantity: toMoneyString(tp.sz),
+          type: 'STOP_MARKET',
+          limitPrice: stopTriggerPx,
+          quantity: stopPlannedQty,
           status: 'CONDITIONAL',
-          role: 'TAKE_PROFIT',
+          triggerPrice: stopTriggerPx,
+          role: 'STOP',
           bracketId,
           ocoGroupId: bracketId,
           createdAt: nowIso,
         })
-        return {
-          id: tpId,
-          px: toMoneyString(tp.px),
-          plannedQty: toMoneyString(tp.sz),
-          activatedQty: '0',
-          filledQty: '0',
-          workingOrderId: tpOrderId,
-          activationLots: [],
+
+        const takeProfits = plan.takeProfits.map((tp) => {
+          const tpOrderId = createId()
+          const tpId = createId()
+          orders.push({
+            id: tpOrderId,
+            symbol,
+            side: 'SELL',
+            type: 'LIMIT',
+            limitPrice: toMoneyString(tp.px),
+            quantity: toMoneyString(tp.sz),
+            status: 'CONDITIONAL',
+            role: 'TAKE_PROFIT',
+            bracketId,
+            ocoGroupId: bracketId,
+            createdAt: nowIso,
+          })
+          return {
+            id: tpId,
+            px: toMoneyString(tp.px),
+            plannedQty: toMoneyString(tp.sz),
+            activatedQty: '0',
+            filledQty: '0',
+            workingOrderId: tpOrderId,
+            activationLots: [],
+          }
+        })
+
+        const bracket: PaperBracket = {
+          id: bracketId,
+          exchangeId: input.exchangeId,
+          setupId: input.setupId,
+          setupRevision: input.setupRevision,
+          asset: input.asset,
+          symbol,
+          status: 'OPEN',
+          quoteCurrency: input.quoteCurrency,
+          quoteAmount: toMoneyString(plan.quoteAmount),
+          ladderCount: plan.ladderCount,
+          entryLow: toMoneyString(plan.entryLow),
+          entryHigh: toMoneyString(plan.entryHigh),
+          plannedTotalBase: toMoneyString(plan.totalBase),
+          filledBase: '0',
+          exitedBase: '0',
+          processedFilledBase: '0',
+          processedEntryFillIds: [],
+          processedExitFillIds: [],
+          protectedBase: '0',
+          unprotectedBase: '0',
+          protectionStatus: 'NOT_FILLED',
+          protectionFailureReason: null,
+          protectionFailureHistory: [],
+          entryOrderIds,
+          stop: {
+            triggerPx: stopTriggerPx,
+            rule: plan.stop.rule,
+            plannedQty: stopPlannedQty,
+            activatedQty: '0',
+            filledQty: '0',
+            workingOrderId: stopOrderId,
+            activationLots: [],
+          },
+          takeProfits,
+          createdAt: nowIso,
+          updatedAt: nowIso,
         }
+
+        tx.saveAccount(workingAccount)
+        tx.saveBracket(bracket)
+        for (const order of orders) tx.saveOrder(order)
+
+        return bracket
       })
-
-      const bracket: PaperBracket = {
-        id: bracketId,
-        exchangeId: input.exchangeId,
-        setupId: input.setupId,
-        setupRevision: input.setupRevision,
-        asset: input.asset,
-        symbol,
-        status: 'OPEN',
-        quoteCurrency: input.quoteCurrency,
-        quoteAmount: toMoneyString(plan.quoteAmount),
-        ladderCount: plan.ladderCount,
-        entryLow: toMoneyString(plan.entryLow),
-        entryHigh: toMoneyString(plan.entryHigh),
-        plannedTotalBase: toMoneyString(plan.totalBase),
-        filledBase: '0',
-        exitedBase: '0',
-        processedFilledBase: '0',
-        processedEntryFillIds: [],
-        processedExitFillIds: [],
-        protectedBase: '0',
-        unprotectedBase: '0',
-        protectionStatus: 'NOT_FILLED',
-        protectionFailureReason: null,
-        protectionFailureHistory: [],
-        entryOrderIds,
-        stop: {
-          triggerPx: stopTriggerPx,
-          rule: plan.stop.rule,
-          plannedQty: stopPlannedQty,
-          activatedQty: '0',
-          filledQty: '0',
-          workingOrderId: stopOrderId,
-          activationLots: [],
-        },
-        takeProfits,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      }
-
-      await deps.repository.commitPlaceBracketBatch({
-        userId,
-        account: workingAccount,
-        bracket,
-        orders,
-      })
-
-      return bracket
     },
   }
 }
 
-async function requireAccount(
-  repository: PaperTradingRepository,
-  userId: string,
+/** A trade without candles could never fill or stop out, so it must not be created. */
+async function assertMarketData(
+  marketData: Pick<MarketDataProvider, 'assertAvailable'>,
+  symbol: string,
+): Promise<void> {
+  try {
+    await marketData.assertAvailable(symbol)
+  } catch (error) {
+    if (error instanceof UnsupportedMarketError) {
+      throw new Error(`${error.message}, so it cannot be simulated. Nothing was placed.`)
+    }
+    throw new Error(
+      `Market data for ${symbol} is not reachable right now. Nothing was placed. Try again in a moment.`,
+    )
+  }
+}
+
+/** Remember a traded pair so it is offered again. */
+function withPair(account: PaperAccount, symbol: string): PaperAccount {
+  if (account.allowedPairs.includes(symbol)) return account
+  return { ...account, allowedPairs: [...account.allowedPairs, symbol] }
+}
+
+async function requireUnlockedAccount(
+  tx: PaperLedgerTransaction,
+  now: Date,
 ): Promise<PaperAccount> {
-  const account = await repository.getAccount(userId)
+  const account = await tx.getAccount()
   if (!account) {
     throw new Error('Paper trading account not found; call ensurePaperAccount first')
   }
+  // A running refresh works on its own copy of the ledger and would overwrite this change.
+  if (isRefreshLockActive(account, now.getTime())) {
+    throw new Error('A refresh is running. Try again in a moment.')
+  }
   return account
+}
+
+/** Drop an unfilled entry; once none is left and nothing was filled, cancel the exits too. */
+async function cancelBracketEntry(
+  tx: PaperLedgerTransaction,
+  bracketId: string,
+  entryOrderId: string,
+  nowIso: string,
+): Promise<void> {
+  const bracket = await tx.getBracket(bracketId)
+  if (!bracket || bracket.status !== 'OPEN') return
+
+  const next = afterCancelEntry(bracket, entryOrderId)
+  tx.saveBracket({ ...next, updatedAt: nowIso })
+  if (next.status !== 'CANCELLED') return
+
+  const exitOrderIds = [
+    next.stop.workingOrderId,
+    ...next.takeProfits.map((tp) => tp.workingOrderId),
+  ]
+  for (const exitOrderId of exitOrderIds) {
+    if (!exitOrderId) continue
+    const exit = await tx.getOrder(exitOrderId)
+    if (exit?.status !== 'CONDITIONAL') continue
+    tx.saveOrder({ ...exit, status: 'CANCELLED', cancelledAt: nowIso })
+  }
 }
 
 export function availablePositionQuantity(

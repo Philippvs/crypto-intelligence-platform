@@ -1,5 +1,8 @@
 import { symbolIdFromPair } from './lib/domain/paperTrading/schema.js'
 
+/** Market data stub for tests in which every pair is tradable. */
+export const tradableMarket = { assertAvailable: async () => {} }
+
 /** In-memory PaperTradingRepository for unit tests (no Firestore). */
 export function createMemoryPaperRepository() {
   const accounts = new Map()
@@ -10,6 +13,7 @@ export function createMemoryPaperRepository() {
   const syncs = new Map()
   const cycles = new Map()
   const brackets = new Map()
+  let lastTransaction = Promise.resolve()
 
   function orderKey(userId, orderId) {
     return `${userId}:${orderId}`
@@ -18,7 +22,7 @@ export function createMemoryPaperRepository() {
     return `${userId}:${symbolIdFromPair(symbol)}`
   }
 
-  return {
+  const repository = {
     accounts,
     orders,
     positions,
@@ -168,12 +172,27 @@ export function createMemoryPaperRepository() {
       return structuredClone(bracket)
     },
 
-    async commitPlaceBracketBatch({ userId, account, bracket, orders: nextOrders }) {
-      accounts.set(userId, structuredClone(account))
-      brackets.set(`${userId}:${bracket.id}`, structuredClone(bracket))
-      for (const order of nextOrders) {
-        orders.set(orderKey(userId, order.id), { ...structuredClone(order), _userId: userId })
+    runLedgerTransaction(userId, work) {
+      const run = async () => {
+        const writes = []
+        const result = await work({
+          getAccount: () => repository.getAccount(userId),
+          getOrder: (orderId) => repository.getOrder(userId, orderId),
+          getPosition: (symbol) => repository.getPosition(userId, symbol),
+          getBracket: (bracketId) => repository.getBracket(userId, bracketId),
+          listOpenOrders: () => repository.listOpenOrders(userId),
+          saveAccount: (account) => writes.push(() => repository.saveAccount(userId, account)),
+          saveOrder: (order) => writes.push(() => repository.saveOrder(userId, order)),
+          savePosition: (position) => writes.push(() => repository.savePosition(userId, position)),
+          saveBracket: (bracket) => writes.push(() => repository.saveBracket(userId, bracket)),
+        })
+        for (const write of writes) await write()
+        return result
       }
+      // Serialize like Firestore transactions on the same account document.
+      const next = lastTransaction.then(run)
+      lastTransaction = next.catch(() => undefined)
+      return next
     },
 
     async commitFillBatch({
@@ -214,6 +233,7 @@ export function createMemoryPaperRepository() {
       }
     },
   }
+  return repository
 }
 
 function stripUser(row) {

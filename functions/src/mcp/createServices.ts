@@ -1,6 +1,6 @@
 import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
-import { createBinancePublicMarketClient } from '../domain/market/client'
+import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
 import { createMarketService } from '../domain/market/service'
 import { createTelegramUserClient } from '../domain/telegram/client'
@@ -44,7 +44,7 @@ export function createMcpServerDeps(
     repository: analysisRepository,
   })
   const marketService = createMarketService({
-    client: createBinancePublicMarketClient(),
+    client: createPublicMarketClient(),
     snapshots: createMarketSnapshotRepository(),
     analyses: analysisRepository,
   })

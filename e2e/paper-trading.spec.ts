@@ -28,8 +28,9 @@ test.describe('paper trading seed @smoke', () => {
 
     await expect(page.getByRole('heading', { name: 'Open orders' })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.openOrderSymbol, { exact: true })).toBeVisible()
-    await expect(page.getByText(PAPER_SEED.openOrderQty, { exact: true })).toBeVisible()
-    await expect(page.getByText('OPEN', { exact: true }).first()).toBeVisible()
+    const manualOrders = page.getByRole('table', { name: 'Orders without a setup' })
+    await expect(manualOrders.getByText(`${PAPER_SEED.openOrderQty} BTC`)).toBeVisible()
+    await expect(manualOrders.getByRole('button', { name: 'Cancel' })).toBeVisible()
 
     await page.getByRole('tab', { name: 'Trades' }).click()
     await expect(page).toHaveURL(/section=trades/)
@@ -54,5 +55,36 @@ test.describe('paper trading seed @smoke', () => {
     await expect(page.getByText(PAPER_SEED.openOrderQty, { exact: true })).toBeVisible()
     await expect(page.getByRole('cell', { name: 'OPEN', exact: true })).toHaveCount(1)
     await expect(page.getByRole('cell', { name: 'FILLED', exact: true })).toHaveCount(1)
+  })
+
+  test('settings list the coins after a page reload', async ({ page }) => {
+    await signInAsDemo(page)
+    await openPaperTrading(page)
+    await page.getByRole('tab', { name: 'Settings' }).click()
+    await expect(page).toHaveURL(/section=settings/)
+    await page.reload()
+    await expect(page.getByText('SOL/USDT')).toBeVisible()
+    await expect(page.getByLabel('Fee rate')).toHaveValue('0.001')
+  })
+
+  test('rejected order shows the reason; open order can be cancelled', async ({ page }) => {
+    await signInAsDemo(page)
+    await openPaperTrading(page)
+    await page.getByRole('button', { name: 'New order' }).click()
+
+    // A sell needs no market data, so this stays independent of exchange APIs.
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Side').click()
+    await page.getByRole('option', { name: 'SELL' }).click()
+    await dialog.getByLabel('Limit price').fill('60000')
+    await dialog.getByLabel('Quantity').fill('1')
+    await dialog.getByRole('button', { name: 'Confirm order' }).click()
+    await expect(dialog.getByText(/Insufficient available position/)).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('row').getByRole('button', { name: 'Cancel' }).click()
+    await expect(page.getByText('No open orders.')).toBeVisible()
+    await expect(page.getByText('8950.6', { exact: true })).toBeVisible()
   })
 })

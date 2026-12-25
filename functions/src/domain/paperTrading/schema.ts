@@ -69,6 +69,7 @@ export type PaperAccount = {
   availableCash: string
   reservedCash: string
   feeRate: string
+  /** Pairs offered for new orders; every traded pair is added automatically. */
   allowedPairs: string[]
   marketDataExchange: 'binance'
   status: PaperAccountStatus
@@ -76,6 +77,10 @@ export type PaperAccount = {
   lastSuccessfulRefreshAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export function isRefreshLockActive(account: PaperAccount, nowMs: number): boolean {
+  return account.refreshLock !== null && Date.parse(account.refreshLock.expiresAt) > nowMs
 }
 
 export type PaperPortfolioSnapshot = {

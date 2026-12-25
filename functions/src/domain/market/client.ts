@@ -1,3 +1,4 @@
+import { UnknownSymbolError } from './marketErrors'
 import type { Candle, ChartInterval, SpotPrice, SpotQuote, Ticker24h } from './types'
 
 export type MarketClient = {
@@ -21,6 +22,7 @@ type BinancePriceResponse = {
 }
 
 type Binance24hResponse = {
+  code?: number
   symbol?: string
   lastPrice?: string
   priceChangePercent?: string
@@ -36,6 +38,19 @@ export function toBinanceSymbol(asset: string, quote: SpotQuote): string {
   if (base.length === 0) throw new Error('asset is required')
   const marketQuote = quote === 'USD' ? 'USDT' : quote
   return `${base}${marketQuote}`
+}
+
+const BINANCE_UNKNOWN_SYMBOL = -1121
+
+function assertKnownSymbol(body: unknown, symbol: string): void {
+  if (
+    typeof body === 'object' &&
+    body !== null &&
+    'code' in body &&
+    body.code === BINANCE_UNKNOWN_SYMBOL
+  ) {
+    throw new UnknownSymbolError(`Binance does not list ${symbol}`)
+  }
 }
 
 function parseKlineRow(row: unknown): Candle | null {
@@ -61,6 +76,7 @@ export function createBinancePublicMarketClient(fetchImpl: typeof fetch = fetch)
 
       const response = await fetchImpl(url)
       const body = (await response.json()) as BinancePriceResponse
+      assertKnownSymbol(body, symbol)
       if (!response.ok) {
         throw new Error(body.msg ?? `Binance price failed (${response.status}) for ${symbol}`)
       }
@@ -94,6 +110,7 @@ export function createBinancePublicMarketClient(fetchImpl: typeof fetch = fetch)
 
       const response = await fetchImpl(url)
       const body = (await response.json()) as unknown
+      assertKnownSymbol(body, symbol)
       if (!response.ok) {
         const msg =
           typeof body === 'object' && body !== null && 'msg' in body
@@ -122,6 +139,7 @@ export function createBinancePublicMarketClient(fetchImpl: typeof fetch = fetch)
       url.searchParams.set('symbol', symbol)
       const response = await fetchImpl(url)
       const body = (await response.json()) as Binance24hResponse
+      assertKnownSymbol(body, symbol)
       if (!response.ok) {
         throw new Error(body.msg ?? `Binance 24h ticker failed (${response.status}) for ${symbol}`)
       }

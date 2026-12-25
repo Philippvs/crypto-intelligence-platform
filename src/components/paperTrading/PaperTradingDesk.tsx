@@ -12,12 +12,13 @@ import {
   TableCell,
   TableHead,
   TableRow,
-  TextField,
   Typography,
 } from '@mui/material'
 
+import { isCancellable } from '../../data/groupOrdersBySetup'
 import type {
   PaperAccount,
+  PaperBracket,
   PaperFill,
   PaperOrder,
   PaperPosition,
@@ -26,6 +27,8 @@ import type {
 } from '../../data/paperTradingSchemas'
 import { CreateOrderDialog } from './CreateOrderDialog'
 import { EquityCurve } from './EquityCurve'
+import { OpenOrdersBySetup } from './OpenOrdersBySetup'
+import { PaperSettingsForm } from './PaperSettingsForm'
 
 export type PaperTradingSection = 'overview' | 'orders' | 'trades' | 'settings'
 
@@ -36,6 +39,9 @@ export type PaperTradingDeskProps = {
   onLoginClick: () => void
   account: PaperAccount | undefined
   orders: PaperOrder[]
+  /** Trades placed from setups; used to group open orders. */
+  brackets: PaperBracket[]
+  bracketsLoading: boolean
   positions: PaperPosition[]
   fills: PaperFill[]
   snapshots: PaperSnapshot[]
@@ -49,12 +55,14 @@ export type PaperTradingDeskProps = {
     side: 'BUY' | 'SELL'
     limitPrice: string
     quantity: string
-  }) => void
+  }) => Promise<void>
   createPending: boolean
   onCancelOrder: (orderId: string) => void
   cancelPending: boolean
-  onSaveSettings: (input: { feeRate: string; allowedPairs: string[] }) => void
+  onSaveSettings: (input: { feeRate: string }) => void
   settingsPending: boolean
+  cancelError: string | null
+  settingsError: string | null
 }
 
 const mono = { fontFamily: '"IBM Plex Mono", monospace' } as const
@@ -72,6 +80,8 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   onLoginClick,
   account,
   orders,
+  brackets,
+  bracketsLoading,
   positions,
   fills,
   snapshots,
@@ -86,11 +96,11 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
   cancelPending,
   onSaveSettings,
   settingsPending,
+  cancelError,
+  settingsError,
 }) => {
   const [orderOpen, setOrderOpen] = useState(false)
   const [rangeDays, setRangeDays] = useState<number | null>(30)
-  const [feeRate, setFeeRate] = useState(account?.feeRate ?? '0.001')
-  const [pairsText, setPairsText] = useState(account?.allowedPairs.join(', ') ?? '')
 
   const openOrders = useMemo(
     () => orders.filter((order) => order.status === 'OPEN' || order.status === 'CONDITIONAL'),
@@ -188,6 +198,10 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
         </Alert>
       ) : null}
 
+      {cancelError !== null ? (
+        <Alert severity="error">Order not cancelled: {cancelError}</Alert>
+      ) : null}
+
       <Tabs
         value={section}
         onChange={(_event, value: PaperTradingSection) => onSectionChange(value)}
@@ -282,7 +296,13 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
           <PositionsTable positions={openPositions} />
 
           <Typography variant="h2">Open orders</Typography>
-          <OrdersTable orders={openOrders} onCancel={onCancelOrder} cancelPending={cancelPending} />
+          <OpenOrdersBySetup
+            orders={openOrders}
+            brackets={brackets}
+            bracketsLoading={bracketsLoading}
+            onCancel={onCancelOrder}
+            cancelPending={cancelPending}
+          />
         </Stack>
       ) : null}
 
@@ -293,44 +313,12 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
       {section === 'trades' ? <TradesTable fills={fills} /> : null}
 
       {section === 'settings' ? (
-        <Stack spacing={2} sx={{ maxWidth: 480 }}>
-          <Typography variant="body2" color="text.secondary">
-            Currency is fixed at account creation ({account.currency}). Fee rate is a configurable
-            placeholder — not an exchange-advertised schedule.
-          </Typography>
-          <TextField
-            label="Fee rate"
-            value={feeRate}
-            onChange={(event) => setFeeRate(event.target.value)}
-            helperText="e.g. 0.001 = 0.1%"
-          />
-          <TextField
-            label="Allowed pairs"
-            value={pairsText}
-            onChange={(event) => setPairsText(event.target.value)}
-            helperText="Comma-separated, e.g. BTC/USDT, ETH/USDT"
-          />
-          <Typography variant="body2" sx={mono}>
-            Market data: {account.marketDataExchange} · Timeframe: 15m
-          </Typography>
-          <Button
-            type="button"
-            variant="contained"
-            disabled={settingsPending}
-            onClick={() =>
-              onSaveSettings({
-                feeRate,
-                allowedPairs: pairsText
-                  .split(',')
-                  .map((pair) => pair.trim().toUpperCase())
-                  .filter(Boolean),
-              })
-            }
-            sx={{ alignSelf: 'start' }}
-          >
-            Save settings
-          </Button>
-        </Stack>
+        <PaperSettingsForm
+          account={account}
+          saving={settingsPending}
+          errorMessage={settingsError}
+          onSave={onSaveSettings}
+        />
       ) : null}
 
       <CreateOrderDialog
@@ -339,10 +327,7 @@ export const PaperTradingDesk: React.FunctionComponent<PaperTradingDeskProps> = 
         positions={positions}
         submitting={createPending}
         onClose={() => setOrderOpen(false)}
-        onSubmit={(input) => {
-          onCreateOrder(input)
-          setOrderOpen(false)
-        }}
+        onSubmit={onCreateOrder}
       />
     </Stack>
   )
@@ -394,7 +379,7 @@ const OrdersTable: React.FunctionComponent<{
             <TableCell sx={mono}>{order.status}</TableCell>
             <TableCell sx={mono}>{new Date(order.createdAt).toLocaleString()}</TableCell>
             <TableCell>
-              {order.status === 'OPEN' ? (
+              {isCancellable(order) ? (
                 <Button
                   type="button"
                   size="small"

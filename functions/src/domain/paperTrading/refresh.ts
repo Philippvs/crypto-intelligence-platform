@@ -1,11 +1,13 @@
+import { UnsupportedMarketError } from '../market/marketErrors'
 import { processCandlesForSymbol } from './execution'
 import type { MarketDataProvider } from './marketData'
-import { normalizeCandles } from './marketData'
+import { CANDLE_MS, normalizeCandles, type DecimalOHLCVCandle } from './marketData'
 import { moneyIsPositive } from './money'
 import { buildSnapshot, computeStats, updatePositionMark } from './performance'
 import type { PortfolioState } from './portfolio'
 import type { PaperTradingRepository } from './repository'
 import {
+  isRefreshLockActive,
   PAPER_TIMEFRAME,
   type PaperAccount,
   type PaperMarketSync,
@@ -16,7 +18,11 @@ import {
 } from './schema'
 
 const LOCK_TTL_MS = 5 * 60 * 1000
-const DEFAULT_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
+/** Stop fetching candles well before the lock and the 300 s function timeout expire. */
+const CANDLE_BUDGET_MS = 200 * 1000
+const CANDLE_PAGE_SIZE = 1000
+/** Newest closed candle older than this means the exchange has no recent data. */
+const STALE_MARKET_DATA_MS = 60 * 60 * 1000
 const CANDLE_BATCH_SIZE = 50
 
 export type PaperTradingRefreshResult = {
@@ -66,17 +72,7 @@ export function createPaperRefreshService(deps: {
       let totalPnl = '0'
       let success = false
 
-      const account = await deps.repository.getAccount(userId)
-      if (!account) {
-        return failureResult({
-          refreshId,
-          startedAt,
-          completedAt: now().toISOString(),
-          errors: ['Paper trading account not found'],
-        })
-      }
-
-      const locked = await acquireLock(deps.repository, userId, account, refreshId, started)
+      const locked = await acquireLock(deps.repository, userId, refreshId, started)
       if (!locked.ok) {
         return failureResult({
           refreshId,
@@ -109,30 +105,53 @@ export function createPaperRefreshService(deps: {
         }
 
         for (const symbol of symbols) {
-          try {
-            const sync = await deps.repository.getMarketSync(userId, symbol)
-            const since =
-              sync?.lastProcessedCandleAt ??
-              Math.max(
-                Date.parse(state.account.createdAt) - 15 * 60 * 1000,
-                started.getTime() - DEFAULT_LOOKBACK_MS,
-              )
+          const sync = await deps.repository.getMarketSync(userId, symbol)
+          let cursor = candleStartCursor(state, symbol, sync?.lastProcessedCandleAt ?? null)
+          let caughtUp = cursor === null
 
-            const raw = await deps.marketData.fetchOHLCV({
-              symbol,
-              timeframe: PAPER_TIMEFRAME,
-              since,
-              limit: 1000,
-            })
+          while (cursor !== null && !caughtUp) {
+            if (now().getTime() - started.getTime() > CANDLE_BUDGET_MS) {
+              errors.push(
+                `${symbol}: history only processed up to ${new Date(cursor).toISOString()}. Refresh again to continue.`,
+              )
+              break
+            }
+
+            let raw: DecimalOHLCVCandle[]
+            try {
+              raw = await deps.marketData.fetchOHLCV({
+                symbol,
+                timeframe: PAPER_TIMEFRAME,
+                since: cursor,
+                limit: CANDLE_PAGE_SIZE,
+              })
+            } catch (error) {
+              if (error instanceof UnsupportedMarketError) {
+                // Permanent, so it must not keep every future refresh incomplete.
+                warnings.push(`${error.message}. Its orders cannot fill.`)
+                break
+              }
+              errors.push(`${symbol}: ${error instanceof Error ? error.message : String(error)}`)
+              break
+            }
+
             const candles = normalizeCandles(raw, {
-              sinceProcessedOpenTime: sync?.lastProcessedCandleAt ?? null,
+              sinceProcessedOpenTime: cursor,
               nowMs: started.getTime(),
             })
+            if (candles.length === 0) {
+              if (started.getTime() - cursor > STALE_MARKET_DATA_MS) {
+                warnings.push(
+                  `${symbol}: no market data available after ${new Date(cursor).toISOString()}`,
+                )
+              }
+              caughtUp = true
+              break
+            }
 
-            let cursor = sync?.lastProcessedCandleAt ?? null
+            // A failed commit must abort the refresh: `state` is then ahead of the stored ledger.
             for (let i = 0; i < candles.length; i += CANDLE_BATCH_SIZE) {
               const batch = candles.slice(i, i + CANDLE_BATCH_SIZE)
-              const beforeFills = existingFillIds.size
               const result = processCandlesForSymbol({
                 symbol,
                 candles: batch,
@@ -183,16 +202,13 @@ export function createPaperRefreshService(deps: {
                 syncs: [syncDoc],
                 brackets: bracketsToPersist,
               })
-
-              // Idempotent: fills already in existingFillIds from processCandles
-              void beforeFills
             }
 
-            processedPairs.push(symbol)
-          } catch (error) {
-            const message = error instanceof Error ? error.message : String(error)
-            errors.push(`${symbol}: ${message}`)
+            const nextCandleClosesAt: number = cursor + 2 * CANDLE_MS
+            caughtUp = nextCandleClosesAt > started.getTime()
           }
+
+          if (caughtUp) processedPairs.push(symbol)
         }
 
         // Mark-to-market after processing
@@ -310,31 +326,54 @@ function relevantSymbols(openOrders: PaperOrder[], positions: PaperPosition[]): 
   return [...set].sort()
 }
 
+/**
+ * Open time of the last candle that no longer matters for `symbol`, or null when no open
+ * order needs candles. Orders only react to candles after their creation, so idle gaps
+ * between the stored cursor and the oldest open order are skipped.
+ */
+function candleStartCursor(
+  state: PortfolioState,
+  symbol: string,
+  storedCursor: number | null,
+): number | null {
+  const createdTimes = [...state.orders.values()]
+    .filter((order) => order.symbol === symbol && order.status === 'OPEN')
+    .map((order) => Date.parse(order.createdAt))
+    .filter((createdAt) => Number.isFinite(createdAt))
+  if (createdTimes.length === 0) return null
+
+  const oldest = Math.min(...createdTimes)
+  const candleAtCreation = Math.floor(oldest / CANDLE_MS) * CANDLE_MS
+  return Math.max(candleAtCreation, storedCursor ?? candleAtCreation)
+}
+
 async function acquireLock(
   repository: PaperTradingRepository,
   userId: string,
-  account: PaperAccount,
   refreshId: string,
   started: Date,
 ): Promise<{ ok: true; account: PaperAccount } | { ok: false; error: string }> {
   const nowMs = started.getTime()
-  const existing = account.refreshLock
-  if (existing && Date.parse(existing.expiresAt) > nowMs && existing.refreshId !== refreshId) {
-    return { ok: false, error: 'Refresh already in progress' }
-  }
+  return repository.runLedgerTransaction(userId, async (tx) => {
+    const account = await tx.getAccount()
+    if (!account) return { ok: false, error: 'Paper trading account not found' }
+    if (isRefreshLockActive(account, nowMs)) {
+      return { ok: false, error: 'Refresh already in progress' }
+    }
 
-  const lock: PaperRefreshLock = {
-    refreshId,
-    lockedAt: started.toISOString(),
-    expiresAt: new Date(nowMs + LOCK_TTL_MS).toISOString(),
-  }
-  const next: PaperAccount = {
-    ...account,
-    refreshLock: lock,
-    updatedAt: started.toISOString(),
-  }
-  await repository.saveAccount(userId, next)
-  return { ok: true, account: next }
+    const lock: PaperRefreshLock = {
+      refreshId,
+      lockedAt: started.toISOString(),
+      expiresAt: new Date(nowMs + LOCK_TTL_MS).toISOString(),
+    }
+    const next: PaperAccount = {
+      ...account,
+      refreshLock: lock,
+      updatedAt: started.toISOString(),
+    }
+    tx.saveAccount(next)
+    return { ok: true, account: next }
+  })
 }
 
 async function releaseLock(

@@ -23,7 +23,10 @@ import {
   formatProfitPctRange,
   formatRewardRiskRange,
 } from '../../data/estimateTradeProfit'
+import { isStopBreached } from '../../data/isStopBreached'
+import { describeTrades, findRelatedTrades, type SetupTrade } from '../../data/setupTrades'
 import type { TradeSetupDocument } from '../../data/tradeSetupSchemas'
+import { formatPrice } from '../formatPrice'
 import { buildOpenTradePreviewModel } from './planPreviewModel'
 import {
   CompatBadge,
@@ -54,12 +57,6 @@ import {
   StrategyBannerTitle,
   TradeDialog,
 } from './openTradeDialog.styles'
-
-function formatPx(n: number): string {
-  if (n >= 1000) return n.toLocaleString('en-US', { maximumFractionDigits: 2 })
-  if (n >= 1) return n.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-  return n.toPrecision(4)
-}
 
 function formatSz(n: number): string {
   if (n >= 1) return n.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
@@ -186,17 +183,17 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
           <SectionHead>
             <SectionTitle>Buys</SectionTitle>
             <SectionMeta>
-              {plan.ladderCount} · {formatPx(plan.entryLow)}–{formatPx(plan.entryHigh)}
+              {plan.ladderCount} · {formatPrice(plan.entryLow)}–{formatPrice(plan.entryHigh)}
             </SectionMeta>
           </SectionHead>
           {buysHighToLow.map((entry, index) => {
             const entryLeg = preview.entryLegs.find((l) => l.px === entry.px)
             return (
               <LevelRow key={`buy-${index}`}>
-                <LevelPx tone="buy">{formatPx(entry.px)}</LevelPx>
+                <LevelPx tone="buy">{formatPrice(entry.px)}</LevelPx>
                 <LevelSz>{formatSz(entry.sz)}</LevelSz>
                 <LevelHint>
-                  {formatPx(entry.quote)} {plan.quoteCurrency}
+                  {formatPrice(entry.quote)} {plan.quoteCurrency}
                   {entryLeg !== undefined ? (
                     <>
                       {' · '}
@@ -229,7 +226,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
               const annotated = tpCompatByPx.get(tp.px)
               return (
                 <LevelRow key={`tp-${index}`}>
-                  <LevelPx tone="tp">{formatPx(tp.px)}</LevelPx>
+                  <LevelPx tone="tp">{formatPrice(tp.px)}</LevelPx>
                   <LevelSz>{formatSz(annotated?.sz ?? tp.sz)}</LevelSz>
                   <LevelHint>
                     {venue === 'okx' ? preview.exitActivationLabel : 'take profit'}
@@ -256,7 +253,7 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
             </SectionMeta>
           </SectionHead>
           <LevelRow>
-            <LevelPx tone="stop">{formatPx(plan.stop.triggerPx)}</LevelPx>
+            <LevelPx tone="stop">{formatPrice(plan.stop.triggerPx)}</LevelPx>
             <LevelSz>{formatSz(stopLeg?.sz ?? plan.stop.sz)}</LevelSz>
             <LevelHint>
               {venue === 'okx' ? preview.exitActivationLabel : 'stop-market'}
@@ -287,7 +284,11 @@ const PlanBody: React.FunctionComponent<PlanBodyProps> = ({ plan, asset, venue }
 
 type OpenTradeFormProps = {
   setup: TradeSetupDocument
+  /** Latest spot price, or null when unknown. */
+  spot: number | null
   exchanges: ExchangeDocument[]
+  /** Active Paper trades of the user, across all setups. */
+  trades: SetupTrade[]
   onClose: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -298,7 +299,9 @@ type OpenTradeFormProps = {
 
 const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
   setup,
+  spot,
   exchanges,
+  trades,
   onClose,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -362,6 +365,7 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
     }
   }
 
+  const related = findRelatedTrades(setup, trades)
   const maxSells = Math.max(availableTargets.length, 0)
 
   return (
@@ -435,6 +439,38 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
             <Alert severity="warning">Spot short is not supported yet.</Alert>
           ) : null}
 
+          {related.own.length > 0 ? (
+            <Alert severity="warning">
+              You already have a Paper trade for this setup: {describeTrades(related.own)}.
+            </Alert>
+          ) : null}
+
+          {related.similar.length > 0 ? (
+            <Alert severity="warning">
+              Another setup already has a {setup.asset} trade in an overlapping entry zone:{' '}
+              {related.similar
+                .map(
+                  (trade) =>
+                    `${formatPrice(trade.entryLow)}–${formatPrice(trade.entryHigh)} (${describeTrades([trade])})`,
+                )
+                .join(', ')}
+              .
+            </Alert>
+          ) : null}
+
+          {spot === null ? (
+            <Alert severity="info">
+              Current price unavailable. Check yourself whether the stop has already been passed.
+            </Alert>
+          ) : null}
+
+          {spot !== null && isStopBreached({ ...setup, spot }) ? (
+            <Alert severity="warning">
+              Price ({formatPrice(spot)}) has already passed the stop. A new entry would likely be
+              stopped out at a loss right away.
+            </Alert>
+          ) : null}
+
           {plan !== null && !plan.ok ? (
             <Alert severity="error">{plan.error.replaceAll('_', ' ')}</Alert>
           ) : null}
@@ -477,7 +513,11 @@ const OpenTradeForm: React.FunctionComponent<OpenTradeFormProps> = ({
 export type OpenTradeDialogProps = {
   open: boolean
   setup: TradeSetupDocument | null
+  /** Latest spot price, or null when unknown. */
+  spot: number | null
   exchanges: ExchangeDocument[]
+  /** Active Paper trades of the user, across all setups. */
+  trades: SetupTrade[]
   onClose: () => void
   onAddExchangeClick: () => void
   onPlaceSpotOrderPlan: (
@@ -489,7 +529,9 @@ export type OpenTradeDialogProps = {
 export const OpenTradeDialog: React.FunctionComponent<OpenTradeDialogProps> = ({
   open,
   setup,
+  spot,
   exchanges,
+  trades,
   onClose,
   onAddExchangeClick,
   onPlaceSpotOrderPlan,
@@ -501,7 +543,9 @@ export const OpenTradeDialog: React.FunctionComponent<OpenTradeDialogProps> = ({
         <OpenTradeForm
           key={`${setup.id}:${setup.revision}`}
           setup={setup}
+          spot={spot}
           exchanges={exchanges}
+          trades={trades}
           onClose={onClose}
           onAddExchangeClick={onAddExchangeClick}
           onPlaceSpotOrderPlan={onPlaceSpotOrderPlan}

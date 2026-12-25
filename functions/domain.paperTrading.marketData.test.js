@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  createBinanceMarketDataProvider,
+  createMarketDataProvider,
   firstEligibleCandleOpenAfter,
   isClosedCandle,
   normalizeCandles,
@@ -81,7 +81,7 @@ test('fetchOHLCV maps Binance candles to decimal strings and passes since with o
     },
   }
 
-  const provider = createBinanceMarketDataProvider(client)
+  const provider = createMarketDataProvider(client)
   const candles = await provider.fetchOHLCV({
     symbol: 'XRP/USDT',
     timeframe: '15m',
@@ -94,4 +94,18 @@ test('fetchOHLCV maps Binance candles to decimal strings and passes since with o
   assert.equal(calls[0].since, 0) // overlap floors at 0 when since is small
   assert.equal(candles[0].low, '1.95')
   assert.equal(candles[0].close, '1.98')
+})
+
+test('fetchLatestPrices keeps the prices that could be loaded', async () => {
+  const provider = createMarketDataProvider({
+    async getSpotPrice({ asset }) {
+      if (asset === 'GONE') throw new Error('unknown')
+      return { price: 5 }
+    },
+  })
+  const prices = await provider.fetchLatestPrices(['GONE/USDT', 'XRP/USDT'])
+  assert.deepEqual(
+    prices.map(({ symbol, price }) => ({ symbol, price })),
+    [{ symbol: 'XRP/USDT', price: '5' }],
+  )
 })
