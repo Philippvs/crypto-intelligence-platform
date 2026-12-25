@@ -425,7 +425,7 @@ export const SetupsDesk: React.FunctionComponent<SetupsDeskProps> = ({
               </SegmentButton>
             ))}
           </SegmentRow>
-          {tradedCount > 0 || hideTraded ? (
+          {tradedCount > 0 ? (
             <FilterButton type="button" onClick={() => onHideTradedChange(!hideTraded)}>
               {hideTraded ? 'Show' : 'Hide'} setups with an open or similar trade ({tradedCount})
             </FilterButton>

@@ -4,17 +4,16 @@ import * as v from 'valibot'
 
 import { useAuth } from '../auth/AuthProvider'
 import { optionalSearchParam } from '../data/schemas'
-import { setupDirectionSchema } from '../data/tradeSetupSchemas'
 import { SetupsPage } from '../pages/SetupsPage'
 import { rootRoute } from './root'
 
 const setupsSearchSchema = v.object({
-  /** When set, only setups in this direction are listed. Default shows both. */
-  side: optionalSearchParam(setupDirectionSchema),
+  /** Direction of the listed setups. Default is long. */
+  side: optionalSearchParam(v.picklist(['long', 'short', 'all'] as const)),
   /** When set, incomplete setups are listed. Default hides them. */
   incomplete: optionalSearchParam(v.literal('show')),
-  /** When set, setups with an active Paper trade, their own or a similar one, are hidden. Default shows them. */
-  traded: optionalSearchParam(v.literal('hide')),
+  /** Whether to list setups with an active Paper trade, their own or a similar one. Default hides them. */
+  traded: optionalSearchParam(v.picklist(['show', 'hide'] as const)),
 })
 
 const SetupsRoute: React.FunctionComponent = () => {
@@ -22,7 +21,8 @@ const SetupsRoute: React.FunctionComponent = () => {
   const navigate = useNavigate()
   const search = setupsRoute.useSearch()
   const showIncomplete = search.incomplete === 'show'
-  const hideTraded = search.traded === 'hide'
+  const hideTraded = search.traded !== 'show'
+  const side = search.side ?? 'long'
   const updateSearch = (patch: Partial<typeof search>): void => {
     void navigate({ to: '/setups', search: { ...search, ...patch }, resetScroll: false })
   }
@@ -31,9 +31,9 @@ const SetupsRoute: React.FunctionComponent = () => {
     <SetupsPage
       signedIn={!isLoading && user !== null}
       userId={!isLoading && user !== null ? user.uid : null}
-      side={search.side}
-      onSideChange={(side) => {
-        updateSearch({ side })
+      side={side === 'all' ? undefined : side}
+      onSideChange={(next) => {
+        updateSearch({ side: next === 'long' ? undefined : (next ?? 'all') })
       }}
       showIncomplete={showIncomplete}
       onShowIncompleteChange={(next) => {
@@ -41,7 +41,7 @@ const SetupsRoute: React.FunctionComponent = () => {
       }}
       hideTraded={hideTraded}
       onHideTradedChange={(next) => {
-        updateSearch({ traded: next ? 'hide' : undefined })
+        updateSearch({ traded: next ? undefined : 'show' })
       }}
       onLoginClick={() => {
         void navigate({

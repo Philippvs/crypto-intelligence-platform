@@ -1,9 +1,9 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-import { EMULATOR_PORTS, PROJECT_ID } from '../scripts/emulator-ports.mjs'
 import { toFields, type Json } from './firestoreFields'
-import { demoAccount, signInAsDemo } from './helpers'
+import { signInAsDemo } from './helpers'
 import { ASSET, mockMarket, removeMarket } from './marketFixture'
+import { paperBracket, userDocumentsUrl } from './paperFixture'
 
 const OWNER = { Authorization: 'Bearer owner' }
 const SYMBOL = `${ASSET}/USDT`
@@ -31,46 +31,14 @@ const order = (
 
 const inTrade = { bracketId: 'e2e-trade' }
 const DOCUMENTS = [
-  {
-    path: 'paperBrackets/e2e-trade',
-    data: {
-      id: 'e2e-trade',
-      exchangeId: 'seed-exchange-paper',
-      setupId: 'e2e-setup',
-      setupRevision: 1,
-      asset: ASSET,
-      symbol: SYMBOL,
-      status: 'OPEN',
-      quoteCurrency: 'USDT',
-      quoteAmount: '1000',
-      ladderCount: 2,
-      entryLow: '70000',
-      entryHigh: '72000',
-      plannedTotalBase: '2',
-      filledBase: '1',
-      exitedBase: '0',
-      processedFilledBase: '1',
-      processedEntryFillIds: [],
-      processedExitFillIds: [],
-      protectedBase: '1',
-      unprotectedBase: '0',
-      protectionStatus: 'PROTECTED',
-      protectionFailureReason: null,
-      protectionFailureHistory: [],
-      entryOrderIds: ['e2e-filled', 'e2e-buy'],
-      stop: {
-        triggerPx: '40000',
-        rule: 'from_setup',
-        plannedQty: '2',
-        activatedQty: '1',
-        filledQty: '0',
-        workingOrderId: 'e2e-stop',
-      },
-      takeProfits: [],
-      createdAt: CREATED,
-      updatedAt: CREATED,
-    },
-  },
+  paperBracket({
+    id: 'e2e-trade',
+    setupId: 'e2e-setup',
+    asset: ASSET,
+    symbol: SYMBOL,
+    entryLow: '70000',
+    entryHigh: '72000',
+  }),
   order('e2e-filled', 'BUY', '72000', { ...inTrade, role: 'ENTRY', status: 'FILLED' }),
   order('e2e-buy', 'BUY', '71500', { ...inTrade, role: 'ENTRY' }),
   order('e2e-tp', 'SELL', '150000', { ...inTrade, role: 'TAKE_PROFIT' }),
@@ -82,15 +50,6 @@ const DOCUMENTS = [
   }),
   order('e2e-manual', 'BUY', '65000'),
 ]
-
-async function userDocumentsUrl(request: APIRequestContext): Promise<string> {
-  const response = await request.post(
-    `http://127.0.0.1:${EMULATOR_PORTS.auth}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`,
-    { data: { ...demoAccount, returnSecureToken: true } },
-  )
-  const { localId } = (await response.json()) as { localId: string }
-  return `http://127.0.0.1:${EMULATOR_PORTS.firestore}/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${localId}`
-}
 
 const lines = (page: Page) => page.getByTestId('trade-line')
 
