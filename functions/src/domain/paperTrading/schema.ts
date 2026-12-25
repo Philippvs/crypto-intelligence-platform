@@ -105,6 +105,8 @@ export type PaperOrder = {
   limitPrice: string
   quantity: string
   status: PaperOrderStatus
+  /** Paper exchange link under users/{uid}/exchanges — scopes desk lists. */
+  exchangeId?: string
   triggerPrice?: string
   bracketId?: string
   ocoGroupId?: string
@@ -134,6 +136,8 @@ export type PaperFill = {
   executedAt: string
   executionModel: typeof PAPER_EXECUTION_MODEL
   refreshId: string
+  /** Copied from the filled order so trades filter by account. */
+  exchangeId?: string
 }
 
 export type PaperPosition = {
@@ -170,6 +174,11 @@ export type PaperMarketSync = {
 }
 
 export const createPaperOrderInputSchema = v.object({
+  exchangeId: v.pipe(
+    v.string(),
+    v.transform((value) => value.trim()),
+    v.minLength(1, 'exchangeId is required'),
+  ),
   symbol: tradingPairSchema,
   side: paperOrderSideSchema,
   limitPrice: positiveDecimalStringSchema,

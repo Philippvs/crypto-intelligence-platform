@@ -5,7 +5,9 @@ import {
   PaperTradingDesk,
   type PaperTradingSection,
 } from '../components/paperTrading/PaperTradingDesk'
+import { filterByPaperExchange, pickExchange } from '../data/paperExchangeScope'
 import type { PaperRefreshResult } from '../data/paperTradingSchemas'
+import { useExchanges } from '../hooks/useExchanges'
 import { usePaperAccount } from '../hooks/usePaperAccount'
 import { usePaperBrackets } from '../hooks/usePaperBrackets'
 import { usePaperFills } from '../hooks/usePaperFills'
@@ -23,7 +25,9 @@ export type PaperTradingPageProps = {
   signedIn: boolean
   userId: string | null
   section: PaperTradingSection
+  exchangeId: string | undefined
   onSectionChange: (section: PaperTradingSection) => void
+  onExchangeChange: (exchangeId: string) => void
   onLoginClick: () => void
 }
 
@@ -31,7 +35,9 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
   signedIn,
   userId,
   section,
+  exchangeId,
   onSectionChange,
+  onExchangeChange,
   onLoginClick,
 }) => {
   const accountQuery = usePaperAccount(userId, signedIn)
@@ -40,6 +46,7 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
   const positionsQuery = usePaperPositions(userId, signedIn)
   const fillsQuery = usePaperFills(userId, signedIn)
   const snapshotsQuery = usePaperSnapshots(userId, signedIn)
+  const exchangesQuery = useExchanges(userId)
 
   const createOrder = useCreatePaperOrder(userId)
   const cancelOrder = useCancelPaperOrder(userId)
@@ -48,12 +55,30 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
 
   const [lastRefresh, setLastRefresh] = useState<PaperRefreshResult | null>(null)
 
+  const exchanges = exchangesQuery.data ?? []
+  const brackets = bracketsQuery.data ?? []
+  const selectedExchange = pickExchange(exchanges, exchangeId)
+  const orders = ordersQuery.data ?? []
+  const bracketIdByOrder = new Map(orders.map((order) => [order.id, order.bracketId]))
+  const fills = (fillsQuery.data ?? []).map((fill) => ({
+    ...fill,
+    bracketId: bracketIdByOrder.get(fill.orderId),
+  }))
+  const ofSelected = <Row extends { exchangeId?: string; bracketId?: string | undefined }>(
+    rows: Row[],
+  ): Row[] =>
+    selectedExchange === null
+      ? []
+      : filterByPaperExchange(rows, selectedExchange.id, exchanges, brackets)
+
   const errorMessage =
     accountQuery.error instanceof Error
       ? accountQuery.error.message
       : ordersQuery.error instanceof Error
         ? ordersQuery.error.message
-        : null
+        : exchangesQuery.error instanceof Error
+          ? exchangesQuery.error.message
+          : null
 
   return (
     <PaperTradingDesk
@@ -61,14 +86,17 @@ export const PaperTradingPage: React.FunctionComponent<PaperTradingPageProps> = 
       section={section}
       onSectionChange={onSectionChange}
       onLoginClick={onLoginClick}
+      exchanges={exchanges}
+      selectedExchange={selectedExchange}
+      onExchangeChange={onExchangeChange}
       account={accountQuery.data}
-      orders={ordersQuery.data ?? []}
-      brackets={bracketsQuery.data ?? []}
+      orders={ofSelected(orders)}
+      brackets={brackets}
       bracketsLoading={bracketsQuery.isLoading}
       positions={positionsQuery.data ?? []}
-      fills={fillsQuery.data ?? []}
+      fills={ofSelected(fills)}
       snapshots={snapshotsQuery.data ?? []}
-      loading={accountQuery.isLoading}
+      loading={accountQuery.isLoading || exchangesQuery.isLoading}
       errorMessage={errorMessage}
       refreshPending={refresh.isPending}
       lastRefresh={lastRefresh}

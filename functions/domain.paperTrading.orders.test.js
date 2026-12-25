@@ -7,6 +7,12 @@ import { createMemoryPaperRepository, tradableMarket } from './domain.paperTradi
 
 async function readyService(overrides = {}) {
   const repository = createMemoryPaperRepository()
+  await repository.saveExchange('user-1', {
+    id: 'ex-paper-1',
+    venue: 'paper',
+    mode: 'simulated',
+    label: 'Test Paper',
+  })
   const service = createPaperTradingService({
     marketData: tradableMarket,
     repository,
@@ -21,6 +27,7 @@ async function readyService(overrides = {}) {
 test('create BUY order reserves notional plus fee from available cash', async () => {
   const { repository, service } = await readyService()
   const order = await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'XRP/USDT',
     side: 'BUY',
     limitPrice: '2.00',
@@ -28,15 +35,46 @@ test('create BUY order reserves notional plus fee from available cash', async ()
   })
 
   assert.equal(order.status, 'OPEN')
+  assert.equal(order.exchangeId, 'ex-paper-1')
   assert.equal(order.reservedCash, '200.2') // 200 + 0.1% fee
   const account = await repository.getAccount('user-1')
   assert.equal(account.availableCash, '9799.8')
   assert.equal(account.reservedCash, '200.2')
 })
 
+test('create order rejects when exchangeId is missing', async () => {
+  const { service } = await readyService()
+  await assert.rejects(
+    () =>
+      service.createOrder('user-1', {
+        symbol: 'XRP/USDT',
+        side: 'BUY',
+        limitPrice: '2.00',
+        quantity: '100',
+      }),
+    /exchangeId|Expected paper trading payload/,
+  )
+})
+
+test('create order rejects exchangeId that is not an owned paper exchange', async () => {
+  const { service } = await readyService()
+  await assert.rejects(
+    () =>
+      service.createOrder('user-1', {
+        exchangeId: 'someone-elses-exchange',
+        symbol: 'XRP/USDT',
+        side: 'BUY',
+        limitPrice: '2.00',
+        quantity: '100',
+      }),
+    /Paper exchange not found for this user/,
+  )
+})
+
 test('create BUY rejects when cash including existing reservations is insufficient', async () => {
   const { service } = await readyService()
   await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'BTC/USDT',
     side: 'BUY',
     limitPrice: '9000',
@@ -46,6 +84,7 @@ test('create BUY rejects when cash including existing reservations is insufficie
   await assert.rejects(
     () =>
       service.createOrder('user-1', {
+        exchangeId: 'ex-paper-1',
         symbol: 'ETH/USDT',
         side: 'BUY',
         limitPrice: '2000',
@@ -60,6 +99,7 @@ test('create SELL rejects without sufficient available quantity', async () => {
   await assert.rejects(
     () =>
       service.createOrder('user-1', {
+        exchangeId: 'ex-paper-1',
         symbol: 'XRP/USDT',
         side: 'SELL',
         limitPrice: '2.50',
@@ -92,6 +132,7 @@ test('create SELL reserves quantity and cancel releases it', async () => {
   })
 
   const order = await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'XRP/USDT',
     side: 'SELL',
     limitPrice: '2.50',
@@ -110,6 +151,7 @@ test('create SELL reserves quantity and cancel releases it', async () => {
 test('cancel BUY releases reserved cash', async () => {
   const { repository, service } = await readyService()
   const order = await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'XRP/USDT',
     side: 'BUY',
     limitPrice: '2.00',
@@ -138,7 +180,13 @@ test('filled orders cannot be cancelled', async () => {
 })
 
 test('a buy without market data is rejected and changes nothing', async () => {
-  const buy = { symbol: 'NOPE/USDT', side: 'BUY', limitPrice: '1', quantity: '1' }
+  const buy = {
+    exchangeId: 'ex-paper-1',
+    symbol: 'NOPE/USDT',
+    side: 'BUY',
+    limitPrice: '1',
+    quantity: '1',
+  }
   const cases = [
     [new UnsupportedMarketError('NOPE/USDT is not traded'), /not traded.*Nothing was placed/],
     [new Error('network down'), /not reachable right now. Nothing was placed/],

@@ -29,7 +29,16 @@ export type PaperLedgerTransaction = {
   saveBracket: (bracket: PaperBracket) => void
 }
 
+export type PaperExchangeLink = {
+  id: string
+  venue: string
+  mode: string
+  label: string
+}
+
 export type PaperTradingRepository = {
+  /** Owner-scoped exchange doc under users/{userId}/exchanges/{exchangeId}. */
+  getExchange: (userId: string, exchangeId: string) => Promise<PaperExchangeLink | null>
   getAccount: (userId: string) => Promise<PaperAccount | null>
   createAccountIfAbsent: (
     userId: string,
@@ -87,6 +96,14 @@ export type PaperTradingRepository = {
 
 export function createPaperTradingRepository(): PaperTradingRepository {
   return {
+    async getExchange(userId, exchangeId) {
+      const snap = await userRoot(userId).collection('exchanges').doc(exchangeId).get()
+      if (!snap.exists) return null
+      const data = snap.data() as { venue?: string; mode?: string; label?: string }
+      if (!data.venue || !data.mode || !data.label) return null
+      return { id: snap.id, venue: data.venue, mode: data.mode, label: data.label }
+    },
+
     async getAccount(userId) {
       const snap = await userRoot(userId).collection('paperAccounts').doc(PAPER_ACCOUNT_ID).get()
       if (!snap.exists) return null

@@ -35,6 +35,7 @@ export const paperOrderSchema = v.object({
   limitPrice: decimalString,
   quantity: decimalString,
   status: v.picklist(['OPEN', 'FILLED', 'CANCELLED', 'CONDITIONAL'] as const),
+  exchangeId: v.optional(v.string()),
   triggerPrice: v.optional(decimalString),
   bracketId: v.optional(v.string()),
   ocoGroupId: v.optional(v.string()),
@@ -64,6 +65,7 @@ export const paperFillSchema = v.object({
   executedAt: v.string(),
   executionModel: v.literal('CONSERVATIVE'),
   refreshId: v.string(),
+  exchangeId: v.optional(v.string()),
 })
 
 export type PaperFill = v.InferOutput<typeof paperFillSchema>

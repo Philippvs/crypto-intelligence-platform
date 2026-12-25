@@ -54,6 +54,7 @@ export async function placePaperBracket(input: PlacePaperBracketInput): Promise<
 }
 
 export async function createPaperOrder(input: {
+  exchangeId: string
   symbol: string
   side: 'BUY' | 'SELL'
   limitPrice: string

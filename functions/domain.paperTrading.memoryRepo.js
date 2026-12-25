@@ -6,6 +6,7 @@ export const tradableMarket = { assertAvailable: async () => {} }
 /** In-memory PaperTradingRepository for unit tests (no Firestore). */
 export function createMemoryPaperRepository() {
   const accounts = new Map()
+  const exchanges = new Map()
   const orders = new Map()
   const positions = new Map()
   const fills = new Map()
@@ -21,9 +22,13 @@ export function createMemoryPaperRepository() {
   function posKey(userId, symbol) {
     return `${userId}:${symbolIdFromPair(symbol)}`
   }
+  function exchangeKey(userId, exchangeId) {
+    return `${userId}:${exchangeId}`
+  }
 
   const repository = {
     accounts,
+    exchanges,
     orders,
     positions,
     fills,
@@ -31,6 +36,15 @@ export function createMemoryPaperRepository() {
     syncs,
     cycles,
     brackets,
+
+    async getExchange(userId, exchangeId) {
+      return exchanges.get(exchangeKey(userId, exchangeId)) ?? null
+    },
+
+    async saveExchange(userId, exchange) {
+      exchanges.set(exchangeKey(userId, exchange.id), structuredClone(exchange))
+      return structuredClone(exchange)
+    },
 
     async getAccount(userId) {
       return accounts.get(userId) ?? null

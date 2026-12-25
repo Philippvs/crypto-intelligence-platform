@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { PAPER_SEED } from '../scripts/paper-seed-data.mjs'
+import { DEMO_OKX_SEED, PAPER_SEED } from '../scripts/paper-seed-data.mjs'
 import { demoAccount, signInAsDemo } from './helpers'
 
 /** Prefer client-side nav so Firebase auth persistence is not racing a full reload. */
@@ -20,6 +20,7 @@ test.describe('paper trading seed @smoke', () => {
     await signInAsDemo(page)
     await openPaperTrading(page)
 
+    await expect(page.getByRole('combobox', { name: 'Exchange' })).toBeVisible()
     await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
 
     await expect(page.getByRole('heading', { name: 'Open positions' })).toBeVisible()
@@ -65,6 +66,28 @@ test.describe('paper trading seed @smoke', () => {
     await page.reload()
     await expect(page.getByText('SOL/USDT')).toBeVisible()
     await expect(page.getByLabel('Fee rate')).toHaveValue('0.001')
+  })
+
+  test('exchange switcher can move between Paper and OKX preview', async ({ page }) => {
+    await signInAsDemo(page)
+    await openPaperTrading(page)
+
+    const exchangeSelect = page.getByRole('combobox', { name: 'Exchange' })
+    await expect(exchangeSelect).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+
+    await exchangeSelect.click()
+    await page.getByRole('option', { name: new RegExp(DEMO_OKX_SEED.exchangeLabel) }).click()
+    await expect(page).toHaveURL(new RegExp(`exchangeId=${DEMO_OKX_SEED.exchangeId}`))
+    await expect(page.getByText(/OKX preview link/i)).toBeVisible()
+    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toHaveCount(0)
+    await expect(page.getByRole('tab', { name: 'Orders' })).toHaveCount(0)
+
+    await exchangeSelect.click()
+    await page.getByRole('option', { name: new RegExp(PAPER_SEED.exchangeLabel) }).click()
+    await expect(page).toHaveURL(new RegExp(`exchangeId=${PAPER_SEED.exchangeId}`))
+    await expect(page.getByText(PAPER_SEED.availableCash, { exact: true })).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Orders' })).toBeVisible()
   })
 
   test('rejected order shows the reason; open order can be cancelled', async ({ page }) => {

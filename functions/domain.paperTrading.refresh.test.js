@@ -21,8 +21,18 @@ function providerWithCandles(candlesBySymbol, prices = {}) {
   }
 }
 
+async function seedOwnedPaperExchange(repository) {
+  await repository.saveExchange('user-1', {
+    id: 'ex-paper-1',
+    venue: 'paper',
+    mode: 'simulated',
+    label: 'Test Paper',
+  })
+}
+
 test('Scenario C: overlapping refresh does not duplicate fills or snapshots', async () => {
   const repository = createMemoryPaperRepository()
+  await seedOwnedPaperExchange(repository)
   const service = createPaperTradingService({
     marketData: tradableMarket,
     repository,
@@ -31,6 +41,7 @@ test('Scenario C: overlapping refresh does not duplicate fills or snapshots', as
   })
   await service.ensureAccount('user-1')
   await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'XRP/USDT',
     side: 'BUY',
     limitPrice: '2.00',
@@ -73,6 +84,7 @@ test('Scenario C: overlapping refresh does not duplicate fills or snapshots', as
 
 test('Scenario E: interrupted refresh resumes without duplicate fills; no partial snapshot', async () => {
   const repository = createMemoryPaperRepository()
+  await seedOwnedPaperExchange(repository)
   const service = createPaperTradingService({
     marketData: tradableMarket,
     repository,
@@ -84,6 +96,7 @@ test('Scenario E: interrupted refresh resumes without duplicate fills; no partia
   })
   await service.ensureAccount('user-1')
   await service.createOrder('user-1', {
+    exchangeId: 'ex-paper-1',
     symbol: 'XRP/USDT',
     side: 'BUY',
     limitPrice: '2.00',
@@ -188,6 +201,7 @@ async function createWorld({ priceAt, onFetch, tickOnFetchMs = 0 }) {
   let nextId = 0
   const now = () => new Date(clockMs)
   const repository = createMemoryPaperRepository()
+  await seedOwnedPaperExchange(repository)
   const service = createPaperTradingService({
     marketData: tradableMarket,
     repository,
@@ -236,7 +250,13 @@ async function createWorld({ priceAt, onFetch, tickOnFetchMs = 0 }) {
   }
 }
 
-const btcBuy = { symbol: 'BTC/USDT', side: 'BUY', limitPrice: '100', quantity: '10' }
+const btcBuy = {
+  exchangeId: 'ex-paper-1',
+  symbol: 'BTC/USDT',
+  side: 'BUY',
+  limitPrice: '100',
+  quantity: '10',
+}
 
 test('first refresh after 30 days still fills an early dip', async () => {
   const world = await createWorld({
@@ -333,7 +353,7 @@ test('a failed commit does not change cash', async () => {
 })
 
 const bracketInput = {
-  exchangeId: 'paper-1',
+  exchangeId: 'ex-paper-1',
   setupId: 'setup-1',
   setupRevision: 1,
   asset: 'BTC',
