@@ -39,6 +39,8 @@ export type CoinScore = {
   /** How much of the 100 points could be checked. The total is never higher. */
   dataPercent: number
   exclusions: Exclusion[]
+  /** True when the total was lowered because few holders own almost everything. */
+  isCapped: boolean
   parts: Record<ScorePart, { points: number; maxPoints: number; criteria: ScoreCriterion[] }>
 }
 
@@ -48,6 +50,8 @@ export type CoinFacts = {
   fees30dUsd: ResearchedFact | null
   revenue30dUsd: ResearchedFact | null
   activeUsers30d: ResearchedFact | null
+  /** Shows how many tokens are still to come. Missing in research from before 26 December 2026. */
+  maxSupply?: ResearchedFact | null
 }
 
 /** Figures are null when the source does not know them, never 0. */
@@ -74,7 +78,7 @@ export type CoinSecurity = {
   sellTaxPercent: number | null
   holderCount: number | null
   topHoldersPercent: number | null
-  /** The same without locked and burned tokens. */
+  /** The same without locked and burned tokens and without trading pools, as far as known. */
   unlockedTopHoldersPercent: number | null
   creatorPercent: number | null
 }

@@ -25,29 +25,31 @@ Every 6 hours ─────────────────▶ schedule �
 
 **No score at all:** a critical security finding, less than 50,000 USD liquidity, or more than 10 % tax on selling.
 
-| Part         | Points | Criterion                               | Points | No points at | All points at |
-| ------------ | -----: | --------------------------------------- | -----: | ------------ | ------------- |
-| Usage        |     30 | Fees in 30 days                         |     12 | 10,000 USD   | 1 million USD |
-|              |        | Revenue in 30 days                      |      8 | 5,000 USD    | 500,000 USD   |
-|              |        | Money deposited                         |      5 | 100,000 USD  | 50 million    |
-|              |        | or active users in 30 days              |      5 | 500          | 50,000        |
-|              |        | Fees of the last week against the month |      5 | -30 %        | +30 %         |
-| Room to grow |     25 | Market cap compared with yearly fees    |     15 | 100 times    | 5 times       |
-|              |        | Market cap                              |     10 | 100 million  | 5 million     |
-| Token owners |     20 | Largest holders, without locked tokens  |     10 | 70 %         | 20 %          |
-|              |        | Tokens already in circulation           |      7 | 30 %         | 90 %          |
-|              |        | Share of the creator                    |      3 | 10 %         | 0 %           |
-| Development  |     15 | Code changes in 90 days                 |      6 | 1            | 100           |
-|              |        | Developers, if the code still changes   |      6 | 1            | 10            |
-|              |        | Age of the latest release               |      3 | 365 days     | 60 days       |
-| Trading      |     10 | Liquidity compared with market cap      |      5 | 1 %          | 10 %          |
-|              |        | Traders in 24 hours, busiest pool       |      5 | 20           | 500           |
+| Part         | Points | Criterion                                        | Points | No points at | All points at |
+| ------------ | -----: | ------------------------------------------------ | -----: | ------------ | ------------- |
+| Usage        |     30 | Fees in 30 days                                  |     12 | 10,000 USD   | 1 million USD |
+|              |        | Revenue in 30 days                               |      8 | 5,000 USD    | 500,000 USD   |
+|              |        | Money deposited                                  |      5 | 100,000 USD  | 50 million    |
+|              |        | or active users in 30 days                       |      5 | 500          | 50,000        |
+|              |        | Fees of the last week against the month          |      5 | -30 %        | +30 %         |
+| Room to grow |     25 | Market cap compared with yearly fees             |     15 | 100 times    | 5 times       |
+|              |        | Market cap                                       |     10 | 100 million  | 5 million     |
+| Token owners |     20 | Largest holders, without locked tokens and pools |     10 | 70 %         | 20 %          |
+|              |        | Tokens already in circulation                    |      7 | 30 %         | 90 %          |
+|              |        | Share of the creator                             |      3 | 10 %         | 0 %           |
+| Development  |     15 | Code changes in 90 days                          |      6 | 1            | 100           |
+|              |        | Developers, if the code still changes            |      6 | 1            | 10            |
+|              |        | Age of the latest release                        |      3 | 365 days     | 60 days       |
+| Trading      |     10 | Liquidity compared with market cap               |      5 | 1 %          | 10 %          |
+|              |        | Traders in 24 hours, busiest pool                |      5 | 20           | 500           |
 
 - Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
+- **At most 50 points** when the largest holders own more than 80 %, without locked tokens and known trading pools: a few sellers could crash the price.
+- **Tokens in circulation** are compared with the largest supply that can ever exist, if Grok found it in the documentation. This can only lower the points.
 - **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.
 - **Half points** for figures that Grok found itself (each needs a source) and for code that is a fork or whose GitHub page does not name the website or X account of the coin.
 - The weights are assumptions. `moonshotScoreHistory` keeps one score per coin and day with all values and the price, to check them after some months. After a change of the formula, increase `SCORE_FORMULA`; the next refresh calculates all coins again.
-- The largest holders can include exchanges and trading pools, because no source names them all. Such coins get fewer points than they deserve.
+- The largest holders can include exchanges and staking contracts, because no source names them all. Such coins get fewer points than they deserve.
 - GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.
 
 ## Who can do what

@@ -10,18 +10,24 @@ const NOW = '2026-12-26T12:00:00.000Z'
 /** `answers` are used one after the other; a number stands for an error status. */
 function setup(...answers) {
   const calls = []
+  const waits = []
+  const clock = { ms: 0 }
   const service = createGeckoTerminalService({
     now: () => new Date(NOW),
-    client: createGeckoTerminalClient(async (url, init) => {
-      calls.push({ url: new URL(url), init })
-      const answer = answers.shift()
-      if (answer instanceof Error) throw answer
-      return typeof answer === 'number'
-        ? new Response('{}', { status: answer })
-        : new Response(typeof answer === 'string' ? answer : JSON.stringify(answer))
-    }),
+    client: createGeckoTerminalClient(
+      async (url, init) => {
+        calls.push({ url: new URL(url), init })
+        const answer = answers.shift()
+        if (answer instanceof Error) throw answer
+        return typeof answer === 'number'
+          ? new Response('{}', { status: answer })
+          : new Response(typeof answer === 'string' ? answer : JSON.stringify(answer))
+      },
+      async (ms) => waits.push(ms),
+      () => clock.ms,
+    ),
   })
-  return { service, calls }
+  return { service, calls, waits, clock }
 }
 
 function pool({ network = 'eth', address = '0xpool', token = TOKEN, ...attributes } = {}) {
@@ -195,10 +201,27 @@ test('a token without pools or trades has no history', async () => {
   assert.equal((await service.getPriceHistory(input)).history, null)
 })
 
-test('a used-up limit is explained and not repeated', async () => {
-  const { service, calls } = setup(429, 429)
-  await assert.rejects(service.listPools({ list: 'trending' }), /Wait one minute/)
+test('a used-up limit is tried once more after a pause, then explained', async () => {
+  const blocked = setup(429, 429)
+  await assert.rejects(blocked.service.listPools({ list: 'trending' }), /Wait one minute/)
+  assert.equal(blocked.calls.length, 2)
+  const { service, waits } = setup(429, { data: [pool()], included: included() })
+  assert.equal((await service.listPools({ list: 'trending' })).pools.length, 1)
+  assert.deepEqual(waits, [20_000])
+})
+
+test('the same question within a minute needs no second call', async () => {
+  const answer = { data: [pool()], included: included() }
+  const { service, calls, clock } = setup(answer, 500, answer)
+  await service.listPools({ list: 'trending' })
+  clock.ms = 59_000
+  await service.listPools({ list: 'trending' })
   assert.equal(calls.length, 1)
+  clock.ms = 60_000
+  // Errors are not kept.
+  await assert.rejects(service.listPools({ list: 'trending' }), /status 500/)
+  await service.listPools({ list: 'trending' })
+  assert.equal(calls.length, 3)
 })
 
 test('errors are readable', async () => {

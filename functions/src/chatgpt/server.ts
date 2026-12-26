@@ -9,7 +9,7 @@ import { CHATGPT_SCOPE } from './config'
 
 const INSTRUCTIONS = `This server gives you the coins that the AI agent Grok found for the user's app "Tenor", section Moonshot Lab. You research them together with the user and keep the note of each coin.
 
-Researching: start with list_coins, then read get_coin for every coin you discuss. Check Grok's work instead of repeating it: is the usage real, who holds the tokens, when do more tokens unlock, what is missing? Use web search for facts that matter. figures were loaded by the server at the times in asOf; call refresh_coin when the user needs current ones. null means unknown, not 0. No security finding does not mean safe. The server calculates the score from figures with a fixed formula; nobody can change it, and it is not a chance of profit. dataPercent says how much could be checked: a low score with little data means unknown, not bad. total null means excluded, for the reasons in exclusions. Name weak points openly, and say so when no coin is convincing.
+Researching: start with list_coins, then read get_coin for every coin you discuss. Check Grok's work instead of repeating it: is the usage real, who holds the tokens, when do more tokens unlock, what is missing? Use web search for facts that matter. figures were loaded by the server at the times in asOf; call refresh_coin when the user needs current ones. null means unknown, not 0. No security finding does not mean safe. The server calculates the score from figures with a fixed formula; nobody can change it, and it is not a chance of profit. dataPercent says how much could be checked: a low score with little data means unknown, not bad. total null means excluded, for the reasons in exclusions. isCapped means at most 50 points, because the largest holders own more than 80 percent. Name weak points openly, and say so when no coin is convincing.
 
 Notes: each coin has one note, shared with the user. When you found out something worth keeping, or the user asks, write it with save_note. Read get_coin first, keep what the user wrote, and send the complete new text with baseVersion. Write plain text without Markdown: short lines, newest findings first, each with its date and the full address of its source. Say what is a fact and what is your opinion. On CONFLICT load the coin again and merge.
 
@@ -28,7 +28,7 @@ type ToolSpec<Schema extends z.ZodObject> = {
 /** Tools for ChatGPT, on behalf of one signed-in user whose role was already checked. */
 export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   const server = new McpServer(
-    { name: 'tenor-moonshot-lab', version: '2.1.0' },
+    { name: 'tenor-moonshot-lab', version: '2.2.0' },
     { instructions: INSTRUCTIONS },
   )
 
@@ -87,6 +87,7 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
             score: coin.score.total,
             dataPercent: coin.score.dataPercent,
             exclusions: coin.score.exclusions,
+            isCapped: coin.score.isCapped,
             mainRisk: coin.mainRisk,
             marketCapUsd: coin.figures.market.marketCapUsd,
             liquidityUsd: coin.figures.market.liquidityUsd,

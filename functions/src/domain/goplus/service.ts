@@ -68,6 +68,8 @@ const detailsSchema = v.object({
       }),
     ),
   ),
+  /** Trading pools; the field with the address differs per chain and version. */
+  dex: v.nullish(v.array(v.object({ pair: text, id: text, pool_manager: text }))),
   trust_list: amount,
   trusted_token: amount,
   is_in_cex: v.nullish(v.object({ cex_list: v.nullish(v.array(v.string())) })),
@@ -82,6 +84,8 @@ export type TokenHolder = {
   isContract: boolean | null
   /** Locked or burned. */
   isLocked: boolean | null
+  /** A trading pool of this token. */
+  isPool: boolean
 }
 
 export type TokenSecurity = CheckResult & {
@@ -111,7 +115,7 @@ export type TokenSecurityResult = {
   source: 'Powered by GoPlus Security'
   asOf: string
   found: boolean
-  /** True while GoPlus is still analysing the token. */
+  /** True when GoPlus could check only a part, so many checks can be unknown. */
   isPartial: boolean
   token: TokenSecurity | null
 }
@@ -135,6 +139,11 @@ function toPercent(raw: string | number | null | undefined): number | null {
 function toFlag(raw: string | number | null | undefined): boolean | null {
   const value = toNumber(raw)
   return value === null ? null : value === 1
+}
+
+/** Only addresses of EVM chains ignore upper and lower case. */
+function comparable(address: string): string {
+  return address.startsWith('0x') ? address.toLowerCase() : address
 }
 
 function ownerOf(chain: string, address: string | null | undefined): TokenSecurity['owner'] {
@@ -193,8 +202,14 @@ export function createGoPlusService(deps: {
               },
             ]
           : []
+      const pools = new Set(
+        (details.dex ?? [])
+          .flatMap(({ pair, id, pool_manager }) => [pair, id, pool_manager])
+          .flatMap((address) => (address ? [comparable(address)] : [])),
+      )
       const topHolders = (details.holders ?? []).map((holder): TokenHolder => ({
         address: holder.address ?? holder.account ?? 'unknown',
+        isPool: pools.has(comparable(holder.address ?? holder.account ?? 'unknown')),
         tag: holder.tag || null,
         percent: toPercent(holder.percent),
         isContract: toFlag(holder.is_contract),

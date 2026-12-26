@@ -32,7 +32,7 @@ test('a coin gets name, figures and score from the server', async (t) => {
   assert.equal(coin.name, 'Acme Proofs')
   assert.equal(coin.symbol, 'ACME')
   assert.ok(coin.score.total > 0 && coin.score.total <= coin.score.dataPercent)
-  // Locked tokens cannot be sold.
+  // Locked tokens and those in a pool belong to no single seller.
   assert.equal(coin.figures.security.unlockedTopHoldersPercent, 30)
   assert.equal(coin.figures.market.marketCapUsd, 21_950_000)
   assert.equal(coin.figures.security.holderCount, 2059)
@@ -147,6 +147,16 @@ test('one project is listed once', async (t) => {
     ),
     /needs a website or an X account/,
   )
+})
+
+test('a long report of a search is accepted', async (t) => {
+  const { mcp } = await setup(t)
+  const rejected = Array.from({ length: 60 }, (_, index) => ({
+    name: `${index} ${'Several coins with the same reason, '.repeat(7)}`,
+    reason: 'Too little liquidity.',
+  }))
+  const sourcesFailed = [`GoPlus: ${'too many requests '.repeat(15)}`]
+  await mcp.call(TOOL.finishSearch, searchInput({ rejected, sourcesFailed }))
 })
 
 test('links must be web addresses', async (t) => {

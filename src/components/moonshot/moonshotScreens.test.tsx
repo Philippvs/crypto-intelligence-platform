@@ -113,6 +113,9 @@ describe('coin page', () => {
       expect(html).toContain(text)
     }
     const { score } = coinFixture()
+    expect(html).not.toContain('Limited to')
+    const capped = coinFixture({ score: { ...score, total: 50, isCapped: true } })
+    expect(renderToStaticMarkup(<CoinResearch coin={capped} />)).toContain('Limited to 50 points')
     const excluded = coinFixture({
       score: { ...score, total: null, exclusions: ['HIGH_SELL_TAX'] },
     })

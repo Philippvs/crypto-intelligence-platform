@@ -61,8 +61,8 @@ async function loadMarket(
 }
 
 function unlockedPercentOf(holders: readonly TokenHolder[]): number | null {
-  const known = holders.flatMap(({ percent, isLocked }) =>
-    percent === null ? [] : [isLocked === true ? 0 : percent],
+  const known = holders.flatMap(({ percent, isLocked, isPool }) =>
+    percent === null ? [] : [isLocked === true || isPool ? 0 : percent],
   )
   return known.length === 0 ? null : Number(known.reduce((a, b) => a + b, 0).toFixed(2))
 }
@@ -84,7 +84,7 @@ async function loadSecurity(sources: FigureSources, token: Token): Promise<Loade
         unlockedTopHoldersPercent: unlockedPercentOf(result.topHolders),
         creatorPercent: result.creatorPercent,
       },
-      ...(isPartial ? { problem: 'GoPlus has not finished its check yet.' } : {}),
+      ...(isPartial ? { problem: 'GoPlus could check only a part of this token.' } : {}),
     }
   } catch (error) {
     return { value: null, problem: `Security check failed: ${reasonOf(error)}` }

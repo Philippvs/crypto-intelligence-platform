@@ -42,17 +42,22 @@ export const saveCoinSchema = z.strictObject({
       fees30dUsd: fact('Fees that users paid in the last 30 days, in USD'),
       revenue30dUsd: fact('Part of the fees that the project or its holders kept, last 30 days'),
       activeUsers30d: fact('Real users in the last 30 days, without rewarded or automated ones'),
+      maxSupply: fact(
+        'Largest number of tokens that can ever exist, from the documentation of the project. Not the current supply. null also when there is no limit',
+      ),
     })
-    .describe('Used only where the server finds no figure of its own, and counted half'),
+    .describe(
+      'Fees, revenue and users are used only where the server finds no figure of its own, and count half. maxSupply can only lower the score',
+    ),
 })
 
 export const finishSearchSchema = z.strictObject({
-  summary: line(1500).describe('What you searched, what you found and what stood out'),
+  summary: line(3000).describe('What you searched, what you found and what stood out'),
   rejected: z
-    .array(z.strictObject({ name: line(120), reason: line(300), url: url.optional() }))
-    .max(30)
+    .array(z.strictObject({ name: line(300), reason: line(600), url: url.optional() }))
+    .max(60)
     .describe('Candidates you checked but did not save'),
-  sourcesFailed: z.array(line(120)).max(20).describe('Sources that did not answer'),
+  sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
 })
 
 export const markCoinSchema = coinIdSchema.extend({

@@ -39,7 +39,7 @@ const HalfReason: React.FunctionComponent<{ coin: MoonshotCoin; id: ScoreCriteri
 
 /** Shows how the fixed formula came to its result. */
 export const CoinScorePanel: React.FunctionComponent<{ coin: MoonshotCoin }> = ({ coin }) => {
-  const { total, dataPercent, exclusions, parts } = coin.score
+  const { total, dataPercent, exclusions, isCapped, parts } = coin.score
   return (
     <Panel aria-labelledby="score-title" sx={{ order: 3 }}>
       <Typography id="score-title" variant="h2">
@@ -52,6 +52,12 @@ export const CoinScorePanel: React.FunctionComponent<{ coin: MoonshotCoin }> = (
               <li key={exclusion}>{exclusionLabels[exclusion]}</li>
             ))}
           </PlainList>
+        </Alert>
+      ) : null}
+      {isCapped ? (
+        <Alert severity="warning" sx={{ my: 1 }}>
+          Limited to {total} points, because the largest holders own more than 80%. A few sellers
+          could crash the price.
         </Alert>
       ) : null}
       <Typography variant="body2" color="text.secondary">

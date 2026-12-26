@@ -23,6 +23,7 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
       total: 57,
       dataPercent: 78,
       exclusions: [],
+      isCapped: false,
       parts: {
         usage: {
           points: 11.1,

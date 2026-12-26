@@ -83,7 +83,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.saveCoin, {
     title: 'Save a Moonshot coin',
     description:
-      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD, HIGH_SELL_TAX above 10 percent), score.dataPercent says how much could be checked, and figures.problems what could not be loaded. Errors: VALIDATION if the token has no DEX pool, CONFLICT if the project is listed under another token, FORBIDDEN if the user hid the coin.',
+      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD, HIGH_SELL_TAX above 10 percent), score.isCapped means at most 50 points because the largest holders own more than 80 percent, score.dataPercent says how much could be checked, and figures.problems what could not be loaded. Errors: VALIDATION if the token has no DEX pool, CONFLICT if the project is listed under another token, FORBIDDEN if the user hid the coin.',
     schema: inputs.saveCoinSchema,
     writes: true,
     run: (input) => saveCoin(ctx, input),

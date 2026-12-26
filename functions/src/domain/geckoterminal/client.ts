@@ -3,6 +3,10 @@ import * as v from 'valibot'
 const BASE_URL = 'https://api.geckoterminal.com/api/v2/'
 const API_VERSION = '20230203'
 const REQUEST_TIMEOUT_MS = 10_000
+/** GeckoTerminal itself updates its answers only once per minute. */
+const CACHE_MS = 60_000
+const MAX_CACHED = 200
+const LIMIT_WAIT_MS = 20_000
 
 const numberText = v.nullish(v.string())
 const reference = v.object({ data: v.object({ id: v.string() }) })
@@ -120,10 +124,28 @@ const LIST_PATHS: Readonly<Record<PoolList, string>> = {
 }
 
 /**
- * Public API of GeckoTerminal; it needs no key but allows only about 10 calls per minute. So it
- * must be used without automatic retries, which would make a rate limit worse.
+ * Public API of GeckoTerminal; it needs no key but allows only about 10 calls per minute. So good
+ * answers are kept for a minute, and a used-up limit is tried again only once, after a pause:
+ * quick retries would make it worse.
  */
-export function createGeckoTerminalClient(fetchImpl: typeof fetch = fetch): GeckoTerminalClient {
+export function createGeckoTerminalClient(
+  fetchImpl: typeof fetch = fetch,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => number = Date.now,
+): GeckoTerminalClient {
+  const cache = new Map<string, { until: number; body: unknown }>()
+
+  async function send(url: URL): Promise<Response> {
+    try {
+      return await fetchImpl(url, {
+        headers: { Accept: `application/json;version=${API_VERSION}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
+    } catch {
+      throw new Error('GeckoTerminal could not be reached. Try again later.')
+    }
+  }
+
   /** Undefined for status 404. */
   async function getJson(
     path: readonly string[],
@@ -131,14 +153,13 @@ export function createGeckoTerminalClient(fetchImpl: typeof fetch = fetch): Geck
   ): Promise<unknown> {
     const url = new URL(path.map(encodeURIComponent).join('/'), BASE_URL)
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value)
-    let response: Response
-    try {
-      response = await fetchImpl(url, {
-        headers: { Accept: `application/json;version=${API_VERSION}` },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      })
-    } catch {
-      throw new Error('GeckoTerminal could not be reached. Try again later.')
+    const cached = cache.get(url.href)
+    if (cached !== undefined && cached.until > now()) return cached.body
+
+    let response = await send(url)
+    if (response.status === 429) {
+      await wait(LIMIT_WAIT_MS)
+      response = await send(url)
     }
     if (response.status === 404) return undefined
     if (response.status === 429) {
@@ -148,7 +169,12 @@ export function createGeckoTerminalClient(fetchImpl: typeof fetch = fetch): Geck
     }
     if (!response.ok) throw new Error(`GeckoTerminal answered with status ${response.status}`)
     // Broken JSON fails the schema check.
-    return response.json().catch(() => null)
+    const body: unknown = await response.json().catch(() => null)
+    if (body !== null) {
+      if (cache.size >= MAX_CACHED) cache.clear()
+      cache.set(url.href, { until: now() + CACHE_MS, body })
+    }
+    return body
   }
 
   function parse<Schema extends v.GenericSchema>(

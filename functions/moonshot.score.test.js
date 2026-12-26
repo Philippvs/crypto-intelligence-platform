@@ -10,7 +10,7 @@ const fact = (value) => ({ value, source: 'https://stats.example' })
 /** Every figure at its best. */
 function best() {
   return {
-    market: { liquidityUsd: 1_000_000, marketCapUsd: 5_000_000, fdvUsd: 5_000_000 },
+    market: { priceUsd: 5, liquidityUsd: 1_000_000, marketCapUsd: 5_000_000, fdvUsd: 5_000_000 },
     security: {
       critical: [],
       sellTaxPercent: 0,
@@ -135,6 +135,36 @@ test('a figure found by Grok counts half and never replaces a loaded one', () =>
   const loaded = scoreOf(change('usage', { fees30dUsd: 0 }), facts)
   assert.equal(criterion(loaded, 'usage', 'fees').points, 0)
   assert.equal(criterion(loaded, 'upside', 'feeMultiple').points, 0)
+})
+
+test('tokens that can still be created lower the score, never raise it', () => {
+  // One million tokens are in circulation.
+  const points = (value, circulatingPercent = 100) => {
+    const score = scoreOf(change('trading', { circulatingPercent }), {
+      ...NO_FACTS,
+      maxSupply: value === null ? null : fact(value),
+    })
+    return criterion(score, 'tokens', 'circulating').points
+  }
+  assert.equal(points(null), 7)
+  assert.equal(points(50_000_000), 0)
+  assert.equal(points(1_000_000 / 0.6), 3.5)
+  // A figure that is too small changes nothing.
+  assert.equal(points(10, 60), 3.5)
+  assert.equal(points(50_000_000, null), 0)
+})
+
+test('above 80 percent in few hands the total stops at 50', () => {
+  const holders = (unlockedTopHoldersPercent) =>
+    scoreOf(change('security', { unlockedTopHoldersPercent }), NO_FACTS)
+  assert.deepEqual([holders(80).total, holders(80).isCapped], [90, false])
+  assert.deepEqual([holders(80.1).total, holders(80.1).isCapped], [50, true])
+  // A lower total stays as it is.
+  const weak = scoreOf(
+    { ...unknown(), security: { ...best().security, unlockedTopHoldersPercent: 95 } },
+    NO_FACTS,
+  )
+  assert.deepEqual([weak.total, weak.isCapped], [3, false])
 })
 
 test('code of others counts half', () => {

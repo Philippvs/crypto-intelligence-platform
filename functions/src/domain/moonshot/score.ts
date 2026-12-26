@@ -13,10 +13,13 @@ import {
  * Increase this with every change of weights or scales, so that stored scores stay comparable.
  * The next refresh calculates all coins again.
  */
-export const SCORE_FORMULA = 1
+export const SCORE_FORMULA = 2
 
 export const MIN_LIQUIDITY_USD = 50_000
 export const MAX_SELL_TAX_PERCENT = 10
+/** Above this share a few sellers can crash the price, so the total is limited. */
+export const MAX_HOLDERS_PERCENT = 80
+export const CAPPED_TOTAL = 50
 /** Figures that an agent found, and code that cannot be assigned safely, count half. */
 const HALF = 0.5
 const MAX_FEE_MULTIPLE = 10_000
@@ -138,10 +141,22 @@ function rateUpside({ market, usage }: CoinFigures, facts: CoinFacts): ScoreCrit
   ]
 }
 
-function rateTokens({ security, trading }: CoinFigures): ScoreCriterion[] {
+/**
+ * GeckoTerminal compares only with tokens that exist today. Tokens that can still be created dilute
+ * the holders too, so the lower share counts.
+ */
+function circulatingPercentOf({ market, trading }: CoinFigures, facts: CoinFacts): number | null {
+  const known = trading?.circulatingPercent ?? null
+  const maxSupply = facts.maxSupply?.value ?? null
+  if (known === null || maxSupply === null || !market.marketCapUsd || !market.priceUsd) return known
+  return Math.min(known, percentOf(market.marketCapUsd / market.priceUsd, maxSupply) ?? known)
+}
+
+function rateTokens(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+  const { security } = figures
   return [
     rate('topHolders', SCALES.tokens.topHolders, security?.unlockedTopHoldersPercent ?? null),
-    rate('circulating', SCALES.tokens.circulating, trading?.circulatingPercent ?? null),
+    rate('circulating', SCALES.tokens.circulating, circulatingPercentOf(figures, facts)),
     rate('creator', SCALES.tokens.creator, security?.creatorPercent ?? null),
   ]
 }
@@ -185,7 +200,7 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
   const criteria: Record<ScorePart, ScoreCriterion[]> = {
     usage: rateUsage(figures, facts),
     upside: rateUpside(figures, facts),
-    tokens: rateTokens(figures),
+    tokens: rateTokens(figures, facts),
     development: rateDevelopment(figures),
     trading: rateTrading(figures),
   }
@@ -194,6 +209,9 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
     value === null ? 0 : maxPoints * (isHalf ? HALF : 1),
   )
   const exclusions = exclusionsOf(figures)
+  const total = Math.round(sum(all.map(({ points }) => points)))
+  const isConcentrated = (figures.security?.unlockedTopHoldersPercent ?? 0) > MAX_HOLDERS_PERCENT
+  const isCapped = exclusions.length === 0 && isConcentrated && total > CAPPED_TOTAL
   const partOf = (part: ScorePart) => ({
     points: round(sum(criteria[part].map(({ points }) => points))),
     maxPoints: sum(criteria[part].map(({ maxPoints }) => maxPoints)),
@@ -201,9 +219,10 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
   })
   return {
     formula: SCORE_FORMULA,
-    total: exclusions.length > 0 ? null : Math.round(sum(all.map(({ points }) => points))),
+    total: exclusions.length > 0 ? null : isCapped ? CAPPED_TOTAL : total,
     dataPercent: Math.round(sum(known)),
     exclusions,
+    isCapped,
     parts: {
       usage: partOf('usage'),
       upside: partOf('upside'),

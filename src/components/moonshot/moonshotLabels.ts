@@ -81,7 +81,7 @@ const criteria: Readonly<
         : `${value.toLocaleString('en-US', { maximumFractionDigits: 1 })} times`,
   },
   size: { label: 'Market cap', format: formatUsd },
-  topHolders: { label: 'Largest holders, without locked tokens', format: formatPercent },
+  topHolders: { label: 'Largest holders, without locked tokens and pools', format: formatPercent },
   circulating: { label: 'Tokens already in circulation', format: formatPercent },
   creator: { label: 'Creator owns', format: formatPercent },
   commits: { label: 'Code changes in 90 days', format: formatLimitedCount },

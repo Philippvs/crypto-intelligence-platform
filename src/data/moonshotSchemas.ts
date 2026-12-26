@@ -104,11 +104,14 @@ export const moonshotCoinSchema = v.object({
     fees30dUsd: factSchema,
     revenue30dUsd: factSchema,
     activeUsers30d: factSchema,
+    maxSupply: v.optional(factSchema),
   }),
   score: v.object({
     total: figure,
     dataPercent: v.number(),
     exclusions: v.array(exclusionSchema),
+    // Missing in scores of the first formula.
+    isCapped: v.optional(v.boolean(), false),
     parts: v.object({
       usage: partSchema,
       upside: partSchema,

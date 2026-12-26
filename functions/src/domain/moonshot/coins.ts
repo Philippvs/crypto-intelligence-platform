@@ -53,6 +53,7 @@ function normalizeFacts(facts: CoinFacts): CoinFacts {
     fees30dUsd: normalize(facts.fees30dUsd),
     revenue30dUsd: normalize(facts.revenue30dUsd),
     activeUsers30d: normalize(facts.activeUsers30d),
+    maxSupply: normalize(facts.maxSupply ?? null),
   }
 }
 
@@ -107,6 +108,7 @@ export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
         score: score.total,
         dataPercent: score.dataPercent,
         exclusions: score.exclusions,
+        isCapped: score.isCapped,
         reviewedAt,
       })),
     lastSearches: searches,

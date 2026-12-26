@@ -39,7 +39,7 @@ const CLEAN_EVM = {
   creator_percent: '0.4',
   holder_count: '2059',
   holders: [
-    { address: '0x1', tag: 'UniswapV3', percent: '0.2066', is_contract: 1, is_locked: 0 },
+    { address: '0xA1', tag: 'UniswapV3', percent: '0.2066', is_contract: 1, is_locked: 0 },
     { address: '0x2', tag: '', percent: '0.1', is_contract: 0, is_locked: 1 },
   ],
 }
@@ -66,10 +66,13 @@ function setup(body, status = 200) {
   const urls = []
   const service = createGoPlusService({
     now: () => new Date(NOW),
-    client: createGoPlusClient(async (url) => {
-      urls.push(String(url))
-      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
-    }),
+    client: createGoPlusClient(
+      async (url) => {
+        urls.push(String(url))
+        return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+      },
+      async () => {},
+    ),
   })
   return { service, urls }
 }
@@ -106,8 +109,22 @@ test('a clean EVM token has no findings, and shares become percent', async () =>
       holderCount: 2059,
       topHoldersPercent: 30.66,
       topHolders: [
-        { address: '0x1', tag: 'UniswapV3', percent: 20.66, isContract: true, isLocked: false },
-        { address: '0x2', tag: null, percent: 10, isContract: false, isLocked: true },
+        {
+          address: '0xA1',
+          tag: 'UniswapV3',
+          percent: 20.66,
+          isContract: true,
+          isLocked: false,
+          isPool: false,
+        },
+        {
+          address: '0x2',
+          tag: null,
+          percent: 10,
+          isContract: false,
+          isLocked: true,
+          isPool: false,
+        },
       ],
       isOnTrustList: false,
       centralizedExchanges: [],
@@ -194,7 +211,7 @@ test('Solana has its own checks', async () => {
   assert.equal(clean.isOnTrustList, true)
   assert.deepEqual([clean.critical, clean.warnings, clean.unknownChecks], [[], [], []])
   assert.deepEqual(clean.topHolders, [
-    { address: 'abc', tag: null, percent: 24.78, isContract: null, isLocked: false },
+    { address: 'abc', tag: null, percent: 24.78, isContract: null, isLocked: false, isPool: false },
   ])
   const risky = await check({
     ...CLEAN_SOLANA,
@@ -260,7 +277,10 @@ test('failures give a clear message', async () => {
   const cases = [
     [['x', 503], /answered with status 503/],
     [['<html>'], /unexpected answer/],
-    [[{ code: 4029, message: 'too many requests', result: null }], /code 4029: too many requests/],
+    [
+      [{ code: 4029, message: 'too many requests', result: null }],
+      /too many requests. Wait one minute/,
+    ],
     [[answer({ holders: 'x' })], /unexpected answer/],
   ]
   for (const [args, expected] of cases) {
@@ -270,4 +290,44 @@ test('failures give a clear message', async () => {
     client: createGoPlusClient(async () => Promise.reject(new TypeError('x'))),
   })
   await assert.rejects(() => offline.checkToken(input), /could not be reached/)
+})
+
+test('a partly readable contract still gives holders and pools', async () => {
+  // Real answer for tokens that are built into Base: code 3, message OK, no contract checks.
+  const { service } = setup({
+    code: 3,
+    message: 'OK',
+    result: {
+      [TOKEN.toLowerCase()]: {
+        buy_tax: '0',
+        holders: CLEAN_EVM.holders,
+        dex: [{ pair: '0xa1', pool_manager: null }],
+      },
+    },
+  })
+  const { isPartial, token } = await service.checkToken({ chain: 'base', contractAddress: TOKEN })
+  assert.equal(isPartial, true)
+  assert.ok(token.unknownChecks.length > 10)
+  assert.deepEqual(
+    token.topHolders.map(({ isPool }) => isPool),
+    [true, false],
+  )
+})
+
+test('too many requests are repeated after a pause', async () => {
+  const busy = { code: 4029, message: 'too many requests' }
+  const good = { code: 1, message: 'OK', result: { [TOKEN.toLowerCase()]: CLEAN_EVM } }
+  const run = async (...answers) => {
+    const waits = []
+    const client = createGoPlusClient(
+      async () => new Response(JSON.stringify(answers.shift())),
+      async (ms) => waits.push(ms),
+    )
+    const input = { chain: 'base', contractAddress: TOKEN }
+    return { waits, result: await createGoPlusService({ client }).checkToken(input) }
+  }
+  const { waits, result } = await run(busy, busy, good)
+  assert.equal(result.found, true)
+  assert.deepEqual(waits, [2_000, 6_000])
+  await assert.rejects(run(busy, busy, busy), /too many requests. Wait one minute/)
 })

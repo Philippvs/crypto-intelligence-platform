@@ -153,8 +153,9 @@ export const CLEAN_SECURITY = {
   holderCount: 2059,
   topHoldersPercent: 42.5,
   topHolders: [
-    { percent: 30, isLocked: null },
-    { percent: 12.5, isLocked: true },
+    { percent: 30, isLocked: null, isPool: false },
+    { percent: 8.5, isLocked: true, isPool: false },
+    { percent: 4, isLocked: false, isPool: true },
   ],
   creatorPercent: 0.2,
 }
@@ -247,7 +248,7 @@ export function coinInput(overrides = {}) {
     mainRisk: 'One customer pays most of the fees',
     links: { website: 'https://www.acme-proofs.example/', x: 'https://x.com/AcmeProofs' },
     sources: [{ title: 'Documentation', url: 'https://docs.acme-proofs.example/' }],
-    facts: { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null },
+    facts: { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null, maxSupply: null },
     ...overrides,
   }
 }
