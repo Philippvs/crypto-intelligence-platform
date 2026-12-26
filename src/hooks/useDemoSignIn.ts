@@ -3,14 +3,15 @@ import { signInWithEmailAndPassword } from 'firebase/auth'
 
 import { firebaseAuth } from '../firebase'
 
-export type SignInInput = {
+export type DemoSignInInput = {
   email: string
   password: string
 }
 
-export function useSignIn() {
+/** Password login for the seeded emulator account; production uses Google. */
+export function useDemoSignIn() {
   return useMutation({
-    mutationFn: async ({ email, password }: SignInInput) => {
+    mutationFn: async ({ email, password }: DemoSignInInput) => {
       const credential = await signInWithEmailAndPassword(firebaseAuth, email, password)
       return credential.user
     },

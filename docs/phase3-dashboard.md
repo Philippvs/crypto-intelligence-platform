@@ -13,7 +13,7 @@ Do **not** use `pnpm dev:local` if you want live Firestore analyses.
 
 ## Auth
 
-Sign in with Email/Password on `cryptointelligenceplatform`. Reads require `request.auth != null`.
+Sign in with Google on `cryptointelligenceplatform`. Reads require `request.auth != null`.
 
 ## URL
 

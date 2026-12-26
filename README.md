@@ -46,7 +46,7 @@ Starts emulators, seeds a demo user, and Vite:
 | App         | http://127.0.0.1:3100 |
 | Emulator UI | http://127.0.0.1:4100 |
 
-Demo login (after seed): `demo@example.com` / `password123`
+Demo login (after seed): `demo@example.com` / `password123` (emulators only; production uses Google sign-in)
 
 `pnpm seed` also **wipes** all paper-trading collections in the emulator, then seeds a small Paper ledger (open BTC limit, filled ETH position + fill, Paper exchange) for local UI/e2e.
 
@@ -140,7 +140,7 @@ Decisions need `role: 'admin'` in `users/{uid}`. The seeded demo user has it.
 
 ## New Firebase project checklist
 
-1. Create a Firebase project; enable Auth (Email/Password), Firestore, Storage, Functions.
+1. Create a Firebase project; enable Auth (Google), Firestore, Storage, Functions.
 2. Update `.firebaserc` and env vars.
 3. Deploy rules: `firebase deploy --only firestore:rules,storage`
 4. Deploy functions and hosting when ready.

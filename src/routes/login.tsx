@@ -17,7 +17,7 @@ const LoginRoute: React.FunctionComponent = () => {
 
   return (
     <LoginPage
-      showDemoHint={usesEmulators}
+      showDemoLogin={usesEmulators}
       onSuccess={() => {
         void navigate({ to: redirect && redirect.startsWith('/') ? redirect : '/' })
       }}

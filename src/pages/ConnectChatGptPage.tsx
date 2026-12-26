@@ -10,7 +10,7 @@ export type ConnectChatGptPageProps = {
   /** Request of ChatGPT as the server encoded it; null shows the guide. */
   request: string | null
   session: { loading: boolean; userId: string | null; email: string | null }
-  showDemoHint: boolean
+  showDemoLogin: boolean
   onHomeClick: () => void
   /** Leaves the app and returns to ChatGPT. */
   onAnswered: (redirectTo: string) => void
@@ -19,7 +19,7 @@ export type ConnectChatGptPageProps = {
 export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps> = ({
   request,
   session,
-  showDemoHint,
+  showDemoLogin,
   onHomeClick,
   onAnswered,
 }) => {
@@ -36,7 +36,7 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
             : 'ChatGPT wants to connect to this app. Sign in to continue.'}
         </Typography>
         <LoginPage
-          showDemoHint={showDemoHint}
+          showDemoLogin={showDemoLogin}
           onSuccess={() => undefined}
           onHomeClick={onHomeClick}
         />

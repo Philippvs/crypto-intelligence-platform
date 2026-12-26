@@ -1,36 +1,21 @@
 import type * as React from 'react'
-import { useState } from 'react'
-import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material'
+import { Button, Paper, Stack, Typography } from '@mui/material'
 
-import { useSignIn } from '../hooks/useSignIn'
+import { DemoSignInForm } from '../components/auth/DemoSignInForm'
+import { GoogleSignIn } from '../components/auth/GoogleSignIn'
 
 export type LoginPageProps = {
-  showDemoHint: boolean
+  /** Emulators only: show the seeded email/password login instead of Google. */
+  showDemoLogin: boolean
   onSuccess: () => void
   onHomeClick: () => void
 }
 
 export const LoginPage: React.FunctionComponent<LoginPageProps> = ({
-  showDemoHint,
+  showDemoLogin,
   onSuccess,
   onHomeClick,
 }) => {
-  const signIn = useSignIn()
-  const [email, setEmail] = useState(showDemoHint ? 'demo@example.com' : '')
-  const [password, setPassword] = useState(showDemoHint ? 'password123' : '')
-
-  const onSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    signIn.mutate(
-      { email, password },
-      {
-        onSuccess: () => {
-          onSuccess()
-        },
-      },
-    )
-  }
-
   return (
     <Paper
       elevation={0}
@@ -43,39 +28,15 @@ export const LoginPage: React.FunctionComponent<LoginPageProps> = ({
         borderRadius: 1,
       }}
     >
-      <Stack component="form" spacing={2} onSubmit={onSubmit}>
+      <Stack spacing={2}>
         <Typography variant="h1" sx={{ fontSize: '1.5rem' }}>
           Sign in
         </Typography>
-        {showDemoHint ? (
-          <Typography color="text.secondary" variant="body2">
-            Local demo: demo@example.com / password123 (after `pnpm seed` / `pnpm dev:local`)
-          </Typography>
-        ) : null}
-        <TextField
-          label="Email"
-          type="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-          fullWidth
-        />
-        <TextField
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-          fullWidth
-        />
-        {signIn.isError ? (
-          <Alert severity="error">
-            {signIn.error instanceof Error ? signIn.error.message : 'Sign-in failed'}
-          </Alert>
-        ) : null}
-        <Button type="submit" variant="contained" disabled={signIn.isPending}>
-          {signIn.isPending ? 'Signing in…' : 'Sign in'}
-        </Button>
+        {showDemoLogin ? (
+          <DemoSignInForm onSuccess={onSuccess} />
+        ) : (
+          <GoogleSignIn onSuccess={onSuccess} />
+        )}
         <Button type="button" onClick={onHomeClick}>
           Back home
         </Button>

@@ -20,7 +20,7 @@ const ConnectChatGptRoute: React.FunctionComponent = () => {
     <ConnectChatGptPage
       request={request ?? null}
       session={{ loading: isLoading, userId: user?.uid ?? null, email: user?.email ?? null }}
-      showDemoHint={usesEmulators}
+      showDemoLogin={usesEmulators}
       onHomeClick={() => {
         void navigate({ to: '/' })
       }}
