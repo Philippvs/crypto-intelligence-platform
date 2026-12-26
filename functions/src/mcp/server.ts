@@ -5,6 +5,7 @@ import type { AnalysisService } from '../domain/analyses/service'
 import type { CoinMarketCapService } from '../domain/coinmarketcap/service'
 import type { DefiLlamaService } from '../domain/defillama/service'
 import type { DexScreenerService } from '../domain/dexscreener/service'
+import type { GoPlusService } from '../domain/goplus/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
 import type { TelegramService } from '../domain/telegram/service'
@@ -14,6 +15,7 @@ import { getAppInfo } from './appInfo'
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
+  MCP_TOOL_CHECK_TOKEN_SECURITY,
   MCP_TOOL_COMPARE_ZONES_TO_MARKET,
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
@@ -37,6 +39,7 @@ export type McpServerDeps = {
   dexScreenerService: DexScreenerService
   coinMarketCapService: CoinMarketCapService
   defiLlamaService: DefiLlamaService
+  goPlusService: GoPlusService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -487,6 +490,27 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         return jsonToolResult(await deps.defiLlamaService.getProtocol(input))
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'DefiLlama failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_CHECK_TOKEN_SECURITY,
+    {
+      title: 'Check token security',
+      description:
+        'Checks one token with GoPlus Security: critical findings (for example it cannot be sold, or balances can be changed), warnings (for example mintable or pausable), buy, sell and transfer tax in percent, owner, creatorPercent, holderCount, topHolders with their share and centralized exchanges. No finding does NOT mean safe: fake tokens can have a clean contract, so also look at holderCount, creatorPercent and whether contractAddress is the official one. unknownChecks have no result and did not pass; for proxy contracts GoPlus skips most checks. Warnings are normal for some serious tokens, such as stablecoins; owner rights matter little if owner.status is NONE, and BRIDGE is the official bridge of the chain. topHoldersPercent includes exchanges, pools and locked tokens. null means unknown, not 0. isPartial true: call again after a minute. found false: GoPlus does not know the token. Read-only: to keep results in Moonshot Lab, save a source with type ON_CHAIN and use it for SECURITY findings, HOLDER_DISTRIBUTION and RISK observations.',
+      inputSchema: {
+        chain: z.string().trim().min(1).max(60).describe('For example ethereum, base or solana'),
+        contractAddress: z.string().trim().min(1).max(300),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.goPlusService.checkToken(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'GoPlus failed')
       }
     },
   )

@@ -21,7 +21,7 @@ App, signed-in admin ── callables ──────────────
 | Execution boundary | `functions/src/domain/execution/adapter.ts`       | Types only; there is no implementation          |
 | App                | `src/pages/Moonshot*`, `src/components/moonshot/` | Eight pages under `/moonshot`                   |
 
-The server never searches the web for Moonshot. The only exceptions are market figures: `search_dex_tokens` and `get_dex_token_market` read DEX Screener, `get_cmc_market` reads CoinMarketCap, `get_defi_protocol` reads DefiLlama. They store nothing (see [phase2-market.md](../phase2-market.md)). Grok does the rest with its own tools and reports which sources it reached. The list of places to search is in `functions/src/domain/moonshot/catalog.ts`.
+The server never searches the web for Moonshot. The only exceptions are market figures: `search_dex_tokens` and `get_dex_token_market` read DEX Screener, `get_cmc_market` reads CoinMarketCap, `get_defi_protocol` reads DefiLlama, `check_token_security` reads GoPlus Security. They store nothing (see [phase2-market.md](../phase2-market.md)). Grok does the rest with its own tools and reports which sources it reached. The list of places to search is in `functions/src/domain/moonshot/catalog.ts`.
 
 ## Agents
 

@@ -10,6 +10,7 @@
 | `search_dex_tokens`       | DEX Screener search by name, symbol or address                    |
 | `get_dex_token_market`    | DEX Screener price, liquidity and volume for one token on a chain |
 | `get_defi_protocol`       | DefiLlama TVL, fees, revenue and DEX volume                       |
+| `check_token_security`    | GoPlus contract risks, taxes, owner and holders                   |
 
 Optional `persist: true` appends a document to `marketSnapshots` (never overwrites).
 
@@ -39,3 +40,5 @@ firebase deploy --only functions:mcp --project cryptointelligenceplatform
 [Reference](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency/), [terms](https://coinmarketcap.com/legal/pro-api-terms-commercial/): a product that shows the data must name and link CoinMarketCap.
 
 DefiLlama (free API, no key): `GET https://api.llama.fi/protocols`, `/summary/fees/{slug}` and `/summary/dexs/{slug}`. [Reference](https://api-docs.defillama.com/), [terms](https://defillama.com/terms): personal, non-commercial use only.
+
+GoPlus Security (public API, no key): `GET https://api.gopluslabs.io/api/v1/token_security/{chainId}`, `/solana/token_security` and `/sui/token_security`. [Reference](https://docs.gopluslabs.io/reference/api-overview), [usage guidelines](https://www.gopluslabs.io/en/usage-guidelines): apps for others must say "Powered by GoPlus Security".

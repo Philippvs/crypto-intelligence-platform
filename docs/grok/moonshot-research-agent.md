@@ -56,6 +56,7 @@ You can take on specialist roles: start_moonshot_agent_run with agentId "technol
 For each point:
 a) save_moonshot_source with runId, projectId, type, url, retrievedAt, evidenceStatus and evidenceExcerpt or dataReference.
 b) save_moonshot_research_finding with runId, category, statement, classification, sentiment, confidence (0-1) and sourceIds.
+For SECURITY call check_token_security with chain and contractAddress for every token. Save a source with type ON_CHAIN and url https://gopluslabs.io/token-security, name every critical finding and warning, and store holderCount as market.holderCount. Name unknownChecks as gaps; a clean result is not an audit.
 For ADOPTION and VALUATION call get_defi_protocol with contractAddress, else with the exact name, and save its url as a source with type ON_CHAIN. Compare fees and revenue with the valuation. null or found false means unknown, not 0.
 Check project claims against independent sources: block explorers, repositories, market data, audits. If sources disagree, save both sides.
 If you cannot answer a category, save no finding for it. Name the gap in step 8.

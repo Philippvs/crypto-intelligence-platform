@@ -7,6 +7,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import {
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
+  MCP_TOOL_CHECK_TOKEN_SECURITY,
   MCP_TOOL_COMPARE_ZONES_TO_MARKET,
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
@@ -27,6 +28,12 @@ import { createMcpServer } from './lib/mcp/server.js'
 
 function createTestDeps() {
   return {
+    goPlusService: {
+      async checkToken(input) {
+        if (input.chain === 'near') throw new Error('GoPlus cannot check tokens on near')
+        return { found: true, input }
+      },
+    },
     defiLlamaService: {
       async getProtocol(input) {
         if (input.name === undefined) throw new Error('Give exactly one')
@@ -191,6 +198,7 @@ test('tools/list returns all tools', async () => {
     assert.deepEqual(
       names,
       [
+        MCP_TOOL_CHECK_TOKEN_SECURITY,
         MCP_TOOL_COMPARE_ZONES_TO_MARKET,
         MCP_TOOL_FETCH_ANALYST_VIDEOS,
         MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
@@ -315,6 +323,22 @@ test('get_defi_protocol passes on results and errors of the service', async () =
     const failed = await client.callTool({ name, arguments: {} })
     assert.equal(failed.isError, true)
     assert.match(failed.content[0].text, /exactly one/)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('check_token_security passes on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const name = MCP_TOOL_CHECK_TOKEN_SECURITY
+    const input = { chain: 'base', contractAddress: '0x1' }
+    const found = await client.callTool({ name, arguments: input })
+    assert.deepEqual(JSON.parse(found.content[0].text), { found: true, input })
+    const failed = await client.callTool({ name, arguments: { ...input, chain: 'near' } })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /cannot check tokens on near/)
   } finally {
     await client.close()
     await server.close()

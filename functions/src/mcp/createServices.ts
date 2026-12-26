@@ -6,6 +6,8 @@ import { createDefiLlamaClient } from '../domain/defillama/client'
 import { createDefiLlamaService } from '../domain/defillama/service'
 import { createDexScreenerClient } from '../domain/dexscreener/client'
 import { createDexScreenerService } from '../domain/dexscreener/service'
+import { createGoPlusClient } from '../domain/goplus/client'
+import { createGoPlusService } from '../domain/goplus/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
 import { createResilientFetch } from '../domain/market/resilientFetch'
@@ -90,6 +92,7 @@ export function createMcpServerDeps(
   return {
     youtubeService,
     defiLlamaService,
+    goPlusService: createGoPlusService({ client: createGoPlusClient(createResilientFetch()) }),
     coinMarketCapService: createCoinMarketCapService({
       client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
     }),

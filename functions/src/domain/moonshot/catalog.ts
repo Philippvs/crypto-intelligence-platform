@@ -24,6 +24,7 @@ export const DISCOVERY_SOURCES: readonly SourceProvider[] = [
   { id: 'dex-screener', name: 'DEX Screener', area: 'ON_CHAIN' },
   { id: 'geckoterminal', name: 'GeckoTerminal', area: 'ON_CHAIN' },
   { id: 'birdeye', name: 'Birdeye', area: 'ON_CHAIN' },
+  { id: 'goplus', name: 'GoPlus Security', area: 'ON_CHAIN' },
   { id: 'dune', name: 'Dune', area: 'ON_CHAIN' },
   { id: 'block-explorers', name: 'Block explorers', area: 'ON_CHAIN' },
   { id: 'coinmarketcap', name: 'CoinMarketCap', area: 'RESEARCH' },
