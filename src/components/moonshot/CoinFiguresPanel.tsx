@@ -142,6 +142,10 @@ export const CoinFiguresPanel: React.FunctionComponent<CoinFiguresPanelProps> = 
               facts={[
                 ['Fees in 30 days', formatUsd(usage.fees30dUsd)],
                 ['Revenue in 30 days', formatUsd(usage.revenue30dUsd)],
+                [
+                  'Income of token holders in 30 days',
+                  formatUsd(usage.holdersRevenue30dUsd ?? null),
+                ],
                 ['Money deposited', formatUsd(usage.tvlUsd)],
                 ['Deposits, 7 days', formatPercent(usage.tvlChange7dPercent)],
               ]}

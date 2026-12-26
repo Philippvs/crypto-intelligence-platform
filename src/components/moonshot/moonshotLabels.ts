@@ -1,4 +1,5 @@
 import type {
+  CapReason,
   CoinSegment,
   Exclusion,
   OpenPoint,
@@ -43,6 +44,12 @@ export function describeExclusion(exclusion: Exclusion, segment: CoinSegment): s
   }
 }
 
+export const capReasonLabels: Readonly<Record<CapReason, string>> = {
+  CONCENTRATED: 'The largest holders own more than 80%. A few sellers could crash the price.',
+  USAGE_COLLAPSED: 'Fees fell by more than half.',
+  NO_HOLDER_INCOME: 'DefiLlama counts no income for token holders, although users pay fees.',
+}
+
 export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
   EXCLUDED: 'It gets no score at the moment, see below.',
   PRICE_CONFLICT: 'Two sources show very different prices.',
@@ -51,11 +58,14 @@ export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
   NO_USAGE_FIGURE: 'No usage figure was found.',
   LITTLE_USAGE: 'Hardly anybody uses it yet, going by fees, deposits and users.',
   TOO_NEW: 'Users have paid fees on less than 30 days so far.',
-  USAGE_COLLAPSED: 'Fees fell to less than a fifth of the three months before.',
+  USAGE_COLLAPSED: 'Fees fell by more than half, compared with the three months before.',
   CONCENTRATED: 'The largest holders own more than 80%, and nobody could say who they are.',
   HOLDER_CONFLICT: 'The figures about the holders contradict each other.',
   NO_SECURITY_CHECK: 'The security check has no result.',
   LITTLE_DATA: 'Less than 60% of the points could be checked.',
+  NO_HOLDER_INCOME: 'Users pay fees, but DefiLlama counts nothing of it for token holders.',
+  NO_HOLDER_FIGURE: 'Nobody could say yet whether token holders get a part of the fees.',
+  LOW_SCORE: 'Less than 60 points.',
 }
 
 export const rejectCodeLabels: Readonly<Record<RejectCode, string>> = {
@@ -66,6 +76,7 @@ export const rejectCodeLabels: Readonly<Record<RejectCode, string>> = {
   TOO_SMALL: 'Too small',
   COPY_OR_WRAPPED: 'Copy or wrapped asset',
   USAGE_COLLAPSED: 'Usage collapsed',
+  TOO_WEAK: 'Too weak',
 }
 
 const CHAIN_NAMES: Readonly<Record<string, string>> = {
@@ -123,21 +134,24 @@ const criteria: Readonly<
   Record<ScoreCriterion['id'], { label: string; format: (value: number | null) => string }>
 > = {
   fees: { label: 'Fees in 30 days', format: formatUsd },
-  revenue: { label: 'Revenue in 30 days', format: formatUsd },
+  holderIncome: {
+    label: 'Yearly income of token holders, compared with the value of all tokens',
+    format: formatPercent,
+  },
   tvl: { label: 'Money deposited', format: formatUsd },
   users: { label: 'Active users in 30 days', format: formatCount },
   feesTrend: {
-    label: 'Fees, last month against the 3 before',
+    label: 'Fees, last month or week against the 3 months before',
     format: (value) => `${value !== null && value > 0 ? '+' : ''}${formatPercent(value)}`,
   },
   feeMultiple: {
-    label: 'Market cap compared with yearly fees',
+    label: 'Value of all tokens compared with yearly fees',
     format: (value) =>
       value === null
         ? NO_DATA
         : `${value.toLocaleString('en-US', { maximumFractionDigits: 1 })} times`,
   },
-  size: { label: 'Market cap', format: formatUsd },
+  size: { label: 'Value of all tokens', format: formatUsd },
   topHolders: { label: 'Largest holders, without locked tokens and pools', format: formatPercent },
   circulating: { label: 'Tokens already in circulation', format: formatPercent },
   creator: { label: 'Creator owns', format: formatPercent },

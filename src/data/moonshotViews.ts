@@ -1,6 +1,6 @@
 import type { CoinSegment, DataCheck, MoonshotCoin, MoonshotSearch } from './moonshotSchemas'
 
-export const coinLists = ['all', 'validated', 'watchlist', 'favorites', 'hidden'] as const
+export const coinLists = ['validated', 'watchlist', 'all', 'favorites', 'hidden'] as const
 export type CoinList = (typeof coinLists)[number]
 
 export const coinOrders = ['score', 'newest', 'marketCap'] as const

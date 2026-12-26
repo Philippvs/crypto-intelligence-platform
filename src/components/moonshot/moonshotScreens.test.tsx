@@ -222,7 +222,7 @@ it('names what speaks against a coin on the watchlist', () => {
   const html = renderToStaticMarkup(<CoinResearch coin={coin} />)
   expect(html).toContain('Two sources show very different market caps.')
   expect(html).toContain('Hardly anybody uses it yet')
-  expect(html).toContain('less than a fifth')
+  expect(html).toContain('by more than half')
   expect(html).toContain('own more than 80%')
   expect(html).toContain('The figures about the holders contradict each other.')
 })

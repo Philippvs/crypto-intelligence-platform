@@ -10,7 +10,7 @@ export const SCORE_PARTS = ['usage', 'upside', 'tokens', 'development', 'trading
 export type ScorePart = (typeof SCORE_PARTS)[number]
 export type CriterionId =
   | 'fees'
-  | 'revenue'
+  | 'holderIncome'
   | 'tvl'
   | 'users'
   | 'feesTrend'
@@ -35,6 +35,8 @@ export type ScoreCriterion = {
 }
 /** Reasons why a coin gets no score at all. */
 export type Exclusion = 'CRITICAL_SECURITY' | 'LOW_LIQUIDITY' | 'HIGH_SELL_TAX'
+/** Reasons why a coin gets at most `CAPPED_TOTAL` points, however good the rest is. */
+export type CapReason = 'CONCENTRATED' | 'USAGE_COLLAPSED' | 'NO_HOLDER_INCOME'
 /** Calculated in `score.ts`, never given by an agent. */
 export type CoinScore = {
   formula: number
@@ -43,8 +45,10 @@ export type CoinScore = {
   /** How much of the 100 points could be checked. The total is never higher. */
   dataPercent: number
   exclusions: Exclusion[]
-  /** True when the total was lowered because few holders own almost everything. */
+  /** True when `capReasons` lowered the total. */
   isCapped: boolean
+  /** Missing in scores of the formulas 1 to 3, which knew only `CONCENTRATED`. */
+  capReasons?: CapReason[]
   parts: Record<ScorePart, { points: number; maxPoints: number; criteria: ScoreCriterion[] }>
 }
 
@@ -54,6 +58,8 @@ export type CoinFacts = {
   fees30dUsd: ResearchedFact | null
   revenue30dUsd: ResearchedFact | null
   activeUsers30d: ResearchedFact | null
+  /** Paid to token holders or spent on buybacks. Missing in research from before formula 4. */
+  holdersRevenue30dUsd?: ResearchedFact | null
   /** Shows how many tokens are still to come. Missing in research from before 26 December 2026. */
   maxSupply?: ResearchedFact | null
 }
@@ -83,6 +89,9 @@ export type OpenPoint =
   | 'HOLDER_CONFLICT'
   | 'NO_SECURITY_CHECK'
   | 'LITTLE_DATA'
+  | 'NO_HOLDER_INCOME'
+  | 'NO_HOLDER_FIGURE'
+  | 'LOW_SCORE'
 
 export type OtherChainMarket = TokenAddress & {
   /** Can cover only the tokens on that chain. Missing in older figures. */
@@ -139,6 +148,8 @@ export type CoinUsage = {
   /** Days on which users paid fees. Missing in older figures. */
   feeDays?: number | null
   revenue30dUsd: number | null
+  /** Part of the fees that reaches token holders, also through buybacks. Missing in older figures. */
+  holdersRevenue30dUsd?: number | null
 }
 
 /** Only used to check the market cap of DEX Screener. */
@@ -265,6 +276,7 @@ export const REJECT_CODES = [
   'TOO_SMALL',
   'COPY_OR_WRAPPED',
   'USAGE_COLLAPSED',
+  'TOO_WEAK',
 ] as const
 export type RejectCode = (typeof REJECT_CODES)[number]
 export type RejectedCandidate = {

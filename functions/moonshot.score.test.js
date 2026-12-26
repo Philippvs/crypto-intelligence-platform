@@ -21,10 +21,10 @@ function best() {
     },
     usage: {
       tvlUsd: 50_000_000,
-      fees7dUsd: 400_000,
+      fees7dUsd: 250_000,
       fees30dUsd: 1_000_000,
       feesAverageMonthBeforeUsd: 500_000,
-      revenue30dUsd: 500_000,
+      holdersRevenue30dUsd: 500_000,
     },
     trading: { uniqueTraders24h: 500, circulatingPercent: 100 },
     development: {
@@ -86,7 +86,7 @@ test('bad figures give 0 points but count as data', () => {
         fees7dUsd: 0,
         fees30dUsd: 100,
         feesAverageMonthBeforeUsd: 1000,
-        revenue30dUsd: 0,
+        holdersRevenue30dUsd: 0,
       },
       trading: { uniqueTraders24h: 0, circulatingPercent: 5 },
       development: {
@@ -122,7 +122,13 @@ test('the trend compares the last month with the 90 days before', () => {
   assert.deepEqual(trend(1_000_000), [0, 2.5])
   assert.deepEqual(trend(2_000_000), [-50, 0])
   assert.deepEqual(trend(500_000), [100, 5])
-  // A good week does not replace the comparison.
+  // A bad week counts at once, a good one does not make up for a bad month.
+  const week = (fees7dUsd) =>
+    criterion(scoreOf(change('usage', { fees7dUsd }), NO_FACTS), 'usage', 'feesTrend').value
+  assert.equal(week(70_000), -40)
+  assert.equal(week(900_000), 100)
+  assert.equal(week(null), 100)
+  // Without a month before there is nothing to compare with.
   assert.deepEqual(trend(null), [null, 0])
   assert.deepEqual(trend(undefined), [null, 0])
   assert.deepEqual(trend(0), [null, 0])
@@ -132,7 +138,8 @@ test('a disputed market cap gives no points and is no data', () => {
   const score = scoreOf({ ...best(), hasMarketCapConflict: true }, NO_FACTS)
   assert.equal(score.parts.upside.points, 0)
   assert.equal(criterion(score, 'trading', 'liquidityShare').value, null)
-  assert.deepEqual([score.total, score.dataPercent], [70, 70])
+  // Room to grow, income of the holders and share of the liquidity all need the value.
+  assert.deepEqual([score.total, score.dataPercent], [62, 62])
 })
 
 test('disputed holders are unknown, not bad', () => {
@@ -158,7 +165,7 @@ test('each rule can exclude a coin alone', () => {
 test('a figure found by Grok counts half and never replaces a loaded one', () => {
   const facts = {
     fees30dUsd: fact(1_000_000),
-    revenue30dUsd: fact(500_000),
+    holdersRevenue30dUsd: fact(500_000),
     activeUsers30d: fact(50_000),
   }
   const { parts } = scoreOf({ ...best(), usage: null }, facts)
@@ -166,7 +173,7 @@ test('a figure found by Grok counts half and never replaces a loaded one', () =>
     parts.usage.criteria.map(({ id, points, isHalf }) => [id, points, isHalf]),
     [
       ['fees', 6, true],
-      ['revenue', 4, true],
+      ['holderIncome', 4, true],
       ['users', 2.5, true],
       ['feesTrend', 0, false],
     ],
@@ -206,6 +213,43 @@ test('above 80 percent in few hands the total stops at 50', () => {
     NO_FACTS,
   )
   assert.deepEqual([weak.total, weak.isCapped], [3, false])
+})
+
+test('collapsed usage and nothing for token holders stop the total at 50', () => {
+  const rated = (usage) => {
+    const { total, isCapped, capReasons } = scoreOf(change('usage', usage), NO_FACTS)
+    return [total, isCapped, capReasons]
+  }
+  // The month is fine, but the last week shows the fall.
+  assert.deepEqual(rated({ fees7dUsd: 58_000 }), [50, true, ['USAGE_COLLAPSED']])
+  assert.equal(rated({ fees7dUsd: 58_400 })[1], false)
+  assert.deepEqual(rated({ holdersRevenue30dUsd: 0 }), [50, true, ['NO_HOLDER_INCOME']])
+  // Unknown is not nothing: it costs the points, but there is no limit.
+  assert.deepEqual(rated({ holdersRevenue30dUsd: null }), [92, false, []])
+})
+
+test('a found figure never replaces nothing for token holders', () => {
+  const facts = { ...NO_FACTS, holdersRevenue30dUsd: fact(500_000) }
+  const score = scoreOf(change('usage', { holdersRevenue30dUsd: 0 }), facts)
+  assert.equal(criterion(score, 'usage', 'holderIncome').points, 0)
+  assert.deepEqual(score.capReasons, ['NO_HOLDER_INCOME'])
+})
+
+test('the value of all tokens counts, not only of those in circulation', () => {
+  const multiple = (market, maxSupply = null) =>
+    criterion(
+      scoreOf(change('market', market), {
+        ...NO_FACTS,
+        maxSupply: maxSupply === null ? null : fact(maxSupply),
+      }),
+      'upside',
+      'size',
+    ).value
+  assert.equal(multiple({ fdvUsd: 40_000_000 }), 40_000_000)
+  // Without that value the largest supply helps, here at 5 USD per token.
+  assert.equal(multiple({ fdvUsd: null }, 10_000_000), 50_000_000)
+  assert.equal(multiple({ fdvUsd: null }, 10), 5_000_000)
+  assert.equal(multiple({ fdvUsd: null }), 5_000_000)
 })
 
 test('code of others counts half', () => {

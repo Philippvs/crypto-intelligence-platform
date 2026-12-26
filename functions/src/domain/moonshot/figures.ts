@@ -200,9 +200,7 @@ async function loadUsage(
     const { asOf, protocol } = answer
     if (protocol === null) return { value: null }
     const last = previous?.url === protocol.url ? previous : null
-    const failed = protocol.failedMetrics.filter(
-      (metric) => metric === 'fees' || metric === 'revenue',
-    )
+    const failed = protocol.failedMetrics.filter((metric) => metric !== 'dexVolume')
     const isBridge = BRIDGES.includes(protocol.category ?? '')
     const problems = [
       ...(failed.length > 0
@@ -216,7 +214,8 @@ async function loadUsage(
           ]
         : []),
     ]
-    const hasFailed = (metric: 'fees' | 'revenue'): boolean => failed.includes(metric)
+    const hasFailed = (metric: 'fees' | 'revenue' | 'holdersRevenue'): boolean =>
+      failed.includes(metric)
     return {
       ...(problems.length > 0 ? { problem: problems.join(' ') } : {}),
       value: {
@@ -233,6 +232,10 @@ async function loadUsage(
         feeDays: (hasFailed('fees') ? last?.feeDays : protocol.fees?.activeDays) ?? null,
         revenue30dUsd:
           (hasFailed('revenue') ? last?.revenue30dUsd : protocol.revenue?.last30dUsd) ?? null,
+        holdersRevenue30dUsd:
+          (hasFailed('holdersRevenue')
+            ? last?.holdersRevenue30dUsd
+            : protocol.holdersRevenue?.last30dUsd) ?? null,
       },
     }
   } catch (error) {

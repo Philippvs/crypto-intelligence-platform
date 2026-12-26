@@ -38,7 +38,7 @@ test('a coin gets name, figures and score from the server', async (t) => {
   assert.equal(coin.figures.security.unlockedTopHoldersPercent, 30)
   assert.equal(coin.figures.market.marketCapUsd, 21_950_000)
   assert.equal(coin.figures.security.holderCount, 2059)
-  assert.equal(coin.figures.usage.fees30dUsd, 14_200)
+  assert.equal(coin.figures.usage.fees30dUsd, 1_420_000)
   assert.equal(coin.figures.usage.revenue30dUsd, null)
   assert.deepEqual(coin.figures.problems, [])
   assert.equal((await ctx.store.getCoin(coin.id)).mark, 'NONE')
@@ -81,7 +81,7 @@ test('missing security and usage figures are named, not hidden', async (t) => {
   assert.equal(unknown.figures.market.marketCapUsd, null)
 
   sources.failing.add('goPlus').add('defiLlama').add('geckoTerminal')
-  const { figures } = (await save()).coin
+  const { figures } = (await save(withUsers())).coin
   assert.equal(figures.security, null)
   assert.equal(figures.trading, null)
   assert.equal(figures.problems.length, 3)
@@ -271,7 +271,7 @@ test('the score follows the figures, not the research', async (t) => {
   assert.deepEqual(again.score, first.score)
 
   tokens[ACME].market.priceUsd = 0.6
-  tokens[ACME].usage.fees = { last7dUsd: 200_000, last30dUsd: 800_000 }
+  tokens[ACME].usage.tvlUsd = 40_000_000
   advance(DAY)
   await refreshAllCoins(ctx)
   const better = await ctx.store.getCoin(first.id)
@@ -339,6 +339,9 @@ test('GitHub is asked every 3 days, and at once for a new link', async (t) => {
   assert.match(moved.figures.problems[0], /no public code/)
 })
 
+/** Enough usage for the list, although no source of the server knows any. */
+const withUsers = (overrides = {}) => coinInput({ facts: otherCoinInput().facts, ...overrides })
+
 /* Figures that contradict or are missing */
 
 test('a metric that DefiLlama could not load keeps its last value', async (t) => {
@@ -348,8 +351,8 @@ test('a metric that DefiLlama could not load keeps its last value', async (t) =>
   tokens[ACME].usage = { ...usage, fees: null, failedMetrics: ['fees'] }
   await refreshAllCoins(ctx)
   const kept = await ctx.store.getCoin(id)
-  assert.equal(kept.figures.usage.fees30dUsd, 14_200)
-  assert.equal(kept.figures.usage.fees7dUsd, 3500)
+  assert.equal(kept.figures.usage.fees30dUsd, 1_420_000)
+  assert.equal(kept.figures.usage.fees7dUsd, 350_000)
   assert.deepEqual(kept.score, score)
   assert.match(kept.figures.problems[0], /DefiLlama could not load fees/)
 
@@ -402,6 +405,8 @@ test('pools and labelled contracts are not counted as single holders', async (t)
 
 test('liquidity and usage count on all chains of a token', async (t) => {
   const { save, ctx, tokens, sources } = await setup(t)
+  // A listed coin stays, even if it gets too weak for a new one.
+  await save()
   const usage = { ...tokens[ACME].usage, symbol: 'ACME' }
   delete tokens[ACME].usage
   tokens[ACME].market.liquidityUsd = 30_000
@@ -418,7 +423,7 @@ test('liquidity and usage count on all chains of a token', async (t) => {
   const { id, figures, score } = (await save(coinInput({ otherAddresses }))).coin
   assert.equal(figures.market.liquidityUsd, 70_000)
   assert.deepEqual(score.exclusions, [])
-  assert.equal(figures.usage.fees30dUsd, 14_200)
+  assert.equal(figures.usage.fees30dUsd, 1_420_000)
 
   // A source that is busy must not push the coin below the limit.
   const { getTokenMarket } = sources.dexScreener
@@ -454,7 +459,7 @@ test('another token does not lend its liquidity or usage', async (t) => {
     revenue: null,
   }
   const otherAddresses = [{ chain: 'arbitrum', contractAddress: OTHER }]
-  const { figures } = (await save(coinInput({ otherAddresses }))).coin
+  const { figures } = (await save(withUsers({ otherAddresses }))).coin
   assert.equal(figures.market.liquidityUsd, 3_640_000)
   assert.equal(figures.usage, null)
   assert.match(figures.problems.join(), /not the same token/)
@@ -466,13 +471,19 @@ test('a coin with product, usage and enough data is validated', async (t) => {
   const { save } = await setup(t)
   const { coin } = await save()
   assert.deepEqual([coin.stage, coin.openPoints], ['VALIDATED', []])
+  assert.ok(coin.score.total >= 60)
 })
 
-test('a promising coin with gaps goes to the watchlist and says what is open', async (t) => {
+test('a coin with real usage but gaps goes to the watchlist and says what is open', async (t) => {
   const { save, mcp, advance } = await setup(t)
   const { coin } = await save(otherCoinInput())
   assert.equal(coin.stage, 'WATCHLIST')
-  assert.deepEqual(coin.openPoints, ['NO_USAGE_FIGURE', 'NO_SECURITY_CHECK', 'LITTLE_DATA'])
+  assert.deepEqual(coin.openPoints, [
+    'NO_SECURITY_CHECK',
+    'LITTLE_DATA',
+    'NO_HOLDER_FIGURE',
+    'LOW_SCORE',
+  ])
   const isDue = async () => (await mcp.call(TOOL.listCoins)).coins[0].isDue
   assert.equal(await isDue(), false)
   advance(7 * DAY)
@@ -502,19 +513,22 @@ test('new figures move a coin between watchlist and validated', async (t) => {
 
 test('little, collapsed or concentrated usage keeps a coin on the watchlist', async (t) => {
   const { save, tokens } = await setup(t)
+  // A listed coin stays, even if it gets too weak for a new one.
+  await save()
   const { usage } = tokens[ACME]
-  const openPoints = async () => (await save()).coin.openPoints
+  const openPoints = async () =>
+    (await save()).coin.openPoints.filter((point) => point !== 'LOW_SCORE')
   const fees = (last30dUsd, averageMonthBeforeUsd) => ({
     ...usage,
-    fees: { last7dUsd: 1, last30dUsd, averageMonthBeforeUsd },
+    fees: { last7dUsd: null, last30dUsd, averageMonthBeforeUsd },
   })
   tokens[ACME].usage = fees(9999, null)
   assert.deepEqual(await openPoints(), ['LITTLE_USAGE'])
   tokens[ACME].usage = { ...fees(9999, null), tvlUsd: 100_000 }
   assert.deepEqual(await openPoints(), [])
-  tokens[ACME].usage = fees(19_999, 100_000)
+  tokens[ACME].usage = fees(49_999, 100_000)
   assert.deepEqual(await openPoints(), ['USAGE_COLLAPSED'])
-  tokens[ACME].usage = fees(20_000, 100_000)
+  tokens[ACME].usage = fees(50_000, 100_000)
   assert.deepEqual(await openPoints(), [])
 
   const [holder] = CLEAN_SECURITY.topHolders
@@ -543,12 +557,12 @@ test('usage under an address that nobody named is pointed out, not counted', asy
   const address = 'solana:7Zhxshgt7Ft6pHFYMrHE1epWdWre7sJ1Af1GhEUnitas'
   delete tokens[ACME].usage
   tokens.elsewhere = { usage: { ...usage, name, symbol: 'ACME', address } }
-  const { figures } = (await save()).coin
+  const { figures } = (await save(withUsers())).coin
   assert.equal(figures.usage, null)
   assert.match(figures.problems.join(), /DefiLlama.*solana:7Zhx.*otherAddresses/)
 
   tokens.elsewhere.usage.symbol = 'OTHR'
-  assert.doesNotMatch((await save()).coin.figures.problems.join(), /DefiLlama/)
+  assert.doesNotMatch((await save(withUsers())).coin.figures.problems.join(), /DefiLlama/)
 })
 
 test('the same CoinGecko id proves that another address is the same token', async (t) => {
@@ -559,8 +573,8 @@ test('the same CoinGecko id proves that another address is the same token', asyn
   const more = { name, symbol: 'ACME', address, slug: 'acme', coinGeckoId: 'acme-proofs' }
   tokens.elsewhere = { usage: { ...usage, ...more } }
   tokens[ACME].coinGeckoId = 'acme-proofs'
-  const { figures } = (await save()).coin
-  assert.equal(figures.usage.fees30dUsd, 14_200)
+  const { figures } = (await save(withUsers())).coin
+  assert.equal(figures.usage.fees30dUsd, 1_420_000)
   assert.doesNotMatch(figures.problems.join(), /DefiLlama/)
 
   // Another id, or none on both sides, proves nothing.
@@ -568,26 +582,25 @@ test('the same CoinGecko id proves that another address is the same token', asyn
   delete others[ACME].usage
   others.elsewhere = tokens.elsewhere
   others[ACME].coinGeckoId = 'acme-copy'
-  assert.equal((await saveNew()).coin.figures.usage, null)
+  assert.equal((await saveNew(withUsers())).coin.figures.usage, null)
   others[ACME].coinGeckoId = null
   others.elsewhere = { usage: { ...usage, ...more, coinGeckoId: null } }
-  assert.equal((await saveNew()).coin.figures.usage, null)
+  assert.equal((await saveNew(withUsers())).coin.figures.usage, null)
 
   // A busy source must not hide the hint.
   sources.geckoTerminal.getTokenProfile = async () => Promise.reject(new Error('busy'))
-  assert.match((await save()).coin.figures.problems.join(), /otherAddresses/)
+  assert.match((await save(withUsers())).coin.figures.problems.join(), /otherAddresses/)
 })
 
 test('users found by Grok can show usage', async (t) => {
-  const { save, tokens } = await setup(t)
+  const { mcp, save, tokens } = await setup(t)
   delete tokens[ACME].usage
-  const openPoints = async (value) => {
+  const withCount = (value) => {
     const activeUsers30d = { value, source: 'https://stats.acme-proofs.example/' }
-    const facts = { ...coinInput().facts, activeUsers30d }
-    return (await save(coinInput({ facts }))).coin.openPoints
+    return coinInput({ facts: { ...coinInput().facts, activeUsers30d } })
   }
-  assert.ok((await openPoints(499)).includes('LITTLE_USAGE'))
-  assert.ok(!(await openPoints(500)).includes('LITTLE_USAGE'))
+  assert.match(await mcp.callError(TOOL.saveCoin, withCount(499)), /Too weak.*LITTLE_USAGE/)
+  assert.ok(!(await save(withCount(500))).coin.openPoints.includes('LITTLE_USAGE'))
 })
 
 test('a market cap that another source contradicts is named and not scored', async (t) => {
@@ -619,6 +632,8 @@ test('a market cap that another source contradicts is named and not scored', asy
 
 test('money in a bridge is no usage', async (t) => {
   const { save, tokens } = await setup(t)
+  // A listed coin stays, even if it gets too weak for a new one.
+  await save()
   const usage = { ...tokens[ACME].usage, fees: null, tvlUsd: 400_000 }
   for (const category of ['Canonical Bridge', 'Bridge']) {
     tokens[ACME].usage = { ...usage, category }
@@ -633,14 +648,16 @@ test('money in a bridge is no usage', async (t) => {
 
 test('fewer holders than traders of one day is a contradiction', async (t) => {
   const { save, tokens } = await setup(t)
+  // A listed coin stays, even if it gets too weak for a new one.
+  await save()
   const [holder] = CLEAN_SECURITY.topHolders
   const security = { ...CLEAN_SECURITY, topHolders: [{ ...holder, percent: 100 }] }
   tokens[ACME].security = { ...security, holderCount: 179 }
   const disputed = (await save()).coin
-  assert.deepEqual(disputed.openPoints, ['HOLDER_CONFLICT', 'LITTLE_DATA'])
+  assert.deepEqual(disputed.openPoints, ['HOLDER_CONFLICT', 'LOW_SCORE'])
   assert.match(disputed.figures.problems.join(), /179 holders.*180 traders/)
   tokens[ACME].security = { ...security, holderCount: 180 }
-  assert.deepEqual((await save()).coin.openPoints, ['CONCENTRATED'])
+  assert.deepEqual((await save()).coin.openPoints, ['CONCENTRATED', 'LOW_SCORE'])
 })
 
 test('usage is found under the address of a chain outside of EVM', async (t) => {
@@ -684,11 +701,41 @@ test('a coin from before the watchlist can still be refreshed', async (t) => {
   assert.deepEqual((await ctx.store.getCoin(coin.id)).openPoints, ['NO_PRODUCT_PROOF'])
 })
 
-test('a new coin needs at least one positive sign', async (t) => {
-  const { mcp, ctx } = await setup(t)
-  const message = await mcp.callError(TOOL.saveCoin, otherCoinInput({ productUrl: null }))
-  assert.match(message, /VALIDATION.*positive sign/)
+test('a new coin that is too weak is refused, a listed one stays', async (t) => {
+  const { mcp, save, ctx, tokens } = await setup(t)
+  const { usage, security } = tokens[ACME]
+  const [holder] = CLEAN_SECURITY.topHolders
+  for (const [reason, changes] of [
+    ['EXCLUDED', { security: { ...security, sellTaxPercent: 25 } }],
+    ['NO_USAGE_FIGURE', { usage: undefined }],
+    ['LITTLE_USAGE', { usage: { ...usage, fees: { last30dUsd: 9999 } } }],
+    [
+      'USAGE_COLLAPSED',
+      {
+        usage: {
+          ...usage,
+          fees: { ...usage.fees, last7dUsd: 1000, averageMonthBeforeUsd: 1_000_000 },
+        },
+      },
+    ],
+    [
+      'CONCENTRATED.*0xa1 \\(81 percent\\).*holderLabels',
+      { security: { ...security, topHolders: [{ ...holder, percent: 81 }] } },
+    ],
+    ['NO_HOLDER_INCOME', { usage: { ...usage, holdersRevenue: { last30dUsd: 0 } } }],
+  ]) {
+    Object.assign(tokens[ACME], { usage, security }, changes)
+    const message = await mcp.callError(TOOL.saveCoin, coinInput())
+    assert.match(message, new RegExp(`VALIDATION.*Too weak.*${reason}.*TOO_WEAK`))
+  }
   assert.deepEqual(await ctx.store.listCoins(), [])
+
+  Object.assign(tokens[ACME], { usage, security })
+  await save()
+  tokens[ACME].usage = { ...usage, holdersRevenue: { last30dUsd: 0 } }
+  const { coin } = await save()
+  assert.equal(coin.stage, 'WATCHLIST')
+  assert.ok(coin.openPoints.includes('NO_HOLDER_INCOME'))
 })
 
 test('a rejection names tokens by address and ends after a while', async (t) => {

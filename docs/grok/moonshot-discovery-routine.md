@@ -6,7 +6,7 @@ The daily routine for small caps, below 100 million USD market cap. Larger coins
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.9.0-segments`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.10.0-best-only`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -28,12 +28,13 @@ RULES
 - You collect facts. The server calculates the score with a fixed formula; you cannot give points, and you never state your own.
 - Missing data is not bad data. Unknown, bad and contradictory are three different things: say which one it is.
 - Chain and contract address identify a token. Never rely on name or symbol, they are copied often.
-- Finding nothing new is a good result, but do not drop a promising project because a figure is missing.
+- The user wants only the very best coins. Most days should end without a new one, and that is a good result. Never save a coin to have something to show.
+- A good product is not enough: the token itself must profit from it. Look for a share of the fees, or for buybacks that really happened. Announcements and rewards in newly created tokens do not count.
 
 STEP 1: LOAD WHAT IS THERE
 Call list_moonshot_coins.
 - mark HIDDEN: the user does not want this coin. Never save it again.
-- stage VALIDATED: checked well enough. stage WATCHLIST: interesting, and openPoints names what is missing. isDue true: check it again today, see step 5.
+- stage VALIDATED: checked well enough. stage WATCHLIST: real usage, and openPoints names what is missing. isDue true: check it again today, see step 5.
 - openCandidates: earlier searches left them without a decision. Check them first in step 3.
 - dataWarnings: the server found a contradiction in the figures of these coins. Check each one again like a due coin in step 5. If the address on DefiLlama belongs to the project according to its official site, put it into otherAddresses.
 - rejectedTokens: skip these chains and addresses. The server removes them from the list when it is time for a new check.
@@ -51,21 +52,21 @@ STEP 3: CHECK EACH CANDIDATE
 Copy the contract address from the official site or a block explorer. Many tokens copy the name of another one, and a copy can even show more liquidity.
 - get_dex_token_market: trades today, normally with at least 50,000 USD liquidity on all chains together and a market cap below 100 million USD. Many tokens trade on several chains: take the chain with the most liquidity as chain and contractAddress, and put the others into otherAddresses. Never judge liquidity or volume by one chain alone.
 - check_token_security: a critical finding means that the coin gets no score, so it cannot be validated. The same goes for a tax on selling above 10 percent and for less than 50,000 USD liquidity. A finding can be wrong for a well-known project: reject as CONFIRMED_SCAM only with proof. No finding does not mean safe: look at holderCount, topHolders and creatorPercent. unknownChecks did not pass.
-- get_defi_protocol: TVL, fees and revenue. Look up the contract address first. If it is not found, look up the name and read otherMatches: DefiLlama often lists a project under a longer name and only with its address on another chain. If symbol and official site fit, put that chain and address into otherAddresses; otherwise the server cannot find the usage. Say "not listed" only after both. Money in a bridge is no usage. Compare last30dUsd with averageMonthBeforeUsd, an average month within the 90 days before, and state the change in thesis. A good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
+- get_defi_protocol: TVL, fees, revenue and holdersRevenue, the part for token holders. holdersRevenue 0 while users pay fees means that the coin is refused; null means that DefiLlama does not know it, so look in the documentation. Look up the contract address first. If it is not found, look up the name and read otherMatches: DefiLlama often lists a project under a longer name and only with its address on another chain. If symbol and official site fit, put that chain and address into otherAddresses; otherwise the server cannot find the usage. Say "not listed" only after both. Money in a bridge is no usage. Compare last30dUsd with averageMonthBeforeUsd, an average month within the 90 days before, and state the change in thesis. A fall by more than half, in the month or at the pace of the last week, means that the coin is refused. A good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
 - get_token_profile: links to the official site, trust score and holders.
 - get_dex_price_history: only for coins you want to save. A price that already rose many times leaves less room to grow; a steady fall needs a reason.
 - GitHub: copy the link from the official site into links.github; the server then checks the code itself. Call get_github_activity if you doubt that the code is their own. No public code is unknown, not bad.
 - get_cmc_market: circulating supply and total volume. Call it once per coin. If its market cap differs from DEX Screener by more than a factor of 2, look in the documentation for the circulating supply and say in thesis which figure is more likely.
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Then decide:
-- Save it if the valuation leaves room to grow and there is at least one positive sign: a working product, usage, or active development. The server alone decides between VALIDATED and WATCHLIST; it wants real usage, fees on at least 30 days, no collapse, no contradiction and no few unknown holders with almost everything. A coin on the watchlist is a good result.
-- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 50,000 USD liquidity on all chains together), TOO_LARGE (market cap of the circulating tokens above 100 million USD; if DEX Screener shows the same figure for market cap and FDV, it may count all tokens, so compare it with get_cmc_market or list_growing_protocols, and if they disagree do not use this code), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than 80 percent within months and did not recover).
-- No reason to reject: not listed on DefiLlama, no fees known, little revenue, no public code, a price that rose, few traders on one chain, many tokens in contracts. Write such points into mainRisk or thesis.
+- Save it only if all of this is true: a working product, at least 10,000 USD fees in 30 days, 100,000 USD deposits or 500 users, fees that did not fall by half, a low value of ALL tokens compared with yearly fees, and a token that gets a part of the income or whose share you still have to clear up. The server refuses a new coin that is too weak and names the reasons. It alone decides between VALIDATED (at least 60 points and nothing open) and WATCHLIST.
+- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 50,000 USD liquidity on all chains together), TOO_LARGE (market cap of the circulating tokens above 100 million USD; if DEX Screener shows the same figure for market cap and FDV, it may count all tokens, so compare it with get_cmc_market or list_growing_protocols, and if they disagree do not use this code), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than half within months and did not recover), TOO_WEAK (only if save_moonshot_coin refused the coin as too weak; use the page with the weak figure as url).
+- No proof against a coin: not listed on DefiLlama, no public code, a price that rose, few traders on one chain, many tokens in contracts. Write such points into mainRisk or thesis.
 - No decision yet, because time or a fact is missing? Put it into openCandidates in step 6. Never drop an interesting candidate silently.
 - Use the same measure for every coin, also for those you like.
 
 STEP 4: SAVE
-Call save_moonshot_coin for each coin you decided to save, at most 15 new ones per run, the most promising first. Any others go into openCandidates.
+Call save_moonshot_coin for each coin you decided to save, at most 3 new ones per run, only the best. Others that are just as strong go into openCandidates.
 - chain and contractAddress, and otherAddresses for the same token on other chains.
 - productUrl: the page on which people use the product today, for example the app, the game or the download. Open it first. A home page counts only if the product runs on that page itself. null if you found none.
 - If figures.problems in the answer says that DefiLlama lists the project under another address, check that address on the official site, put it into otherAddresses and save again.
@@ -75,8 +76,9 @@ Call save_moonshot_coin for each coin you decided to save, at most 15 new ones p
 - mainRisk: the single biggest risk, honestly and in one short sentence of at most 200 characters.
 - links: website, x, github, docs. At least website or x. A missing github link costs points, so look for it on the official site.
 - sources: the pages you opened and used.
-- facts: each with value and source, or null. maxSupply is the largest number of tokens that can ever exist, from the documentation; always look for it, and never send the current supply instead. fees30dUsd, revenue30dUsd and activeUsers30d: the server uses them only where it finds no figure itself, and counts them half. Their source must show exactly this figure for the last 30 days. Never estimate, never convert a total into a month, and leave out rewarded or automated users.
+- facts: each with value and source, or null. maxSupply is the largest number of tokens that can ever exist, from the documentation; always look for it, and never send the current supply instead. holdersRevenue30dUsd is the money that token holders really received in the last 30 days, or that was spent on buybacks. fees30dUsd, revenue30dUsd, holdersRevenue30dUsd and activeUsers30d: the server uses them only where it finds no figure itself, and counts them half. Their source must show exactly this figure for the last 30 days. Never estimate, never convert a total into a month, and leave out rewarded or automated users.
 Do not send price, market cap or other figures as fields: the server loads them. Read score in the answer. If exclusions is not empty or isCapped is true, name that reason in mainRisk and save the coin again. figures.problems names figures that contradict each other or could not be loaded; do not repeat them as facts.
+- VALIDATION "Too weak for the list": follow the message. Try again only with a new address, label or sourced fact, never with a better sounding text.
 - CONFLICT: the project is already listed. Update that coin instead.
 - FORBIDDEN: the user hid it. Skip it.
 

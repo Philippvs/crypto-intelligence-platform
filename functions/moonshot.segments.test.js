@@ -100,11 +100,13 @@ test('a move is no warning about the score', async (t) => {
 test('mid caps have to show more', async (t) => {
   const { save, setCap, tokens } = await setup(t)
   setCap(300_000_000)
+  // A listed coin stays when it gets weaker.
+  await save(coinInput(MID))
   const { usage } = tokens[ACME]
-  tokens[ACME].usage = { ...usage, fees: { last7dUsd: 20_000, last30dUsd: 99_999 } }
-  assert.deepEqual((await save(coinInput(MID))).coin.openPoints, ['LITTLE_USAGE'])
-  tokens[ACME].usage = { ...usage, fees: { last7dUsd: 20_000, last30dUsd: 100_000 } }
-  assert.deepEqual((await save(coinInput(MID))).coin.openPoints, [])
+  tokens[ACME].usage = { ...usage, fees: { last7dUsd: 25_000, last30dUsd: 99_999 } }
+  assert.deepEqual((await save(coinInput(MID))).coin.openPoints, ['LITTLE_USAGE', 'LOW_SCORE'])
+  tokens[ACME].usage = { ...usage, fees: { last7dUsd: 25_000, last30dUsd: 100_000 } }
+  assert.deepEqual((await save(coinInput(MID))).coin.openPoints, ['LOW_SCORE'])
   tokens[ACME].market.liquidityUsd = 499_999
   assert.deepEqual((await save(coinInput(MID))).coin.score.exclusions, ['LOW_LIQUIDITY'])
 })

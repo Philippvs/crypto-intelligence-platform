@@ -1,9 +1,11 @@
 import {
   SCORE_PARTS,
+  type CapReason,
   type CoinFacts,
   type CoinFigures,
   type CoinScore,
   type CoinSegment,
+  type CoinUsage,
   type CriterionId,
   type Exclusion,
   type ScoreCriterion,
@@ -15,11 +17,14 @@ import { SEGMENT_RULES } from './segments'
  * Increase this with every change of weights or scales, so that stored scores stay comparable.
  * The next refresh calculates all coins again.
  */
-export const SCORE_FORMULA = 3
+export const SCORE_FORMULA = 4
 
 export const MAX_SELL_TAX_PERCENT = 10
-/** Above this share a few sellers can crash the price, so the total is limited. */
+/** Above this share a few sellers can crash the price. */
 export const MAX_HOLDERS_PERCENT = 80
+/** Fees fell by more than this, compared with an average month of the 90 days before. */
+export const COLLAPSED_FEES_PERCENT = -50
+/** Some problems must not be made up for by good figures elsewhere. */
 export const CAPPED_TOTAL = 50
 /** Figures that an agent found, and code that cannot be assigned safely, count half. */
 const HALF = 0.5
@@ -36,7 +41,7 @@ type Scales = Record<ScorePart, Partial<Record<CriterionId, Scale>>>
 const SMALL_CAP_SCALES = {
   usage: {
     fees: { max: 12, zero: 10_000, full: 1_000_000, steps: 'log' },
-    revenue: { max: 8, zero: 5_000, full: 500_000, steps: 'log' },
+    holderIncome: { max: 8, zero: 1, full: 20, steps: 'log' },
     tvl: { max: 5, zero: 100_000, full: 50_000_000, steps: 'log' },
     feesTrend: { max: 5, zero: -50, full: 50, steps: 'linear' },
   },
@@ -66,7 +71,6 @@ const MID_CAP_SCALES = {
   usage: {
     ...SMALL_CAP_SCALES.usage,
     fees: { max: 12, zero: 100_000, full: 10_000_000, steps: 'log' },
-    revenue: { max: 8, zero: 50_000, full: 5_000_000, steps: 'log' },
     tvl: { max: 5, zero: 5_000_000, full: 500_000_000, steps: 'log' },
   },
   upside: {
@@ -130,29 +134,62 @@ function exclusionsOf({ market, security }: CoinFigures, segment: CoinSegment): 
   return exclusions
 }
 
-function rateUsage(
-  { usage }: CoinFigures,
+/** The slower of the last month and the last week counts, so that a fresh fall shows at once. */
+export function feesChangePercentOf(usage: CoinUsage | null): number | null {
+  const month = usage?.fees30dUsd ?? null
+  const before = usage?.feesAverageMonthBeforeUsd ?? null
+  if (month === null || !before) return null
+  const week = usage?.fees7dUsd ?? null
+  const pace = week === null ? month : Math.min(month, (week / 7) * 30)
+  return (pace / before - 1) * 100
+}
+
+export function hasCollapsed({ usage }: CoinFigures): boolean {
+  const change = feesChangePercentOf(usage)
+  return change !== null && change < COLLAPSED_FEES_PERCENT
+}
+
+/** Users pay, but DefiLlama counts nothing of it for token holders. Unknown is not the same. */
+export function paysHoldersNothing({ usage }: CoinFigures): boolean {
+  return (usage?.fees30dUsd ?? 0) > 0 && usage?.holdersRevenue30dUsd === 0
+}
+
+export function holdersRevenueOf({ usage }: CoinFigures, facts: CoinFacts): number | null {
+  return usage?.holdersRevenue30dUsd ?? facts.holdersRevenue30dUsd?.value ?? null
+}
+
+/** What all tokens are worth, because tokens that come later take their share of every growth. */
+function dilutedValueOf(
+  { market, hasMarketCapConflict }: CoinFigures,
   facts: CoinFacts,
-  segment: CoinSegment,
-): ScoreCriterion[] {
+): number | null {
+  if (hasMarketCapConflict === true) return null
+  const maxSupply = facts.maxSupply?.value ?? null
+  const diluted =
+    market.fdvUsd ?? (maxSupply === null || !market.priceUsd ? null : maxSupply * market.priceUsd)
+  if (diluted === null || market.marketCapUsd === null) return diluted ?? market.marketCapUsd
+  return Math.max(diluted, market.marketCapUsd)
+}
+
+function rateUsage(figures: CoinFigures, facts: CoinFacts, segment: CoinSegment): ScoreCriterion[] {
+  const { usage } = figures
   const scales = SCALES[segment].usage
   const fees = usage?.fees30dUsd ?? null
-  const revenue = usage?.revenue30dUsd ?? null
-  const before = usage?.feesAverageMonthBeforeUsd ?? null
-  const trend = fees === null || !before ? null : (fees / before - 1) * 100
+  const holdersRevenue = holdersRevenueOf(figures, facts)
+  const yearly = holdersRevenue === null ? null : (holdersRevenue / 30) * DAYS_PER_YEAR
   const tvl = rate('tvl', scales.tvl, usage?.tvlUsd ?? null)
   const users = rate('users', USER_SCALES[segment], facts.activeUsers30d?.value ?? null, true)
   const useUsers = users.value !== null && (tvl.value === null || users.points > tvl.points)
   return [
     rate('fees', scales.fees, fees ?? facts.fees30dUsd?.value ?? null, fees === null),
     rate(
-      'revenue',
-      scales.revenue,
-      revenue ?? facts.revenue30dUsd?.value ?? null,
-      revenue === null,
+      'holderIncome',
+      scales.holderIncome,
+      percentOf(yearly, dilutedValueOf(figures, facts)),
+      (usage?.holdersRevenue30dUsd ?? null) === null,
     ),
     useUsers ? users : tvl,
-    rate('feesTrend', scales.feesTrend, trend),
+    rate('feesTrend', scales.feesTrend, feesChangePercentOf(usage)),
   ]
 }
 
@@ -167,7 +204,7 @@ function rateUpside(
 ): ScoreCriterion[] {
   const scales = SCALES[segment].upside
   const { usage } = figures
-  const valuation = valuationOf(figures)
+  const valuation = dilutedValueOf(figures, facts)
   const loaded = usage?.fees30dUsd ?? null
   const fees = loaded ?? facts.fees30dUsd?.value ?? null
   const yearly = fees === null ? null : (fees / 30) * DAYS_PER_YEAR
@@ -269,8 +306,13 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts, segment: CoinSeg
   )
   const exclusions = exclusionsOf(figures, segment)
   const total = Math.round(sum(all.map(({ points }) => points)))
-  const isConcentrated = hasFewOwners(figures)
-  const isCapped = exclusions.length === 0 && isConcentrated && total > CAPPED_TOTAL
+  const caps: [CapReason, boolean][] = [
+    ['CONCENTRATED', hasFewOwners(figures)],
+    ['USAGE_COLLAPSED', hasCollapsed(figures)],
+    ['NO_HOLDER_INCOME', paysHoldersNothing(figures)],
+  ]
+  const capReasons = caps.flatMap(([reason, applies]) => (applies ? [reason] : []))
+  const isCapped = exclusions.length === 0 && capReasons.length > 0 && total > CAPPED_TOTAL
   const partOf = (part: ScorePart) => ({
     points: round(sum(criteria[part].map(({ points }) => points))),
     maxPoints: sum(criteria[part].map(({ maxPoints }) => maxPoints)),
@@ -282,6 +324,7 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts, segment: CoinSeg
     dataPercent: Math.round(sum(known)),
     exclusions,
     isCapped,
+    capReasons,
     parts: {
       usage: partOf('usage'),
       upside: partOf('upside'),

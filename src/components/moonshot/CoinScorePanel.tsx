@@ -3,7 +3,12 @@ import { Alert, LinearProgress, Link, Typography } from '@mui/material'
 
 import { scoreParts, type MoonshotCoin, type ScoreCriterion } from '../../data/moonshotSchemas'
 import { CriterionList, Panel, PlainList, ScoreRow } from './moonshot.styles'
-import { describeCriterion, describeExclusion, scorePartLabels } from './moonshotLabels'
+import {
+  capReasonLabels,
+  describeCriterion,
+  describeExclusion,
+  scorePartLabels,
+} from './moonshotLabels'
 
 const CODE_CRITERIA: readonly ScoreCriterion['id'][] = ['commits', 'contributors', 'releaseAge']
 
@@ -12,13 +17,14 @@ const HalfReason: React.FunctionComponent<{ coin: MoonshotCoin; id: ScoreCriteri
   coin,
   id,
 }) => {
-  const { fees30dUsd, revenue30dUsd, activeUsers30d } = coin.facts
+  const { fees30dUsd, holdersRevenue30dUsd = null, activeUsers30d } = coin.facts
   if (CODE_CRITERIA.includes(id)) {
     return coin.figures.development?.isFork === true
       ? 'Counts half: the code is a copy of another project.'
       : 'Counts half: GitHub does not name this project.'
   }
-  const fact = id === 'users' ? activeUsers30d : id === 'revenue' ? revenue30dUsd : fees30dUsd
+  const fact =
+    id === 'users' ? activeUsers30d : id === 'holderIncome' ? holdersRevenue30dUsd : fees30dUsd
   return (
     <>
       Counts half: found by Grok
@@ -39,7 +45,7 @@ const HalfReason: React.FunctionComponent<{ coin: MoonshotCoin; id: ScoreCriteri
 
 /** Shows how the fixed formula came to its result. */
 export const CoinScorePanel: React.FunctionComponent<{ coin: MoonshotCoin }> = ({ coin }) => {
-  const { total, dataPercent, exclusions, isCapped, parts } = coin.score
+  const { total, dataPercent, exclusions, isCapped, capReasons, parts } = coin.score
   return (
     <Panel aria-labelledby="score-title" sx={{ order: 3 }}>
       <Typography id="score-title" variant="h2">
@@ -56,8 +62,7 @@ export const CoinScorePanel: React.FunctionComponent<{ coin: MoonshotCoin }> = (
       ) : null}
       {isCapped ? (
         <Alert severity="warning" sx={{ my: 1 }}>
-          Limited to {total} points, because the largest holders own more than 80%. A few sellers
-          could crash the price.
+          Limited to {total} points: {capReasons.map((reason) => capReasonLabels[reason]).join(' ')}
         </Alert>
       ) : null}
       <Typography variant="body2" color="text.secondary">

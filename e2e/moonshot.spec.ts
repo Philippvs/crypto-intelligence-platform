@@ -54,15 +54,13 @@ test.describe('moonshot lab @smoke', () => {
   test('the list sorts, filters and remembers both in the address', async ({ page }) => {
     await signInAsDemo(page)
     await page.getByRole('banner').getByRole('button', { name: 'Moonshot Lab' }).click()
-    await expect(coinNames(page)).toHaveText(['Harbor Yield', 'Quietmail', 'Gridlane'])
+    await expect(coinNames(page)).toHaveText(['Harbor Yield'])
     await expect(page.getByText('Quietmail is new.')).toBeVisible()
     await page.getByText('Checked and rejected (2)').click()
     await expect(page.getByText('Fees fell by 94 % in three months.')).toBeVisible()
     await page.getByText('Left for the next search (1)').click()
     await expect(page.getByText(/Lanternfish on Base/)).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Validated (1)' }).click()
-    await expect(coinNames(page)).toHaveText(['Harbor Yield'])
     await page.getByRole('tab', { name: 'Watchlist (2)' }).click()
     await expect(coinNames(page)).toHaveText(['Quietmail', 'Gridlane'])
     await expect(page).toHaveURL(/list=watchlist/)
@@ -95,19 +93,18 @@ test.describe('moonshot lab @smoke', () => {
     await expect(page.getByText('Quietmail is new.')).toHaveCount(0)
     await expect(page.getByText('1 coin, nothing unusual')).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Validated (1)' }).click()
+    await expect(page.getByRole('tab', { name: 'Validated (1)' })).toBeVisible()
     await row(page, 'Meridian Rail')
       .getByRole('button', { name: 'Meridian Rail', exact: true })
       .click()
     await expect(page.getByText('At least $500,000 liquidity')).toBeVisible()
     await page.getByRole('button', { name: '← All coins' }).click()
     await expect(page).toHaveURL(/segment=MID_CAP/)
-    await expect(page).toHaveURL(/list=validated/)
   })
 
   test('favorites and hidden coins', async ({ page }) => {
     await signInAsDemo(page)
-    await page.goto('/moonshot')
+    await page.goto('/moonshot?list=all')
     await row(page, 'Quietmail').getByRole('button', { name: 'Favorite Quietmail' }).click()
     await expect(page.getByRole('tab', { name: 'Favorites (2)' })).toBeVisible()
     await row(page, 'Gridlane').getByRole('button', { name: 'Hide Gridlane' }).click()
@@ -172,13 +169,13 @@ test.describe('moonshot lab @smoke', () => {
       check.getByRole('listitem').filter({ hasText: 'No critical security finding' }),
     ).toContainText('Not met')
     await page.goto(`/moonshot/coins/${ids.HRBR}`)
-    await expect(check.getByText('10 of 10 requirements met')).toBeVisible()
+    await expect(check.getByText('12 of 12 requirements met')).toBeVisible()
     await expect(check.getByRole('list', { name: 'Speaks for it' })).toBeVisible()
   })
 
   test('a security problem is easy to see', async ({ page }) => {
     await signInAsDemo(page)
-    await page.goto('/moonshot')
+    await page.goto('/moonshot?list=all')
     await expect(row(page, 'Gridlane').getByText('Critical security finding')).toBeVisible()
     await page.goto(`/moonshot/coins/${ids.GRID}`)
     await expect(page.getByRole('region', { name: 'Security' }).getByRole('alert')).toContainText(
@@ -197,7 +194,7 @@ test.describe('moonshot lab @smoke', () => {
       expect(await callFunction(request, 'other@example.com', name, data), name).toBe(403)
     }
     await signInAsOther(page)
-    await page.goto('/moonshot')
+    await page.goto('/moonshot?list=all')
     await expect(row(page, 'Quietmail')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Hide Quietmail' })).toHaveCount(0)
   })

@@ -82,12 +82,15 @@ export const saveCoinSchema = z.strictObject({
       fees30dUsd: fact('Fees that users paid in the last 30 days, in USD'),
       revenue30dUsd: fact('Part of the fees that the project or its holders kept, last 30 days'),
       activeUsers30d: fact('Real users in the last 30 days, without rewarded or automated ones'),
+      holdersRevenue30dUsd: fact(
+        'Money that token holders really received in the last 30 days, or that was spent on buybacks. No announcements, and no rewards in newly created tokens',
+      ).default(null),
       maxSupply: fact(
         'Largest number of tokens that can ever exist, from the documentation of the project. Not the current supply. null also when there is no limit',
       ),
     })
     .describe(
-      'Fees, revenue and users are used only where the server finds no figure of its own, and count half. maxSupply can only lower the score',
+      'Fees, revenue, users and holdersRevenue30dUsd are used only where the server finds no figure of its own, and count half. maxSupply can only lower the score',
     ),
 })
 
@@ -108,7 +111,7 @@ export const finishSearchSchema = z.strictObject({
     )
     .max(60)
     .describe(
-      'Only candidates with a proven reason. TOO_LARGE needs a market cap of circulating tokens above the range of your group (100 million USD for SMALL_CAP, 1 billion USD for MID_CAP), not the value of all tokens. TOO_SMALL is only for MID_CAP: below 100 million USD. Missing data is no reason: save such a coin, the server puts it on the watchlist',
+      'Only candidates with a proven reason. TOO_LARGE needs a market cap of circulating tokens above the range of your group (100 million USD for SMALL_CAP, 1 billion USD for MID_CAP), not the value of all tokens. TOO_SMALL is only for MID_CAP: below 100 million USD. TOO_WEAK is only for coins that save_moonshot_coin refused as too weak. A source that failed is no reason: use openCandidates',
     ),
   sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
   openCandidates: z

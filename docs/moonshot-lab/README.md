@@ -49,26 +49,29 @@ Each group has its own Grok routine and its own list in the app. The rules are i
 
 The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with every new figure again. No agent can set it.
 
-| Stage     | Meaning                                                                                                                                   |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Validated | None of the open points below. It means checked well enough, not a recommendation to buy                                                  |
-| Watchlist | At least one positive sign (product, usage or code changes), but something is open. `openPoints` names it. Grok checks again after 7 days |
-| Rejected  | Never stored as a coin, only in the report of the search, with a code, a proof, and chain and contract address                            |
+| Stage     | Meaning                                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| Validated | None of the open points below. It means checked well enough, not a recommendation to buy                       |
+| Watchlist | Real usage, but something is open. `openPoints` names it. Grok checks again after 7 days                       |
+| Rejected  | Never stored as a coin, only in the report of the search, with a code, a proof, and chain and contract address |
 
-| Open point            | Why the coin is not validated                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| `EXCLUDED`            | It gets no score, see below                                                               |
-| `PRICE_CONFLICT`      | DEX Screener and GeckoTerminal differ by more than a factor of 2                          |
-| `MARKET_CAP_CONFLICT` | The market cap is disputed, see above                                                     |
-| `NO_PRODUCT_PROOF`    | No product page                                                                           |
-| `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                 |
-| `LITTLE_USAGE`        | Less usage than the group needs, see above                                                |
-| `TOO_NEW`             | DefiLlama shows fees on less than 30 days                                                 |
-| `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before     |
-| `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders |
-| `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                              |
-| `NO_SECURITY_CHECK`   | GoPlus has no result                                                                      |
-| `LITTLE_DATA`         | Less than 60 % of the points could be checked                                             |
+| Open point            | Why the coin is not validated                                                                                                     |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `EXCLUDED`            | It gets no score, see below                                                                                                       |
+| `PRICE_CONFLICT`      | DEX Screener and GeckoTerminal differ by more than a factor of 2                                                                  |
+| `MARKET_CAP_CONFLICT` | The market cap is disputed, see above                                                                                             |
+| `NO_PRODUCT_PROOF`    | No product page                                                                                                                   |
+| `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                                                         |
+| `LITTLE_USAGE`        | Less usage than the group needs, see above                                                                                        |
+| `TOO_NEW`             | DefiLlama shows fees on less than 30 days                                                                                         |
+| `USAGE_COLLAPSED`     | Fees fell by more than half: the last 30 days, or the pace of the last 7 days, against an average month within the 90 days before |
+| `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders                                         |
+| `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                                                                      |
+| `NO_SECURITY_CHECK`   | GoPlus has no result                                                                                                              |
+| `LITTLE_DATA`         | Less than 60 % of the points could be checked                                                                                     |
+| `NO_HOLDER_INCOME`    | Users pay fees, but DefiLlama counts 0 for token holders                                                                          |
+| `NO_HOLDER_FIGURE`    | Nobody knows whether token holders get a part                                                                                     |
+| `LOW_SCORE`           | Less than 60 points                                                                                                               |
 
 | Code              | Checked again after |
 | ----------------- | ------------------- |
@@ -79,8 +82,11 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `TOO_LARGE`       | 30 days             |
 | `TOO_SMALL`       | 30 days             |
 | `USAGE_COLLAPSED` | 30 days             |
+| `TOO_WEAK`        | 30 days             |
 
-- **There is no code for missing data.** Such a coin belongs on the watchlist.
+- **Only strong coins get in.** The server refuses a new coin with `EXCLUDED`, `NO_USAGE_FIGURE`, `LITTLE_USAGE`, `USAGE_COLLAPSED`, `CONCENTRATED` or `NO_HOLDER_INCOME`. A listed coin that gets weaker stays on the watchlist.
+- **The app opens with the validated coins.** Watchlist and all coins are one click away.
+- **A source that failed is no reason to reject.** Such a coin goes into `openCandidates`.
 - **Search for growth:** `list_growing_protocols` goes through all projects on DefiLlama. It lists those with a token, at least 10,000 USD fees in 30 days, 25 % more than in the 30 days before, a last week that kept 70 % of that pace, and a market cap below 100 million USD or unknown. The routine for mid caps asks for another range. It only finds candidates; the rules above decide.
 - **Candidates without a decision** are stored with the report (`openCandidates`). Grok gets them back for 14 days, until it saves or rejects them.
 - Only the last 180 searches are read, so "never" lasts about three months with two searches per day.
@@ -95,38 +101,40 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 
 The limits for small caps:
 
-| Part         | Points | Criterion                                        | Points | No points at | All points at |
-| ------------ | -----: | ------------------------------------------------ | -----: | ------------ | ------------- |
-| Usage        |     30 | Fees in 30 days                                  |     12 | 10,000 USD   | 1 million USD |
-|              |        | Revenue in 30 days                               |      8 | 5,000 USD    | 500,000 USD   |
-|              |        | Money deposited                                  |      5 | 100,000 USD  | 50 million    |
-|              |        | or active users in 30 days                       |      5 | 500          | 50,000        |
-|              |        | Fees in 30 days against an average month before  |      5 | -50 %        | +50 %         |
-| Room to grow |     25 | Market cap compared with yearly fees             |     15 | 100 times    | 5 times       |
-|              |        | Market cap                                       |     10 | 100 million  | 5 million     |
-| Token owners |     20 | Largest holders, without locked tokens and pools |     10 | 70 %         | 20 %          |
-|              |        | Tokens already in circulation                    |      7 | 30 %         | 90 %          |
-|              |        | Share of the creator                             |      3 | 10 %         | 0 %           |
-| Development  |     15 | Code changes in 90 days                          |      6 | 1            | 100           |
-|              |        | Developers, if the code still changes            |      6 | 1            | 10            |
-|              |        | Age of the latest release                        |      3 | 365 days     | 60 days       |
-| Trading      |     10 | Liquidity compared with market cap               |      5 | 1 %          | 10 %          |
-|              |        | Traders in 24 hours, busiest pool                |      5 | 20           | 500           |
+| Part         | Points | Criterion                                                                                    | Points | No points at | All points at |
+| ------------ | -----: | -------------------------------------------------------------------------------------------- | -----: | ------------ | ------------- |
+| Usage        |     30 | Fees in 30 days                                                                              |     12 | 10,000 USD   | 1 million USD |
+|              |        | Yearly income of token holders, compared with the value of all tokens                        |      8 | 1 %          | 20 %          |
+|              |        | Money deposited                                                                              |      5 | 100,000 USD  | 50 million    |
+|              |        | or active users in 30 days                                                                   |      5 | 500          | 50,000        |
+|              |        | Fees in 30 days, or at the pace of the last 7 days if lower, against an average month before |      5 | -50 %        | +50 %         |
+| Room to grow |     25 | Value of all tokens compared with yearly fees                                                |     15 | 100 times    | 5 times       |
+|              |        | Value of all tokens                                                                          |     10 | 100 million  | 5 million     |
+| Token owners |     20 | Largest holders, without locked tokens and pools                                             |     10 | 70 %         | 20 %          |
+|              |        | Tokens already in circulation                                                                |      7 | 30 %         | 90 %          |
+|              |        | Share of the creator                                                                         |      3 | 10 %         | 0 %           |
+| Development  |     15 | Code changes in 90 days                                                                      |      6 | 1            | 100           |
+|              |        | Developers, if the code still changes                                                        |      6 | 1            | 10            |
+|              |        | Age of the latest release                                                                    |      3 | 365 days     | 60 days       |
+| Trading      |     10 | Liquidity compared with market cap                                                           |      5 | 1 %          | 10 %          |
+|              |        | Traders in 24 hours, busiest pool                                                            |      5 | 20           | 500           |
 
 Mid caps have the same criteria and points, but these limits:
 
 | Criterion                          | No points at  | All points at |
 | ---------------------------------- | ------------- | ------------- |
 | Fees in 30 days                    | 100,000 USD   | 10 million    |
-| Revenue in 30 days                 | 50,000 USD    | 5 million     |
 | Money deposited                    | 5 million USD | 500 million   |
 | or active users in 30 days         | 5,000         | 500,000       |
-| Market cap                         | 1 billion     | 100 million   |
+| Value of all tokens                | 1 billion     | 100 million   |
 | Liquidity compared with market cap | 0.2 %         | 2 %           |
 | Traders in 24 hours, busiest pool  | 100           | 2,000         |
 
 - Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
-- **At most 50 points** when the largest holders own more than 80 %, without locked tokens and known trading pools: a few sellers could crash the price.
+- **At most 50 points**, however good the rest is, when the largest holders own more than 80 % (without locked tokens and known trading pools), when fees fell by more than half, or when users pay fees but DefiLlama counts 0 for token holders. `capReasons` names the reasons.
+- **Income of token holders** is `holdersRevenue` of DefiLlama: payments and buybacks that happened. DefiLlama can miss some of them, so 0 means "none counted", not "none proven". Unknown costs the points, but sets no limit.
+- **The value of all tokens** comes from DEX Screener. If it is missing, price times largest supply counts, and only then the market cap. Dates of unlocks have no source, so they are not part of the score.
+- **What formula 4 changed** and how the coins moved: [formula-4.md](formula-4.md).
 - **The fee trend** compares with the 90 days before the last 30. A younger project is measured by the days it has, but at least 30.
 - **Tokens in circulation** are compared with the largest supply that can ever exist, if Grok found it in the documentation. This can only lower the points.
 - **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.

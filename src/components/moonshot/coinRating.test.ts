@@ -79,9 +79,11 @@ describe('requirementsOf', () => {
       usage: 'failed',
       feesTrend: 'met',
       feeDays: 'unknown',
+      holderIncome: 'met',
       holders: 'unknown',
       agreement: 'met',
       data: 'met',
+      score: 'failed',
     })
     expect(requirementsOf(coin).find(({ id }) => id === 'liquidity')?.value).toBe('$20K')
   })
@@ -99,7 +101,17 @@ describe('requirementsOf', () => {
       holders: 'failed',
       data: 'failed',
     })
-    const unclear = states(coinFixture({ openPoints: ['NO_USAGE_FIGURE', 'HOLDER_CONFLICT'] }))
-    expect(unclear).toMatchObject({ usage: 'unknown', holders: 'unknown' })
+    expect(states(coinFixture({ openPoints: ['NO_HOLDER_INCOME', 'LOW_SCORE'] }))).toMatchObject({
+      holderIncome: 'failed',
+      score: 'failed',
+    })
+    const unclear = states(
+      coinFixture({ openPoints: ['NO_USAGE_FIGURE', 'HOLDER_CONFLICT', 'NO_HOLDER_FIGURE'] }),
+    )
+    expect(unclear).toMatchObject({
+      usage: 'unknown',
+      holders: 'unknown',
+      holderIncome: 'unknown',
+    })
   })
 })

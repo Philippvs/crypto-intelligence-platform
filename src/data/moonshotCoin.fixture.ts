@@ -24,13 +24,14 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
       dataPercent: 78,
       exclusions: [],
       isCapped: false,
+      capReasons: [],
       parts: {
         usage: {
           points: 11.1,
           maxPoints: 30,
           criteria: [
             { id: 'fees', value: 120_000, points: 6.5, maxPoints: 12, isHalf: false },
-            { id: 'revenue', value: null, points: 0, maxPoints: 8, isHalf: false },
+            { id: 'holderIncome', value: null, points: 0, maxPoints: 8, isHalf: false },
             { id: 'users', value: 4100, points: 1.1, maxPoints: 5, isHalf: true },
             { id: 'feesTrend', value: 12.4, points: 3.5, maxPoints: 5, isHalf: false },
           ],

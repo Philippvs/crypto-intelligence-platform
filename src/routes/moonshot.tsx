@@ -13,7 +13,7 @@ import { rootRoute } from './root'
 const moonshotSearchParams = v.object({
   /** Default is small caps. */
   segment: optionalSearchParam(v.picklist(coinSegments)),
-  /** Default is all coins that are not hidden. */
+  /** Default is the validated coins, the best few. */
   list: optionalSearchParam(v.picklist(coinLists)),
   /** Default is the best score. */
   sort: optionalSearchParam(v.picklist(coinOrders)),
@@ -32,7 +32,7 @@ const MoonshotRoute: React.FunctionComponent = () => {
     <MoonshotPage
       userId={userId}
       segment={search.segment ?? 'SMALL_CAP'}
-      list={search.list ?? 'all'}
+      list={search.list ?? 'validated'}
       order={search.sort ?? 'score'}
       onSegmentChange={(segment) => {
         void navigate({
@@ -44,7 +44,7 @@ const MoonshotRoute: React.FunctionComponent = () => {
       onListChange={(list) => {
         void navigate({
           to: '/moonshot',
-          search: { ...search, list: list === 'all' ? undefined : list },
+          search: { ...search, list: list === 'validated' ? undefined : list },
           resetScroll: false,
         })
       }}

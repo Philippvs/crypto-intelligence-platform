@@ -49,7 +49,8 @@ const COINS = [
           averageMonthBeforeUsd: 3_100_000,
           activeDays: 700,
         },
-        revenue: { last30dUsd: 1_200_000 },
+        revenue: { last30dUsd: 2_400_000 },
+        holdersRevenue: { last30dUsd: 1_200_000 },
       },
       trading: { uniqueTraders24h: 940, circulatingPercent: 72.9 },
     },
@@ -81,17 +82,18 @@ const COINS = [
         fees: {
           last7dUsd: 700_000,
           last30dUsd: 3_700_000,
-          averageMonthBeforeUsd: 9_000_000,
+          averageMonthBeforeUsd: 4_100_000,
           activeDays: 400,
         },
-        revenue: { last30dUsd: 296_000 },
+        revenue: { last30dUsd: 348_000 },
+        holdersRevenue: { last30dUsd: 296_000 },
       },
       trading: { uniqueTraders24h: 620, circulatingPercent: 32 },
     },
     description: 'Lending pools that pay a part of their fees to token holders.',
     thesis:
       'Users pay 3.7 million USD fees in 30 days while the coin is valued at 13 million. A part of the revenue goes to holders, which few projects of this size do.',
-    mainRisk: 'Fees fell by 59 % in one month',
+    mainRisk: 'Fees fell by 10 % in one month',
     facts: NO_FACTS,
     productUrl: 'https://app.harbor-yield.example',
     github: HARBOR_CODE,
@@ -185,6 +187,17 @@ const COINS = [
   },
 ]
 
+/** Only a strong coin gets into the list. Each one starts like this and can get weaker later. */
+const STRONG = {
+  market: { marketCapUsd: 20_000_000, fdvUsd: 20_000_000, liquidityUsd: 1_000_000 },
+  security: CLEAN_SECURITY,
+  usage: {
+    url: 'https://defillama.com',
+    fees: { last30dUsd: 1_000_000 },
+    holdersRevenue: { last30dUsd: 300_000 },
+  },
+}
+
 /** Returns the ids by symbol. */
 export async function seedMoonshotDemo(store) {
   const tokens = Object.fromEntries(
@@ -195,7 +208,7 @@ export async function seedMoonshotDemo(store) {
     const now = () => hoursAgo(hours)
     const ctx = { store, now, sources: createFakeSources(tokens, now, REPOSITORIES) }
     const site = `https://${token.name.toLowerCase().replace(' ', '-')}.example`
-    const { coin } = await saveCoin(ctx, {
+    const input = {
       segment: 'SMALL_CAP',
       productUrl: null,
       otherAddresses: [],
@@ -207,7 +220,17 @@ export async function seedMoonshotDemo(store) {
         ...(github === undefined ? {} : { github }),
       },
       sources: [{ title: `${token.name} documentation`, url: `${site}/docs` }],
-    })
+    }
+    if (input.segment === 'SMALL_CAP') {
+      const strong = { [input.contractAddress]: { ...token, ...STRONG } }
+      const { coin } = await saveCoin({ ...ctx, sources: createFakeSources(strong, now) }, input)
+      // Otherwise the figures of the strong start would stay where the real ones are unknown.
+      await store.changeCoin(coin.id, [], (stored) => ({
+        coin: { ...stored, figures: { ...stored.figures, usage: null, security: null } },
+        result: null,
+      }))
+    }
+    const { coin } = await saveCoin(ctx, input)
     ids[token.symbol] = coin.id
     if (note !== undefined) {
       const first = { coinId: coin.id, text: note.split('\n')[0], baseVersion: 0 }

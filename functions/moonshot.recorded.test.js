@@ -59,40 +59,76 @@ async function rate(coin) {
 
 /* Checked by hand on the pages of the sources. Change a line only if the new value is right. */
 const EXPECTED = {
-  // Trades on several chains.
-  Dolomite: { score: 66, openPoints: [], fees: 2049965, tvl: 19214226 },
+  // Trades on several chains. DefiLlama does not say what token holders get.
+  Dolomite: {
+    score: 54,
+    openPoints: ['NO_HOLDER_FIGURE', 'LOW_SCORE'],
+    fees: 2049965,
+    tvl: 19214226,
+  },
   // The address has a leading zero that DefiLlama leaves out.
-  'Ekubo Protocol': { score: 60, openPoints: ['NO_SECURITY_CHECK'], fees: 539796, tvl: 21518715 },
+  'Ekubo Protocol': {
+    score: 59,
+    openPoints: ['NO_SECURITY_CHECK', 'LOW_SCORE'],
+    fees: 539796,
+    tvl: 21518715,
+  },
   // GoPlus knows only 3 holders.
-  Grove: { score: 46, openPoints: ['HOLDER_CONFLICT'], fees: 3243508, tvl: 1109371207 },
+  Grove: {
+    score: 39,
+    openPoints: ['HOLDER_CONFLICT', 'NO_HOLDER_FIGURE', 'LOW_SCORE'],
+    fees: 3243508,
+    tvl: 1109371207,
+  },
   // A hidden owner can change balances.
   'Impossible Cloud Network Token': {
     score: null,
-    openPoints: ['EXCLUDED', 'NO_USAGE_FIGURE', 'LITTLE_DATA'],
+    openPoints: ['EXCLUDED', 'NO_USAGE_FIGURE', 'LITTLE_DATA', 'NO_HOLDER_FIGURE'],
     fees: null,
     tvl: null,
   },
   // DefiLlama lists only its bridge.
-  Keeta: { score: 36, openPoints: ['NO_USAGE_FIGURE', 'LITTLE_DATA'], fees: null, tvl: null },
-  // CoinMarketCap shows three times the market cap.
-  Play: {
-    score: 8,
-    openPoints: ['MARKET_CAP_CONFLICT', 'NO_USAGE_FIGURE', 'LITTLE_DATA'],
+  Keeta: {
+    score: 35,
+    openPoints: ['NO_USAGE_FIGURE', 'LITTLE_DATA', 'NO_HOLDER_FIGURE', 'LOW_SCORE'],
     fees: null,
     tvl: null,
   },
-  // Fees fell by 88 percent.
-  STONK: { score: 62, openPoints: ['USAGE_COLLAPSED'], fees: 1703904, tvl: null },
+  // CoinMarketCap shows three times the market cap.
+  Play: {
+    score: 8,
+    openPoints: [
+      'MARKET_CAP_CONFLICT',
+      'NO_USAGE_FIGURE',
+      'LITTLE_DATA',
+      'NO_HOLDER_FIGURE',
+      'LOW_SCORE',
+    ],
+    fees: null,
+    tvl: null,
+  },
+  // Fees fell by 88 percent, so the good rest does not help.
+  STONK: { score: 50, openPoints: ['USAGE_COLLAPSED', 'LOW_SCORE'], fees: 1703904, tvl: null },
   // DefiLlama knows only the address on Solana; the CoinGecko id shows that it is the same token.
-  Unitas: { score: 50, openPoints: ['CONCENTRATED'], fees: 577253, tvl: 75022567 },
+  Unitas: {
+    score: 50,
+    openPoints: ['CONCENTRATED', 'NO_HOLDER_INCOME', 'LOW_SCORE'],
+    fees: 577253,
+    tvl: 75022567,
+  },
   // A plain case without open points.
-  'Yield Basis': { score: 72, openPoints: [], fees: 3695505, tvl: 59690809 },
+  'Yield Basis': { score: 63, openPoints: [], fees: 3695505, tvl: 59690809 },
   // Fees on 11 days only.
-  Yield: { score: 47, openPoints: ['TOO_NEW'], fees: 287032, tvl: null },
+  Yield: { score: 47, openPoints: ['TOO_NEW', 'LOW_SCORE'], fees: 287032, tvl: null },
   // Only the parts of the project have fees, not the project itself.
-  'o1.exchange': { score: 45, openPoints: ['CONCENTRATED'], fees: 684169, tvl: 0 },
+  'o1.exchange': {
+    score: 27,
+    openPoints: ['USAGE_COLLAPSED', 'CONCENTRATED', 'LOW_SCORE'],
+    fees: 684169,
+    tvl: 0,
+  },
   // Most tokens lie in labelled contracts.
-  'stake.link': { score: 65, openPoints: [], fees: 340531, tvl: 55104031 },
+  'stake.link': { score: 59, openPoints: ['LOW_SCORE'], fees: 340531, tvl: 55104031 },
 }
 
 test('difficult coins are rated correctly from real answers', async (t) => {

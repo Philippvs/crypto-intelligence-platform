@@ -209,7 +209,7 @@ export function testTokens() {
       market: {
         priceUsd: 0.51,
         marketCapUsd: 21_950_000,
-        fdvUsd: 79_100_000,
+        fdvUsd: 25_000_000,
         liquidityUsd: 3_640_000,
         volume24hUsd: 324_000,
       },
@@ -218,10 +218,11 @@ export function testTokens() {
         url: 'https://defillama.com/protocol/acme',
         tvlUsd: 67_000,
         tvlChange7dPercent: 18.9,
-        fees: { last7dUsd: 3500, last30dUsd: 14_200 },
+        fees: { last7dUsd: 350_000, last30dUsd: 1_420_000 },
         revenue: null,
+        holdersRevenue: { last30dUsd: 400_000 },
       },
-      trading: { priceUsd: 0.52, uniqueTraders24h: 180, circulatingPercent: 27.7 },
+      trading: { priceUsd: 0.52, uniqueTraders24h: 180, circulatingPercent: 88 },
     },
     [OTHER]: {
       name: 'Other Coin',
@@ -301,6 +302,11 @@ export const otherCoinInput = (overrides = {}) =>
   coinInput({
     contractAddress: OTHER,
     links: { website: 'https://other-coin.example' },
+    // No source of the server knows its usage.
+    facts: {
+      ...coinInput().facts,
+      activeUsers30d: { value: 600, source: 'https://other-coin.example/stats' },
+    },
     ...overrides,
   })
 

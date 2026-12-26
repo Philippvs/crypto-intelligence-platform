@@ -35,7 +35,7 @@ const orderLabels: Readonly<Record<CoinOrder, string>> = {
 }
 const emptyTexts: Readonly<Record<CoinList, string>> = {
   all: 'No coins yet.',
-  validated: 'No coin is checked well enough yet. Look at the watchlist.',
+  validated: 'No coin meets all requirements yet. Only the best few do. Look at the watchlist.',
   watchlist: 'No coins on the watchlist.',
   favorites: 'No favorites yet. Choose the star next to a coin.',
   hidden: 'No hidden coins.',
@@ -132,7 +132,9 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
         </Alert>
       ) : null}
       {visible.length === 0 ? (
-        <Typography color="text.secondary">{emptyTexts[list]}</Typography>
+        <Typography color="text.secondary">
+          {emptyTexts[coins.length === 0 ? 'all' : list]}
+        </Typography>
       ) : (
         <CoinTable
           coins={visible}

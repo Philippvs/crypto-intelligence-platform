@@ -23,7 +23,7 @@ export type Rating = 'good' | 'fair' | 'weak' | 'unknown'
 type Limits = Readonly<Record<CriterionId, { good: number; weak: number }>>
 const SMALL_CAP_LIMITS: Limits = {
   fees: { good: 200_000, weak: 50_000 },
-  revenue: { good: 100_000, weak: 25_000 },
+  holderIncome: { good: 7, weak: 3 },
   tvl: { good: 6_000_000, weak: 800_000 },
   users: { good: 10_000, weak: 2500 },
   feesTrend: { good: 15, weak: -15 },
@@ -43,7 +43,6 @@ export const RATING_LIMITS: Readonly<Record<CoinSegment, Limits>> = {
   MID_CAP: {
     ...SMALL_CAP_LIMITS,
     fees: { good: 2_000_000, weak: 500_000 },
-    revenue: { good: 1_000_000, weak: 250_000 },
     tvl: { good: 100_000_000, weak: 25_000_000 },
     users: { good: 100_000, weak: 25_000 },
     size: { good: 200_000_000, weak: 450_000_000 },
@@ -109,6 +108,7 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
     criteriaOf(coin).find((criterion) => criterion.id === id)?.value ?? null
   const holders = valueOf('topHolders')
   const trend = valueOf('feesTrend')
+  const holderIncome = valueOf('holderIncome')
   const feeDays = figures.usage?.feeDays ?? null
   const findings = security?.critical.length ?? 0
   const conflicts = [
@@ -152,7 +152,7 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
     },
     {
       id: 'feesTrend',
-      label: 'Fees did not fall by more than 80%',
+      label: 'Fees did not fall by more than 50%',
       value: formatCriterion('feesTrend', trend),
       state: stateOf(isOpen('USAGE_COLLAPSED'), trend === null),
     },
@@ -161,6 +161,12 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
       label: 'Fees on at least 30 days',
       value: feeDays === null ? 'No data' : `${formatCount(feeDays)} days`,
       state: stateOf(isOpen('TOO_NEW'), feeDays === null),
+    },
+    {
+      id: 'holderIncome',
+      label: 'Token holders get a part of the fees',
+      value: formatCriterion('holderIncome', holderIncome),
+      state: stateOf(isOpen('NO_HOLDER_INCOME'), isOpen('NO_HOLDER_FIGURE')),
     },
     {
       id: 'holders',
@@ -179,6 +185,12 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
       label: 'At least 60% of the points could be checked',
       value: formatPercent(score.dataPercent),
       state: stateOf(isOpen('LITTLE_DATA'), false),
+    },
+    {
+      id: 'score',
+      label: 'At least 60 points',
+      value: score.total === null ? 'No score' : `${score.total} points`,
+      state: stateOf(score.total === null || isOpen('LOW_SCORE'), false),
     },
   ]
 }

@@ -48,7 +48,7 @@ const codes = (warnings) => warnings.map(({ code }) => code)
 
 test('figures that fit together give no warning', async () => {
   const coin = fresh(await savedCoin())
-  assert.deepEqual(check({ before: [coin], after: [coin], feeTotals: [total(14_200)] }), [])
+  assert.deepEqual(check({ before: [coin], after: [coin], feeTotals: [total(1_420_000)] }), [])
 })
 
 test('fees that DefiLlama knows but the coin does not have are found', async () => {
@@ -138,11 +138,11 @@ test('every refresh stores the result of the check, and Grok sees it', async (t)
   const mcp = await connectMcp(ctx)
   t.after(() => mcp.close())
   const { coin } = await mcp.call(TOOL.saveCoin, coinInput())
-  sources.defiLlama.feeTotals = [total(14_200)]
+  sources.defiLlama.feeTotals = [total(1_420_000)]
   await refreshAllCoins(ctx)
   assert.deepEqual((await ctx.store.getDataCheck()).warnings, [])
 
-  sources.defiLlama.feeTotals = [total(90_000)]
+  sources.defiLlama.feeTotals = [total(90_000_000)]
   advance(6 * HOUR_MS)
   await refreshAllCoins(ctx)
   const stored = await ctx.store.getDataCheck()

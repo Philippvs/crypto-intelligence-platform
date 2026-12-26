@@ -9,6 +9,7 @@ import { coinIdOf, contentId, identityKeyOfUrl, normalizeUrl } from './identity'
 import type { finishSearchSchema, listCoinsSchema, saveCoinSchema } from './inputs'
 import type {
   CoinFacts,
+  CoinFigures,
   CoinLinks,
   CoinMark,
   CoinSegment,
@@ -16,6 +17,7 @@ import type {
   MoonshotSearch,
   NoteAuthor,
   OpenCandidate,
+  OpenPoint,
   RejectCode,
   RejectedCandidate,
   ResearchedFact,
@@ -25,7 +27,7 @@ import type {
 } from './model'
 import { scoreOf } from './score'
 import { DEFAULT_SEGMENT, newCoinProblem, segmentAfterRefresh, segmentNames } from './segments'
-import { hasPositiveSign, isReviewDue, stageOf } from './stage'
+import { isReviewDue, stageOf, weaknessesOf } from './stage'
 
 /** Enough for about two weeks of daily searches. */
 const REMEMBERED_SEARCHES = 14
@@ -46,6 +48,29 @@ const RECHECK_DAYS: Readonly<Record<RejectCode, number | null>> = {
   TOO_LARGE: 30,
   TOO_SMALL: 30,
   USAGE_COLLAPSED: 30,
+  TOO_WEAK: 30,
+}
+
+/** Names what Grok can still clear up, because a wrong address or an unknown holder looks weak too. */
+function tooWeak(weaknesses: readonly OpenPoint[], figures: CoinFigures): MoonshotError {
+  const holders = weaknesses.includes('CONCENTRATED')
+    ? (figures.security?.unexplainedHolders ?? []).map(
+        ({ address, percent }) => `${address} (${percent} percent)`,
+      )
+    : []
+  return new MoonshotError(
+    'VALIDATION',
+    [
+      `Too weak for the list: ${weaknesses.join(', ')}.`,
+      ...figures.problems,
+      ...(holders.length > 0
+        ? [
+            `Holders without a label: ${holders.join(', ')}. Send holderLabels if a page names them.`,
+          ]
+        : []),
+      'If a source failed, put the coin into openCandidates. Save again only if you can add a missing address, label or sourced fact. Otherwise reject it as TOO_WEAK.',
+    ].join(' '),
+  )
 }
 
 function notFound(coinId: string): MoonshotError {
@@ -84,6 +109,7 @@ function normalizeFacts(facts: CoinFacts): CoinFacts {
     fees30dUsd: normalize(facts.fees30dUsd),
     revenue30dUsd: normalize(facts.revenue30dUsd),
     activeUsers30d: normalize(facts.activeUsers30d),
+    holdersRevenue30dUsd: normalize(facts.holdersRevenue30dUsd ?? null),
     maxSupply: normalize(facts.maxSupply ?? null),
   }
 }
@@ -296,12 +322,6 @@ export async function saveCoin(
   )
   const sizeProblem = known === null ? newCoinProblem(input.segment, figures) : null
   if (sizeProblem !== null) throw new MoonshotError('VALIDATION', sizeProblem)
-  if (known === null && !hasPositiveSign({ figures, facts, productUrl })) {
-    throw new MoonshotError(
-      'VALIDATION',
-      `There is no positive sign yet: no productUrl, no usage and no code changes. ${figures.problems.join(' ')} Look for one of them. Reject the coin as NO_PRODUCT only if you can prove that there is no product.`,
-    )
-  }
   const now = ctx.now().toISOString()
 
   return ctx.store.changeCoin(id, projectKeys, (current, sameProject) => {
@@ -340,6 +360,8 @@ export async function saveCoin(
       reviewedAt: now,
     }
     const { coin, score } = withScore(unrated, ctx.now())
+    const weaknesses = current === null ? weaknessesOf(coin.openPoints ?? []) : []
+    if (weaknesses.length > 0) throw tooWeak(weaknesses, figures)
     return { coin, score, result: { created: current === null, coin: withoutNote(coin) } }
   })
 }
