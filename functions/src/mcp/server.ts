@@ -25,6 +25,7 @@ import {
   MCP_TOOL_GET_APP_INFO,
   MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEFI_PROTOCOL,
+  MCP_TOOL_LIST_GROWING_PROTOCOLS,
   MCP_TOOL_GET_DEX_PRICE_HISTORY,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_GITHUB_ACTIVITY,
@@ -497,6 +498,34 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     async (input) => {
       try {
         return jsonToolResult(await deps.defiLlamaService.getProtocol(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'DefiLlama failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_LIST_GROWING_PROTOCOLS,
+    {
+      title: 'List growing protocols',
+      description:
+        'Searches all projects on DefiLlama for small ones with a token whose users paid at least 25 percent more fees in the last 30 days than in the 30 days before, and whose last week kept that pace. Strongest growth first; growthPercent null means new, without earlier fees. Each entry has website, symbol, chain and contractAddress (often of one chain only; null: find it by symbol and check the official site), marketCapUsd (null: unknown, so check it), tvlUsd, fees, averageMonth1yUsd and feeMultiple (market cap divided by yearly fees, low is cheap). These are candidates, not recommendations: growth can come from one large user, rewards or a single event, and a month far below averageMonth1yUsd is only a recovery. matches counts all hits, withoutToken those without a known token. Read-only.',
+      inputSchema: {
+        minFees30dUsd: z.number().min(1000).max(1e9).optional().describe('Default 10,000'),
+        minGrowthPercent: z.number().min(0).max(10_000).optional().describe('Default 25'),
+        maxMarketCapUsd: z
+          .number()
+          .min(100_000)
+          .max(1e12)
+          .optional()
+          .describe('Default 100 million'),
+        limit: z.number().int().min(1).max(100).optional().describe('Default 50'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.defiLlamaService.listGrowing(input))
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'DefiLlama failed')
       }

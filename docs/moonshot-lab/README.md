@@ -59,6 +59,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `USAGE_COLLAPSED` | 30 days             |
 
 - **There is no code for missing data.** Such a coin belongs on the watchlist.
+- **Search for growth:** `list_growing_protocols` goes through all projects on DefiLlama. It lists those with a token, at least 10,000 USD fees in 30 days, 25 % more than in the 30 days before, a last week that kept 70 % of that pace, and a market cap below 100 million USD or unknown. It only finds candidates; the rules above decide.
 - **Candidates without a decision** are stored with the report (`openCandidates`). Grok gets them back for 14 days, until it saves or rejects them.
 - Only the last 90 searches are read, so "never" lasts about three months with one search per day.
 - Rejections from before the watchlist name no address and block nothing.

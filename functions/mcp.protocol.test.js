@@ -14,6 +14,7 @@ import {
   MCP_TOOL_GET_APP_INFO,
   MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEFI_PROTOCOL,
+  MCP_TOOL_LIST_GROWING_PROTOCOLS,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_DEX_PRICE_HISTORY,
   MCP_TOOL_GET_GITHUB_ACTIVITY,
@@ -39,6 +40,10 @@ function createTestDeps() {
       },
     },
     defiLlamaService: {
+      async listGrowing(input) {
+        if (input.limit === 13) throw new Error('DefiLlama answered with status 500')
+        return { projects: [], input }
+      },
       async getProtocol(input) {
         if (input.name === undefined) throw new Error('Give exactly one')
         return { found: true, input }
@@ -226,6 +231,7 @@ test('tools/list returns all tools', async () => {
         MCP_TOOL_GET_APP_INFO,
         MCP_TOOL_GET_CMC_MARKET,
         MCP_TOOL_GET_DEFI_PROTOCOL,
+        MCP_TOOL_LIST_GROWING_PROTOCOLS,
         MCP_TOOL_GET_DEX_TOKEN_MARKET,
         MCP_TOOL_GET_SPOT_PRICE,
         MCP_TOOL_LIST_DEX_POOLS,
@@ -348,6 +354,23 @@ test('get_defi_protocol passes on results and errors of the service', async () =
     const failed = await client.callTool({ name, arguments: {} })
     assert.equal(failed.isError, true)
     assert.match(failed.content[0].text, /exactly one/)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('list_growing_protocols passes on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const name = MCP_TOOL_LIST_GROWING_PROTOCOLS
+    const found = await client.callTool({ name, arguments: { limit: 5 } })
+    assert.deepEqual(JSON.parse(found.content[0].text), { projects: [], input: { limit: 5 } })
+    const failed = await client.callTool({ name, arguments: { limit: 13 } })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /status 500/)
+    const wrong = await client.callTool({ name, arguments: { limit: 500 } })
+    assert.equal(wrong.isError, true)
   } finally {
     await client.close()
     await server.close()

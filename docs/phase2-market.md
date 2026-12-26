@@ -10,6 +10,7 @@
 | `search_dex_tokens`       | DEX Screener search by name, symbol or address                    |
 | `get_dex_token_market`    | DEX Screener price, liquidity and volume for one token on a chain |
 | `get_defi_protocol`       | DefiLlama TVL, fees, revenue and DEX volume                       |
+| `list_growing_protocols`  | Small projects on DefiLlama whose fees grow                       |
 | `list_dex_pools`          | GeckoTerminal trending, new and top pools                         |
 | `get_token_profile`       | GeckoTerminal links, trust score and holders                      |
 | `get_dex_price_history`   | GeckoTerminal hourly or daily prices                              |

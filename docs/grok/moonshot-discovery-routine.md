@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.6.1-validation`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.7.0-growth`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -39,7 +39,8 @@ Call list_moonshot_coins.
 
 STEP 2: SEARCH
 Look for small projects of two kinds: those that already make money or have users, and early ones with a working product, growing use or active development. Early projects often have no fee figures yet. Use several ways:
-- get_defi_protocol: look up projects you know by name whose fees, revenue or TVL could grow while their valuation is low.
+- list_growing_protocols: call it first and once per run, without arguments. It searches all projects on DefiLlama for small ones whose fees grow. Skip those that are already in coins, rejectedTokens or openCandidates. Go through the others from the top and prefer a low feeMultiple and fees30dUsd above averageMonth1yUsd. Check at least 8 of them in step 3, and put the promising rest into openCandidates. chain can be only one of several, and marketCapUsd can be old: always check both. Before you save, find out why the fees grow: new users are good; one large user, rewards or a single event are not, so say so in thesis or mainRisk.
+- get_defi_protocol: look up projects by name that you know from other sources.
 - list_dex_pools: list trending once each for Base, BSC, Ethereum and Solana, then list new without a chain. Trending means attention, not quality. Many trades by few uniqueTraders24h point to faked volume.
 - Your web and X search: new launches with a working product, funding news, developers and users talking about a product.
 - search_dex_tokens: finds chain and address of a token by its name.

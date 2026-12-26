@@ -1,4 +1,11 @@
-import type { DefiLlamaClient, LlamaMetric, LlamaProtocol, LlamaSummary } from './client'
+import type {
+  DefiLlamaClient,
+  LlamaMetric,
+  LlamaParent,
+  LlamaProtocol,
+  LlamaSummary,
+} from './client'
+import { findGrowing, type Growth, type GrowthInput } from './growth'
 
 const PARENT_PREFIX = 'parent#'
 const METRICS: readonly LlamaMetric[] = ['fees', 'revenue', 'holdersRevenue', 'dexVolume']
@@ -53,8 +60,15 @@ export type DefiProtocolResult = {
   otherMatches: Pick<DefiProtocol, 'name' | 'slug' | 'symbol' | 'address'>[]
 }
 
+export type GrowthResult = Growth & {
+  source: 'DefiLlama'
+  asOf: string
+  failedSources: string[]
+}
+
 export type DefiLlamaService = {
   getProtocol: (input: DefiProtocolInput) => Promise<DefiProtocolResult>
+  listGrowing: (input: GrowthInput) => Promise<GrowthResult>
 }
 
 function tvlOf(project: Project): number | null {
@@ -186,6 +200,25 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
   }
 
   return {
+    async listGrowing(input) {
+      // One after the other, because reading all of these lists at once needs a lot of memory.
+      const fees = await deps.client.listFees()
+      const { protocols, loadedAt } = await deps.client.listProtocols()
+      const failedSources: string[] = []
+      let parents: LlamaParent[] = []
+      try {
+        parents = await deps.client.listParents()
+      } catch {
+        failedSources.push('The list of project groups, so some market caps and addresses miss.')
+      }
+      return {
+        source: 'DefiLlama',
+        asOf: loadedAt.toISOString(),
+        ...findGrowing(fees, protocols, parents, input),
+        failedSources,
+      }
+    },
+
     async getProtocol(input) {
       const address = input.contractAddress?.trim() ?? ''
       const name = input.name?.trim() ?? ''
