@@ -24,11 +24,10 @@
     "test:watch": "vitest",
     "test:functions": "npm --prefix functions test",
     "test:emulator": "npm --prefix functions run build && firebase emulators:exec --only firestore --project demo-react-firebase-template \"node --test functions/moonshot.emulator.js\"",
-    "docs:moonshot": "npm --prefix functions run build && node scripts/generate-moonshot-docs.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:install": "playwright install chromium",
-    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:functions && node scripts/generate-moonshot-docs.mjs --check",
+    "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm build && pnpm test:functions",
     "verify:e2e": "pnpm verify && pnpm test:emulator && pnpm test:e2e",
     "deploy": "node -e \"if(!process.env.VITE_FIREBASE_API_KEY||process.env.VITE_FIREBASE_API_KEY==='demo-api-key'){console.error('Refusing deploy: set VITE_FIREBASE_* for cryptointelligenceplatform');process.exit(1)}\" && rm -rf .firebase/hosting.*.cache && pnpm build && firebase deploy --only hosting --project cryptointelligenceplatform"
   },

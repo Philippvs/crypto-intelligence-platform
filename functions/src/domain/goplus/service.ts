@@ -21,6 +21,7 @@ const EVM_CHAIN_IDS: Readonly<Record<string, string>> = {
   monad: '143',
   sonic: '146',
   zksync: '324',
+  robinhood: '4663',
   mantle: '5000',
   base: '8453',
   arbitrum: '42161',

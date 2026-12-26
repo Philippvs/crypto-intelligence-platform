@@ -1,10 +1,9 @@
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 
+import { requireAdmin } from '../domain/moonshot/context'
 import { createMoonshotContext } from '../domain/moonshot/createMoonshotContext'
-import { requireApprover } from '../domain/moonshot/decisions'
 import { MoonshotError } from '../domain/moonshot/errors'
-import { createDispatcher, grokWebhookKey, grokWebhookUrl } from '../moonshotCallables'
 import { chatGptConfigFromEnvironment } from './config'
 import { createFirestoreGrantStore } from './grants'
 import { handleChatGptRequest } from './http'
@@ -19,14 +18,11 @@ const createOAuthContext = (): OAuthContext => ({
 })
 
 /** MCP server and OAuth endpoints for ChatGPT, reached through the rewrites in firebase.json. */
-export const chatgpt = onRequest(
-  { ...options, invoker: 'public', secrets: [grokWebhookUrl, grokWebhookKey] },
-  (request, response) =>
-    handleChatGptRequest(request, response, {
-      oauth: createOAuthContext(),
-      moonshot: createMoonshotContext(),
-      dispatcher: createDispatcher(),
-    }),
+export const chatgpt = onRequest({ ...options, invoker: 'public' }, (request, response) =>
+  handleChatGptRequest(request, response, {
+    oauth: createOAuthContext(),
+    moonshot: createMoonshotContext(),
+  }),
 )
 
 function requireUser(request: CallableRequest<unknown>): string {
@@ -43,7 +39,7 @@ export const answerChatGptConnection = onCall(options, async (request) => {
   if (!parsed.success) throw new HttpsError('invalid-argument', 'Invalid request.')
   if (parsed.data.allow) {
     try {
-      await requireApprover(createMoonshotContext(), userId)
+      await requireAdmin(createMoonshotContext(), userId)
     } catch (error) {
       if (!(error instanceof MoonshotError)) throw error
       throw new HttpsError('permission-denied', error.message)

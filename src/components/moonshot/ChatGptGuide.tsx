@@ -3,9 +3,9 @@ import { useState } from 'react'
 import { Alert, Box, Button, Link, Stack, Typography } from '@mui/material'
 
 const EXAMPLES = [
-  'What do you think of today’s research? Which projects are good candidates and why? Do not approve anything yet.',
-  'Approve research for the first one.',
-  'Ask Grok when the tokens of the second project unlock.',
+  'Which new coins look most interesting, and what speaks against them?',
+  'Research the first one: who holds the tokens, and when do more unlock? Save the result as a note.',
+  'Hide the last one.',
 ]
 
 export type ChatGptGuideProps = {
@@ -86,8 +86,7 @@ export const ChatGptGuide: React.FunctionComponent<ChatGptGuideProps> = ({
         ))}
       </Box>
       <Typography variant="body2" color="text.secondary">
-        Approving only starts deeper research by Grok; nothing is bought. Read each confirmation in
-        ChatGPT before you accept it.
+        Nothing can be bought or sold. Older versions of a note stay stored.
       </Typography>
     </Stack>
   )

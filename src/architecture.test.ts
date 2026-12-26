@@ -25,7 +25,7 @@ function listSourceFiles(directory: string): string[] {
 }
 
 function isTestFile(file: string): boolean {
-  return /\.test\.tsx?$/.test(file)
+  return /\.(test|fixture)\.tsx?$/.test(file)
 }
 
 function withoutComments(source: string): string {

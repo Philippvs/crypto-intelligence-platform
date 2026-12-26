@@ -4,11 +4,11 @@ import { Stack, Typography } from '@mui/material'
 import { ChatGptConnection } from '../components/moonshot/ChatGptConnection'
 import { ChatGptGuide } from '../components/moonshot/ChatGptGuide'
 import { chatGptServerUrl } from '../data/chatgptApi'
-import { useCanDecideMoonshot } from '../hooks/useCanDecideMoonshot'
+import { useCanEditMoonshot } from '../hooks/useCanEditMoonshot'
 import { useChatGptConnection, useDisconnectChatGpt } from '../hooks/useChatGptConnection'
 
 export const ChatGptGuidePage: React.FunctionComponent<{ userId: string }> = ({ userId }) => {
-  const canDecide = useCanDecideMoonshot(userId)
+  const canEdit = useCanEditMoonshot(userId)
   const connection = useChatGptConnection(true)
   const disconnect = useDisconnectChatGpt()
 
@@ -23,7 +23,7 @@ export const ChatGptGuidePage: React.FunctionComponent<{ userId: string }> = ({ 
         busy={disconnect.isPending}
         onDisconnect={() => disconnect.mutate()}
       />
-      <ChatGptGuide serverUrl={chatGptServerUrl} canConnect={canDecide.data} />
+      <ChatGptGuide serverUrl={chatGptServerUrl} canConnect={canEdit.data} />
     </Stack>
   )
 }

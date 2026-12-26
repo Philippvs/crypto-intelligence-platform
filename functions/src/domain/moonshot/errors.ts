@@ -1,5 +1,4 @@
-export type MoonshotErrorCode =
-  'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'INVALID_STATE' | 'FORBIDDEN'
+export type MoonshotErrorCode = 'VALIDATION' | 'NOT_FOUND' | 'CONFLICT' | 'FORBIDDEN'
 
 /** Expected domain failure. The message is safe to show to Grok and to the user. */
 export class MoonshotError extends Error {

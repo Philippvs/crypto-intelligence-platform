@@ -60,23 +60,22 @@ Vite only (no emulators): `pnpm dev`
 
 ## Scripts
 
-| Script                               | Purpose                                        |
-| ------------------------------------ | ---------------------------------------------- |
-| `pnpm dev:local`                     | Emulators + seed + Vite                        |
-| `pnpm free:ports`                    | Kill listeners on template ports               |
-| `pnpm emulators`                     | Emulators only                                 |
-| `pnpm seed`                          | Seed running emulators                         |
-| `pnpm seed:moonshot`                 | Replace local Moonshot data with demo projects |
-| `pnpm typecheck` / `lint` / `format` | Quality                                        |
-| `pnpm test`                          | Vitest (architecture, schemas, port sync)      |
-| `pnpm test:functions`                | Functions and MCP tests                        |
-| `pnpm test:emulator`                 | Moonshot Lab against the Firestore emulator    |
-| `pnpm docs:moonshot`                 | Regenerate the Moonshot tool reference         |
-| `pnpm test:e2e`                      | Playwright against emulators + Vite            |
-| `pnpm test:e2e:install`              | Install Chromium for Playwright                |
-| `pnpm verify`                        | Unit/build gate                                |
-| `pnpm verify:e2e`                    | `verify` + emulator tests + Playwright         |
-| `pnpm build` / `deploy`              | Hosting build / deploy                         |
+| Script                               | Purpose                                     |
+| ------------------------------------ | ------------------------------------------- |
+| `pnpm dev:local`                     | Emulators + seed + Vite                     |
+| `pnpm free:ports`                    | Kill listeners on template ports            |
+| `pnpm emulators`                     | Emulators only                              |
+| `pnpm seed`                          | Seed running emulators                      |
+| `pnpm seed:moonshot`                 | Replace local Moonshot data with demo coins |
+| `pnpm typecheck` / `lint` / `format` | Quality                                     |
+| `pnpm test`                          | Vitest (architecture, schemas, port sync)   |
+| `pnpm test:functions`                | Functions and MCP tests                     |
+| `pnpm test:emulator`                 | Moonshot Lab against the Firestore emulator |
+| `pnpm test:e2e`                      | Playwright against emulators + Vite         |
+| `pnpm test:e2e:install`              | Install Chromium for Playwright             |
+| `pnpm verify`                        | Unit/build gate                             |
+| `pnpm verify:e2e`                    | `verify` + emulator tests + Playwright      |
+| `pnpm build` / `deploy`              | Hosting build / deploy                      |
 
 ## GitHub Actions Secrets
 
@@ -127,16 +126,10 @@ HTTPS Function `mcp` (`europe-west8`), Streamable HTTP, Bearer auth (`MCP_BEARER
 
 ## Moonshot Lab
 
-Grok finds and researches crypto projects through MCP; you decide at `/moonshot`. Nothing is ever bought.
+Grok searches for coins and lists them at `/moonshot`; you research them with ChatGPT, which keeps a note per coin. Nothing is ever bought.
 
-- Overview: [`architecture.md`](docs/moonshot-lab/architecture.md), [`workflows.md`](docs/moonshot-lab/workflows.md) (includes setup and first test)
-- Reference: [`mcp-tools.md`](docs/moonshot-lab/mcp-tools.md), [`data-model.md`](docs/moonshot-lab/data-model.md), [`security.md`](docs/moonshot-lab/security.md)
-- ChatGPT as second opinion: [`chatgpt.md`](docs/moonshot-lab/chatgpt.md)
-- Grok routines: [`discovery`](docs/grok/moonshot-discovery-routine.md), [`research`](docs/grok/moonshot-research-agent.md)
-
-`pnpm dev:local` fills the local emulator with nine invented projects in different states. They never reach a real Firebase project.
-
-Decisions need `role: 'admin'` in `users/{uid}`. The seeded demo user has it.
+- Overview, rules and ChatGPT: [`docs/moonshot-lab/README.md`](docs/moonshot-lab/README.md)
+- Grok routine: [`moonshot-discovery-routine.md`](docs/grok/moonshot-discovery-routine.md)
 
 ## New Firebase project checklist
 

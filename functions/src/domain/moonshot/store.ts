@@ -1,91 +1,81 @@
-import { getFirestore, type Query } from 'firebase-admin/firestore'
+import { getFirestore } from 'firebase-admin/firestore'
 
 import { stripUndefinedDeep } from '../analyses/repository'
-import type { MoonshotCollections } from './model'
+import type { MoonshotCoin, MoonshotSearch, StoredNote } from './model'
 
-type CollectionName = keyof MoonshotCollections
+export type CoinChange<Result> = { coin?: MoonshotCoin; note?: StoredNote; result: Result }
 
-export type MoonshotReader = {
-  get: <Name extends CollectionName>(
-    collection: Name,
-    id: string,
-  ) => Promise<MoonshotCollections[Name] | null>
-  /** Equality filters only, so no composite index is needed. Order is not defined. */
-  list: <Name extends CollectionName>(
-    collection: Name,
-    where?: Partial<MoonshotCollections[Name]>,
-  ) => Promise<Array<MoonshotCollections[Name]>>
-}
-
-/** Firestore rule: every read must happen before the first write. */
-export type MoonshotTransaction = MoonshotReader & {
-  /** Fails when the document exists. */
-  create: <Name extends CollectionName>(
-    collection: Name,
-    document: MoonshotCollections[Name],
-  ) => void
-  set: <Name extends CollectionName>(collection: Name, document: MoonshotCollections[Name]) => void
-}
-
-export type MoonshotStore = MoonshotReader & {
-  runTransaction: <Result>(
-    work: (transaction: MoonshotTransaction) => Promise<Result>,
-  ) => Promise<Result>
+export type MoonshotStore = {
   /** Server-controlled `users/{uid}.role`. */
   getUserRole: (userId: string) => Promise<string | null>
+  getCoin: (id: string) => Promise<MoonshotCoin | null>
+  listCoins: () => Promise<MoonshotCoin[]>
+  /**
+   * Atomic. `sameProject` holds the other coins that share one of `projectKeys`.
+   * Nothing is written when `change` throws or returns no coin.
+   */
+  changeCoin: <Result>(
+    id: string,
+    projectKeys: readonly string[],
+    change: (coin: MoonshotCoin | null, sameProject: MoonshotCoin[]) => CoinChange<Result>,
+  ) => Promise<Result>
+  /** Newest first. */
+  listNotes: (coinId: string) => Promise<StoredNote[]>
+  saveSearch: (search: MoonshotSearch) => Promise<void>
+  /** Newest first. */
+  listSearches: (limit: number) => Promise<MoonshotSearch[]>
 }
 
 export function createFirestoreMoonshotStore(): MoonshotStore {
   const db = getFirestore()
-
-  const queryOf = (collection: CollectionName, where: object = {}): Query => {
-    let query: Query = db.collection(collection)
-    for (const [field, value] of Object.entries(where)) query = query.where(field, '==', value)
-    return query
-  }
+  const coins = db.collection('moonshotCoins')
+  const notes = db.collection('moonshotNotes')
+  const searches = db.collection('moonshotSearches')
 
   return {
-    async get<Name extends CollectionName>(collection: Name, id: string) {
-      const snapshot = await db.collection(collection).doc(id).get()
-      return snapshot.exists ? (snapshot.data() as MoonshotCollections[Name]) : null
-    },
-
-    async list<Name extends CollectionName>(
-      collection: Name,
-      where?: Partial<MoonshotCollections[Name]>,
-    ) {
-      const snapshot = await queryOf(collection, where).get()
-      return snapshot.docs.map((doc) => doc.data() as MoonshotCollections[Name])
-    },
-
-    runTransaction(work) {
-      return db.runTransaction((tx) =>
-        work({
-          async get<Name extends CollectionName>(collection: Name, id: string) {
-            const snapshot = await tx.get(db.collection(collection).doc(id))
-            return snapshot.exists ? (snapshot.data() as MoonshotCollections[Name]) : null
-          },
-          async list<Name extends CollectionName>(
-            collection: Name,
-            where?: Partial<MoonshotCollections[Name]>,
-          ) {
-            const snapshot = await tx.get(queryOf(collection, where))
-            return snapshot.docs.map((doc) => doc.data() as MoonshotCollections[Name])
-          },
-          create(collection, document) {
-            tx.create(db.collection(collection).doc(document.id), stripUndefinedDeep(document))
-          },
-          set(collection, document) {
-            tx.set(db.collection(collection).doc(document.id), stripUndefinedDeep(document))
-          },
-        }),
-      )
-    },
-
     async getUserRole(userId) {
       const snapshot = await db.collection('users').doc(userId).get()
       const role: unknown = snapshot.data()?.role
       return typeof role === 'string' ? role : null
+    },
+    async getCoin(id) {
+      const snapshot = await coins.doc(id).get()
+      return snapshot.exists ? (snapshot.data() as MoonshotCoin) : null
+    },
+    async listCoins() {
+      const snapshot = await coins.get()
+      return snapshot.docs.map((doc) => doc.data() as MoonshotCoin)
+    },
+    changeCoin(id, projectKeys, change) {
+      return db.runTransaction(async (tx) => {
+        const current = await tx.get(coins.doc(id))
+        const related =
+          projectKeys.length === 0
+            ? []
+            : (
+                await tx.get(coins.where('projectKeys', 'array-contains-any', [...projectKeys]))
+              ).docs.map((doc) => doc.data() as MoonshotCoin)
+        const { coin, note, result } = change(
+          current.exists ? (current.data() as MoonshotCoin) : null,
+          related.filter((other) => other.id !== id),
+        )
+        if (coin !== undefined) tx.set(coins.doc(id), stripUndefinedDeep(coin))
+        if (note !== undefined) tx.create(notes.doc(note.id), stripUndefinedDeep(note))
+        return result
+      })
+    },
+    async listNotes(coinId) {
+      const snapshot = await notes.where('coinId', '==', coinId).get()
+      return snapshot.docs
+        .map((doc) => doc.data() as StoredNote)
+        .sort((a, b) => b.version - a.version)
+    },
+    async saveSearch(search) {
+      await searches.doc(search.id).set(stripUndefinedDeep(search))
+    },
+    async listSearches(limit) {
+      const snapshot = await searches.orderBy('finishedAt', 'desc').limit(limit).get()
+      return snapshot.docs.map((doc) => doc.data() as MoonshotSearch)
     },
   }
 }

@@ -20,6 +20,7 @@ const CHAIN_FAMILIES: Readonly<Record<string, AddressFamily>> = {
   hyperevm: 'evm',
   monad: 'evm',
   unichain: 'evm',
+  robinhood: 'evm',
   solana: 'solana',
   sui: 'move',
   aptos: 'move',
@@ -47,6 +48,7 @@ const CHAIN_ALIASES: Readonly<Record<string, string>> = {
   'avalanche-c-chain': 'avalanche',
   'zksync-era': 'zksync',
   sol: 'solana',
+  'robinhood-chain': 'robinhood',
   inj: 'injective',
 }
 

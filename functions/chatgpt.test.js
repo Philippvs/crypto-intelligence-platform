@@ -11,19 +11,17 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { CHATGPT_CLIENT, createChatGptConfig } from './lib/chatgpt/config.js'
 import { handleChatGptRequest } from './lib/chatgpt/http.js'
 import { answerAuthorization, disconnect, getConnection } from './lib/chatgpt/oauth.js'
+import { saveNote } from './lib/domain/moonshot/coins.js'
 import { MOONSHOT_TOOLS } from './lib/mcp/constants.js'
 import { handleMcpHttpRequest } from './lib/mcp/handler.js'
 import {
+  ACME,
   ADMIN,
+  coinInput,
   connectMcp,
   createMemoryStore,
   createTestContext,
-  discoverProject,
-  discoveryEnd,
-  proposalInput,
-  researchEnd,
-  researchProject,
-  silentDispatcher,
+  searchInput,
   VISITOR,
 } from './moonshot.testkit.js'
 
@@ -71,7 +69,7 @@ async function setup(t) {
   let oauth
   const server = http.createServer(async (req, res) => {
     req.body = await parseBody(req)
-    await handleChatGptRequest(req, res, { oauth, moonshot: ctx, dispatcher: silentDispatcher })
+    await handleChatGptRequest(req, res, { oauth, moonshot: ctx })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   t.after(() => server.close())
@@ -384,7 +382,7 @@ test('the token for Grok and the tokens for ChatGPT do not open each other', asy
 
 /* Tools */
 
-test('ChatGPT gets reading and four decisions, never a proposal approval or a Grok tool', async (t) => {
+test('ChatGPT gets its five tools and none of Grok', async (t) => {
   const { chatGpt } = await setup(t)
   const { client } = await chatGpt()
   const { tools } = await client.listTools()
@@ -393,96 +391,61 @@ test('ChatGPT gets reading and four decisions, never a proposal approval or a Gr
       .filter((tool) => tool.annotations.readOnlyHint === readOnly)
       .map((tool) => tool.name)
       .sort()
-  assert.deepEqual(names(false), [
-    'approve_research',
-    'reject_project',
-    'request_further_research',
-    'set_watchlist',
-  ])
-  assert.deepEqual(names(true), [
-    'get_discovery_run',
-    'get_project',
-    'get_research_overview',
-    'get_research_run',
-    'list_discovery_runs',
-    'list_investment_proposals',
-    'list_project_research',
-    'list_projects',
-  ])
-  const guide = await readFile(new URL('../docs/moonshot-lab/chatgpt.md', import.meta.url), 'utf8')
+  assert.deepEqual(names(false), ['mark_coin', 'refresh_coin', 'save_note'])
+  assert.deepEqual(names(true), ['get_coin', 'list_coins'])
+  const guide = await readFile(new URL('../docs/moonshot-lab/README.md', import.meta.url), 'utf8')
   const grokTools = new Set(Object.values(MOONSHOT_TOOLS))
   for (const tool of tools) {
-    if (!tool.annotations.readOnlyHint) assert.ok(!grokTools.has(tool.name))
+    assert.ok(!grokTools.has(tool.name))
     assert.ok(guide.includes(`\`${tool.name}\``), `${tool.name} is not documented`)
     assert.deepEqual(tool._meta.securitySchemes, [{ type: 'oauth2', scopes: ['moonshot'] }])
-    // The user comes from the token, never from the model.
-    assert.ok(!('userId' in (tool.inputSchema.properties ?? {})))
   }
 })
 
-test('from the overview through an approval to the finished research', async (t) => {
+test('from the list to a note that the app shows', async (t) => {
   const { chatGpt, ctx } = await setup(t)
-  const review = await chatGpt()
-  assert.equal((await review.call('get_research_overview')).latestRun, null)
+  const chat = await chatGpt()
+  assert.deepEqual((await chat.call('list_coins')).coins, [])
 
   const grok = await connectMcp(ctx)
   t.after(() => grok.close())
-  const { runId, projectId, tokenId } = await discoverProject(grok)
-  await grok.call('complete_moonshot_discovery_run', discoveryEnd(runId))
+  await grok.call(MOONSHOT_TOOLS.saveCoin, coinInput())
+  await grok.call(MOONSHOT_TOOLS.finishSearch, searchInput())
 
-  const overview = await review.call('get_research_overview')
-  assert.equal(overview.latestRun.id, runId)
-  assert.deepEqual(
-    overview.projectsOfLatestRun.map((project) => project.id),
-    [projectId],
+  const { coins, lastSearch } = await chat.call('list_coins')
+  assert.equal(coins[0].name, 'Acme Proofs')
+  assert.equal(coins[0].hasNote, false)
+  assert.equal(lastSearch.rejected.length, 1)
+
+  const coinId = coins[0].id
+  const saved = await chat.call('save_note', { coinId, text: 'Fees are real.', baseVersion: 0 })
+  assert.equal(saved.persisted, true)
+  assert.equal(saved.note.author, 'chatgpt')
+  assert.equal((await ctx.store.getCoin(coinId)).note.text, 'Fees are real.')
+
+  await saveNote(ctx, 'app', { coinId, text: 'Fees are real. Ask about unlocks!', baseVersion: 1 })
+  assert.match(
+    await chat.callError('save_note', { coinId, text: 'Lost update', baseVersion: 1 }),
+    /\[CONFLICT\].*version 2.*Nothing was saved/,
   )
+  const details = await chat.call('get_coin', { coinId })
+  assert.equal(details.coin.note.version, 2)
   assert.deepEqual(
-    overview.waitingForUserDecision.map((project) => project.projectId),
-    [projectId],
+    details.olderNotes.map((note) => note.text),
+    ['Fees are real.'],
   )
-  assert.equal((await review.call('get_discovery_run', { runId })).run.id, runId)
-  assert.equal((await review.call('list_discovery_runs')).totalRuns, 1)
-  assert.equal((await review.call('list_projects')).total, 1)
-  assert.ok((await review.call('get_project', { projectId })).sources.length > 0)
-
-  const approval = await review.call('approve_research', { projectId, reason: 'Good evidence' })
-  assert.equal(approval.persisted, true)
-  assert.equal(approval.created, true)
-  assert.equal((await review.call('approve_research', { projectId })).created, false)
-  const [decision] = await ctx.store.list('moonshotDecisions')
-  assert.deepEqual(decision.actor, { type: 'user', id: ADMIN, via: 'chatgpt' })
-
-  const research = await researchProject(grok, projectId)
-  await grok.call('create_investment_proposal', proposalInput(research.runId, tokenId))
-  await grok.call('complete_moonshot_research', researchEnd(research.runId))
-  assert.ok((await review.call('get_research_run', { runId: research.runId })).findings.length > 0)
-  assert.equal((await review.call('list_project_research', { projectId })).runs.length, 1)
-  const { proposals } = await review.call('list_investment_proposals', { onlyPending: true })
-  assert.equal(proposals.length, 1)
 })
 
-test('watchlist, question and rejection are stored as decisions of the user', async (t) => {
-  const { chatGpt, ctx } = await setup(t)
+test('ChatGPT can load current figures and set marks', async (t) => {
+  const { chatGpt, ctx, tokens } = await setup(t)
   const grok = await connectMcp(ctx)
   t.after(() => grok.close())
-  const { projectId } = await discoverProject(grok)
-  const review = await chatGpt()
-
-  const watched = await review.call('set_watchlist', { projectId, watchlisted: true })
-  assert.equal(watched.project.watchlistedBy, 'user')
-  const question = await review.call('request_further_research', {
-    projectId,
-    question: 'When do tokens unlock?',
-  })
-  assert.equal(question.run.focus, 'When do tokens unlock?')
-  const rejected = await review.call('reject_project', { projectId, reason: 'Too early' })
-  assert.equal(rejected.project.status, 'REJECTED')
-
-  const decisions = await ctx.store.list('moonshotDecisions')
-  assert.equal(decisions.length, 3)
-  assert.ok(decisions.every((row) => row.actor.id === ADMIN && row.actor.via === 'chatgpt'))
-  assert.match(
-    await review.callError('approve_research', { projectId: 'prj_missing' }),
-    /\[NOT_FOUND\].*Nothing was saved/,
-  )
+  const { coin } = await grok.call(MOONSHOT_TOOLS.saveCoin, coinInput())
+  const chat = await chatGpt()
+  tokens[ACME].market.priceUsd = 0.75
+  const { figures } = await chat.call('refresh_coin', { coinId: coin.id })
+  assert.equal(figures.market.priceUsd, 0.75)
+  await chat.call('mark_coin', { coinId: coin.id, mark: 'HIDDEN' })
+  assert.equal((await ctx.store.getCoin(coin.id)).mark, 'HIDDEN')
+  assert.match(await chat.callError('get_coin', { coinId: 'coin_missing' }), /\[NOT_FOUND\]/)
 })

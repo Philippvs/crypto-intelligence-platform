@@ -1,20 +1,21 @@
-import type { Actor, MoonshotActivity } from './model'
-import type { MoonshotStore, MoonshotTransaction } from './store'
+import { MoonshotError } from './errors'
+import type { FigureSources } from './figures'
+import type { MoonshotStore } from './store'
 
 export type MoonshotContext = {
   store: MoonshotStore
+  sources: FigureSources
   now: () => Date
-  createId: () => string
-  /** Set when the user decides outside the app. Stored with the decision. */
-  via?: 'chatgpt'
 }
 
-export const GROK: Actor = { type: 'agent', id: 'grok_mcp' }
+const ADMIN_ROLE = 'admin'
 
-export function recordActivity(
-  tx: MoonshotTransaction,
-  ctx: MoonshotContext,
-  entry: Omit<MoonshotActivity, 'id' | 'at'>,
-): void {
-  tx.create('moonshotActivity', { ...entry, id: ctx.createId(), at: ctx.now().toISOString() })
+/** Every change by a person goes through this check, in the app and in ChatGPT. */
+export async function requireAdmin(ctx: MoonshotContext, userId: string): Promise<void> {
+  if ((await ctx.store.getUserRole(userId)) !== ADMIN_ROLE) {
+    throw new MoonshotError(
+      'FORBIDDEN',
+      'Your account may not change Moonshot Lab. It needs the role "admin".',
+    )
+  }
 }

@@ -2,9 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 
 import type { Request } from 'firebase-functions/v2/https'
 
-import type { MoonshotContext } from '../domain/moonshot/context'
-import { requireApprover } from '../domain/moonshot/decisions'
-import type { ResearchDispatcher } from '../domain/moonshot/dispatch'
+import { requireAdmin, type MoonshotContext } from '../domain/moonshot/context'
 import { MoonshotError } from '../domain/moonshot/errors'
 import { extractBearerToken } from '../mcp/auth'
 import { serveMcpRequest } from '../mcp/handler'
@@ -22,7 +20,6 @@ import { createChatGptMcpServer } from './server'
 export type ChatGptDeps = {
   oauth: OAuthContext
   moonshot: MoonshotContext
-  dispatcher: ResearchDispatcher
 }
 
 function send(res: ServerResponse, status: number, body: object): void {
@@ -76,7 +73,7 @@ export async function handleChatGptRequest(
 async function handleMcp(
   req: Request | IncomingMessage,
   res: ServerResponse,
-  { oauth, moonshot, dispatcher }: ChatGptDeps,
+  { oauth, moonshot }: ChatGptDeps,
 ): Promise<void> {
   const token = extractBearerToken(req.headers.authorization)
   const userId = token === null ? null : await verifyAccessToken(oauth, token)
@@ -94,7 +91,7 @@ async function handleMcp(
   }
   // On every request, so that taking the role away works at once.
   try {
-    await requireApprover(moonshot, userId)
+    await requireAdmin(moonshot, userId)
   } catch (error) {
     if (!(error instanceof MoonshotError)) throw error
     return send(res, 403, {
@@ -103,7 +100,5 @@ async function handleMcp(
       id: null,
     })
   }
-  await serveMcpRequest(req, res, () =>
-    createChatGptMcpServer({ moonshot: { ...moonshot, via: 'chatgpt' }, dispatcher, userId }),
-  )
+  await serveMcpRequest(req, res, () => createChatGptMcpServer(moonshot))
 }

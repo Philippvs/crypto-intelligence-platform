@@ -2,17 +2,11 @@ import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
 import { createCoinMarketCapClient } from '../domain/coinmarketcap/client'
 import { createCoinMarketCapService } from '../domain/coinmarketcap/service'
-import { createDefiLlamaClient } from '../domain/defillama/client'
-import { createDefiLlamaService } from '../domain/defillama/service'
-import { createDexScreenerClient } from '../domain/dexscreener/client'
-import { createDexScreenerService } from '../domain/dexscreener/service'
-import { createGoPlusClient } from '../domain/goplus/client'
-import { createGoPlusService } from '../domain/goplus/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
 import { createResilientFetch } from '../domain/market/resilientFetch'
 import { createMarketService } from '../domain/market/service'
-import { createMoonshotContext } from '../domain/moonshot/createMoonshotContext'
+import { createMoonshotContext, onchainSources } from '../domain/moonshot/createMoonshotContext'
 import { createTelegramUserClient } from '../domain/telegram/client'
 import { createTelegramMessageRepository } from '../domain/telegram/repository'
 import { createTelegramService, type TelegramService } from '../domain/telegram/service'
@@ -22,11 +16,6 @@ import { createYoutubeDataApiClient } from '../domain/youtube/client'
 import { createYoutubeVideoRepository } from '../domain/youtube/repository'
 import { createYoutubeService } from '../domain/youtube/service'
 import type { McpServerDeps } from './server'
-
-/** Lives as long as the instance, so that requests share its cached protocol list. */
-const defiLlamaService = createDefiLlamaService({
-  client: createDefiLlamaClient(createResilientFetch()),
-})
 
 export type TelegramAuthConfig = {
   apiId: number
@@ -91,13 +80,11 @@ export function createMcpServerDeps(
 
   return {
     youtubeService,
-    defiLlamaService,
-    goPlusService: createGoPlusService({ client: createGoPlusClient(createResilientFetch()) }),
+    defiLlamaService: onchainSources.defiLlama,
+    goPlusService: onchainSources.goPlus,
+    dexScreenerService: onchainSources.dexScreener,
     coinMarketCapService: createCoinMarketCapService({
       client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
-    }),
-    dexScreenerService: createDexScreenerService({
-      client: createDexScreenerClient(createResilientFetch()),
     }),
     analysisService,
     marketService,

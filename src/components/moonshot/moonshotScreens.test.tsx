@@ -1,204 +1,116 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 
-import type { InvestmentProposal, MoonshotProject, ResearchRun } from '../../data/moonshotSchemas'
-import { DiscoveryDesk, type DiscoveryDeskProps } from './DiscoveryDesk'
-import { MoonshotFrame } from './MoonshotFrame'
-import { readable } from './moonshotLabels'
-import { ProposalList } from './ProposalList'
-import { ResearchRunList } from './ResearchRunList'
+import { coinFixture } from '../../data/moonshotCoin.fixture'
+import type { MoonshotCoin } from '../../data/moonshotSchemas'
+import { CoinFiguresPanel } from './CoinFiguresPanel'
+import { CoinNotePanel } from './CoinNotePanel'
+import { CoinResearch } from './CoinResearch'
+import { CoinTable } from './CoinTable'
+import { LastSearch } from './LastSearch'
+import { formatUsd } from './moonshotLabels'
 
 const nothing = (): void => {}
-const decide = async (): Promise<void> => {}
-const at = '2026-12-25T08:00:00.000Z'
+const { figures } = coinFixture()
 
-const project: MoonshotProject = {
-  id: 'p1',
-  canonicalId: 'web:acme.example',
-  name: 'Acme Proofs',
-  description: 'Verifies AI inference.',
-  socialUrls: [],
-  narratives: ['verifiable-ai'],
-  chains: [],
-  projectPhase: 'PRE_TOKEN',
-  status: 'PENDING_REVIEW',
-  statusChangedBy: 'agent',
-  watchlisted: false,
-  activeResearchRunId: null,
-  createdAt: at,
-  updatedAt: at,
-  lastDiscoveredAt: at,
-}
-
-const discovery = (props: Partial<DiscoveryDeskProps> = {}): string =>
-  renderToStaticMarkup(
-    <DiscoveryDesk
-      projects={[project]}
-      latestRun={null}
-      filter={{}}
-      compared={[]}
-      canDecide
-      onFilterChange={nothing}
-      onComparedChange={nothing}
-      onProjectOpen={nothing}
-      onDecide={decide}
-      {...props}
+function table(coin: MoonshotCoin, canEdit = true): string {
+  return renderToStaticMarkup(
+    <CoinTable
+      coins={[coin]}
+      now={Date.parse('2026-12-26T00:00:00Z')}
+      canEdit={canEdit}
+      busyCoinId={null}
+      onCoinOpen={nothing}
+      onMark={nothing}
     />,
   )
+}
 
-describe('DiscoveryDesk', () => {
-  it('shows an incomplete project with gaps instead of numbers', () => {
-    const html = discovery()
-    expect(html).toContain('Acme Proofs')
-    expect(html).toContain('Blockchain not known')
-    expect(html.match(/No data/g)).toHaveLength(4)
-    expect(html).toContain('Approve for research')
-    expect(html).toContain('Reject')
+function figuresOf(coin: MoonshotCoin): string {
+  return renderToStaticMarkup(
+    <CoinFiguresPanel coin={coin} canEdit refreshing={false} onRefresh={nothing} />,
+  )
+}
+
+describe('CoinTable', () => {
+  it('shows score, value and risk', () => {
+    const html = table(coinFixture())
+    for (const text of ['Acme Proofs', 'ACME on Base', '57', '$22M', '$3.6M', 'One customer']) {
+      expect(html).toContain(text)
+    }
+    expect(html).not.toContain('Critical security finding')
   })
 
-  it('separates projects that cannot be bought', () => {
-    const html = discovery({
-      projects: [project, { ...project, id: 'p2', name: 'Beta', projectPhase: 'EARLY_TRADABLE' }],
-    })
-    const [tradable, rest] = html.split('Not tradable yet (1)')
-    expect(tradable).toContain('Tradable now')
-    expect(tradable).toContain('Beta')
-    expect(tradable).not.toContain('Acme Proofs')
-    expect(rest).toContain('Acme Proofs')
-    expect(html).not.toContain('<details open')
-    expect(discovery({ filter: { phase: 'PRE_TOKEN' } })).toContain('<details open')
-    expect(discovery()).not.toContain('Tradable now')
-  })
-
-  it('hides decisions from accounts that may not decide', () => {
-    const html = discovery({ canDecide: false })
-    expect(html).toContain('role “admin”')
-    expect(html).not.toContain('Approve for research')
-  })
-
-  it('tells an empty list and an empty filter result apart', () => {
-    expect(discovery({ projects: [] })).toContain('No projects yet')
-    expect(discovery({ filter: { status: 'REJECTED' } })).toContain('No project matches')
-  })
-})
-
-describe('MoonshotFrame', () => {
-  const frame = (props: Partial<React.ComponentProps<typeof MoonshotFrame>>): string =>
-    renderToStaticMarkup(
-      <MoonshotFrame
-        section="discovery"
-        signedIn
-        loading={false}
-        error={null}
-        unreadable={0}
-        onSectionChange={nothing}
-        onLoginClick={nothing}
-        {...props}
-      >
-        <p>page body</p>
-      </MoonshotFrame>,
+  it('marks a diluted value and a critical finding', () => {
+    const html = table(
+      coinFixture({
+        figures: {
+          ...figures,
+          market: { ...figures.market, marketCapUsd: null },
+          security: {
+            asOf: figures.market.asOf,
+            critical: [{ check: 'is_honeypot', meaning: 'It cannot be sold.' }],
+            warnings: [],
+            unknownChecks: [],
+            buyTaxPercent: null,
+            sellTaxPercent: null,
+            holderCount: null,
+            topHoldersPercent: null,
+            creatorPercent: null,
+          },
+        },
+      }),
     )
+    expect(html).toContain('all tokens')
+    expect(html).toContain('Critical security finding')
+  })
 
-  it('shows loading, error, unreadable and signed-out states', () => {
-    expect(frame({ loading: true })).toContain('Loading')
-    expect(frame({ error: 'Missing permissions' })).toContain('Missing permissions')
-    expect(frame({ unreadable: 2 })).toContain('2 stored entries have an unknown format')
-    const signedOut = frame({ signedIn: false })
-    expect(signedOut).toContain('Sign in')
-    expect(signedOut).not.toContain('page body')
+  it('offers no buttons without the role admin', () => {
+    expect(table(coinFixture())).toContain('Hide Acme Proofs')
+    expect(table(coinFixture(), false)).not.toContain('Hide Acme Proofs')
   })
 })
 
-describe('ResearchRunList', () => {
-  const run: ResearchRun = {
-    id: 'res_1',
-    projectId: 'p1',
-    projectName: 'Acme Proofs',
-    status: 'PENDING',
-    researchType: 'INITIAL_DUE_DILIGENCE',
-    attempt: 1,
-    requestedAt: at,
-    lastActivityAt: at,
-    findingsCount: 0,
-    sourceCount: 0,
-    coveredCategories: [],
-    uncoveredCategories: [],
-    sourcesQueried: [],
-    sourcesFailed: [],
-    missingInformation: [],
-    errors: [],
-  }
-  const list = (fields: Partial<ResearchRun>): string =>
-    renderToStaticMarkup(
-      <ResearchRunList runs={[{ ...run, ...fields }]} emptyText="none" onResearchOpen={nothing} />,
+describe('coin page', () => {
+  it('shows gaps as gaps, not as zero', () => {
+    expect(renderToStaticMarkup(<CoinResearch coin={coinFixture()} />)).toContain('No data')
+    const html = figuresOf(
+      coinFixture({ figures: { ...figures, problems: ['GoPlus does not know this token.'] } }),
     )
-
-  it('shows waiting, partial and failed runs as what they are', () => {
-    const dispatch = { status: 'FAILED' as const, at, detail: 'Grok could not be reached.' }
-    const waiting = list({ dispatch })
-    expect(waiting).toContain('Waiting for Grok')
-    expect(waiting).toContain('Grok could not be reached.')
-    expect(list({ status: 'PARTIAL' })).toContain('Partly completed')
-    const failed = list({ status: 'FAILED', errors: ['Timeout'] })
-    expect(failed).toContain('Failed')
-    expect(failed).toContain('Timeout')
+    expect(html).toContain('This coin could not be checked.')
+    expect(html).toContain('GoPlus does not know this token.')
+    expect(html).not.toContain('Fees in 30 days')
   })
-})
 
-describe('ProposalList', () => {
-  const proposal: InvestmentProposal = {
-    id: 'prp_1',
-    projectId: 'p1',
-    projectName: 'Acme Proofs',
-    tokenSymbol: 'ACME',
-    chain: 'base',
-    contractAddress: '0x1111111111111111111111111111111111111111',
-    researchRunId: 'res_1',
-    version: 1,
-    thesis: 'Demand grows.',
-    horizon: 'LONG_TERM',
-    positionSizePct: 2,
-    budgetUsd: 1000,
-    rationale: 'Small.',
-    opportunities: ['a'],
-    risks: ['b'],
-    invalidationConditions: ['c'],
-    liquidityCheck: { status: 'WARN', reason: 'Thin market.' },
-    tradingReadiness: { status: 'READY', reason: 'Tradable.' },
-    createdAt: at,
-    expiresAt: '2999-01-01T00:00:00.000Z',
-    parametersHash: 'hash',
-    status: 'PENDING_APPROVAL',
-    executionStatus: 'DISABLED',
-  }
-  const list = (fields: Partial<InvestmentProposal>, canDecide = true): string =>
-    renderToStaticMarkup(
-      <ProposalList
-        proposals={[{ ...proposal, ...fields }]}
-        canDecide={canDecide}
-        onDecide={decide}
-        onProjectOpen={nothing}
-        onResearchOpen={nothing}
+  it('says who wrote the note and links its sources', () => {
+    const savedAt = figures.market.asOf
+    const html = renderToStaticMarkup(
+      <CoinNotePanel
+        note={{
+          version: 2,
+          text: 'Real fees: https://a.example <b>x</b>',
+          author: 'chatgpt',
+          savedAt,
+        }}
+        olderNotes={[{ version: 1, text: 'Old text', author: 'app', savedAt }]}
+        canEdit={false}
+        onSave={async () => {}}
       />,
     )
-
-  it('offers a decision only while the proposal is open', () => {
-    expect(list({})).toContain('Approve investment')
-    expect(list({})).toContain(proposal.contractAddress)
-    expect(list({}, false)).not.toContain('Approve investment')
-    const expired = list({ expiresAt: '2020-01-01T00:00:00.000Z' })
-    expect(expired).toContain('Expired')
-    expect(expired).not.toContain('Approve investment')
-    expect(list({ status: 'APPROVED' })).toContain('Approved, not executed')
+    expect(html).toContain('ChatGPT, ')
+    expect(html).toContain('href="https://a.example"')
+    expect(html).toContain('&lt;b&gt;')
+    expect(html).toContain('Older versions (1)')
+    expect(html).not.toContain('Edit note')
   })
 })
 
-describe('readable', () => {
-  it('turns stored codes into words', () => {
-    expect(readable('ai-agents')).toBe('AI agents')
-    expect(readable('depin')).toBe('DePIN')
-    expect(readable('other:new-chain')).toBe('New chain')
-    expect(readable('TOKEN_UNLOCKS')).toBe('Token unlocks')
-    expect(readable('holderConcentration')).toBe('Holder concentration')
-  })
+it('explains an empty lab', () => {
+  expect(renderToStaticMarkup(<LastSearch search={null} />)).toContain('Grok has not searched yet')
+})
+
+it('keeps tiny prices readable', () => {
+  expect(formatUsd(0.0000042)).toBe('$0.0000042')
+  expect(formatUsd(0)).toBe('$0.00')
+  expect(formatUsd(null)).toBe('No data')
 })

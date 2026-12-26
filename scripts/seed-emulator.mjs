@@ -197,7 +197,7 @@ async function main() {
     email: DEMO_EMAIL,
     password: DEMO_PASSWORD,
     displayName: 'Demo User',
-    // May decide in Moonshot Lab.
+    // May change Moonshot Lab.
     role: 'admin',
   })
   const otherUser = await ensureUser(auth, firestore, {

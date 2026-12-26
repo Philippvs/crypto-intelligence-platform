@@ -2,7 +2,7 @@ import type * as React from 'react'
 import { Alert, Button, Stack, Typography } from '@mui/material'
 
 import { useAnswerChatGptConnection } from '../hooks/useAnswerChatGptConnection'
-import { useCanDecideMoonshot } from '../hooks/useCanDecideMoonshot'
+import { useCanEditMoonshot } from '../hooks/useCanEditMoonshot'
 import { ChatGptGuidePage } from './ChatGptGuidePage'
 import { LoginPage } from './LoginPage'
 
@@ -24,7 +24,7 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
   onAnswered,
 }) => {
   const answer = useAnswerChatGptConnection()
-  const canDecide = useCanDecideMoonshot(session.userId)
+  const canEdit = useCanEditMoonshot(session.userId)
 
   if (session.loading) return <Typography role="status">Loading…</Typography>
   if (session.userId === null) {
@@ -60,19 +60,17 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
       <div>
         <Typography>ChatGPT will be able to:</Typography>
         <ul>
-          <li>read all projects, research and investment proposals in Moonshot Lab</li>
-          <li>approve or reject projects for research in your name</li>
-          <li>send research questions to Grok and change your watchlist</li>
+          <li>read all coins and notes in Moonshot Lab</li>
+          <li>write notes on coins and load current figures</li>
+          <li>mark coins as favorite or hide them</li>
         </ul>
-        <Typography>
-          It cannot approve investment proposals, and it cannot buy or sell anything.
-        </Typography>
+        <Typography>It cannot buy or sell anything.</Typography>
       </div>
       <Typography color="text.secondary">
         Allow this only if you just started the connection in ChatGPT yourself. You can disconnect
-        at any time in Moonshot Lab under “AI agents”.
+        at any time in the account menu under “Connect ChatGPT”.
       </Typography>
-      {canDecide.data === false ? (
+      {canEdit.data === false ? (
         <Alert severity="warning">Your account needs the role “admin” to connect ChatGPT.</Alert>
       ) : null}
       {answer.error !== null ? <Alert severity="error">{answer.error.message}</Alert> : null}
@@ -80,7 +78,7 @@ export const ConnectChatGptPage: React.FunctionComponent<ConnectChatGptPageProps
         <Button
           type="button"
           variant="contained"
-          disabled={busy || canDecide.data !== true}
+          disabled={busy || canEdit.data !== true}
           onClick={() => respond(true)}
         >
           Allow

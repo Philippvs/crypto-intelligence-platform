@@ -20,12 +20,11 @@ export {
   getChatGptConnection,
 } from './chatgpt/functions'
 export {
-  approveMoonshotProject,
-  decideMoonshotProposal,
-  rejectMoonshotProject,
-  requestMoonshotResearch,
-  setMoonshotWatchlist,
-} from './moonshotCallables'
+  markMoonshotCoin,
+  refreshMoonshotCoin,
+  refreshMoonshotFigures,
+  saveMoonshotNote,
+} from './moonshotFunctions'
 
 const mcpBearerToken = defineSecret('MCP_BEARER_TOKEN')
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY')

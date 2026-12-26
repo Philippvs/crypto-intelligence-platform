@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 
-import { slugify } from './chains'
 import { MoonshotError } from './errors'
 
 /** Hosts shared by many projects: the path, not the host, identifies the project. */
@@ -98,22 +97,7 @@ export function identityKeyOfUrl(raw: string): string {
   return `${host}:${segments.slice(0, 3).join('/')}`
 }
 
-export function projectIdentityKeys(input: {
-  website?: string
-  githubUrl?: string
-  socialUrls?: readonly string[]
-}): string[] {
-  const urls = [input.website, input.githubUrl, ...(input.socialUrls ?? [])].filter(
-    (url): url is string => url !== undefined,
-  )
-  return [...new Set(urls.map(identityKeyOfUrl))]
-}
-
-export function projectNameKey(name: string): string {
-  return slugify(name) || name.trim().toLowerCase()
-}
-
-export function tokenIdOf(chain: string, address: string): string {
+export function coinIdOf(chain: string, address: string): string {
   // Firestore ids must not contain "/", which Cosmos denoms do.
-  return `tok_${chain.replace(':', '-')}_${hashOf(`${chain}|${address}`).slice(0, 24)}`
+  return `coin_${chain.replace(':', '-')}_${hashOf(`${chain}|${address}`).slice(0, 24)}`
 }

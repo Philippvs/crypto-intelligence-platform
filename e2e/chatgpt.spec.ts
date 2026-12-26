@@ -73,14 +73,14 @@ test.describe('ChatGPT connection', () => {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'get_research_overview', arguments: {} },
+          params: { name: 'list_coins', arguments: {} },
         },
       })
     const result = await overview()
     expect(result.status()).toBe(200)
-    expect(await result.text()).toContain('waitingForUserDecision')
+    expect(await result.text()).toContain('lastSearch')
 
-    await page.goto('/moonshot/agents')
+    await page.goto('/connect/chatgpt')
     const panel = page.getByRole('region', { name: 'ChatGPT' })
     await expect(panel).toContainText('Connected since')
     await panel.getByRole('button', { name: 'Disconnect ChatGPT' }).click()

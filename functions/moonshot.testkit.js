@@ -7,75 +7,165 @@ import { createMcpServer } from './lib/mcp/server.js'
 
 export const ADMIN = 'user-admin'
 export const VISITOR = 'user-visitor'
-export const EVM_ADDRESS = '0x1111111111111111111111111111111111111111'
+export const ACME = '0x1111111111111111111111111111111111111111'
+export const OTHER = '0x2222222222222222222222222222222222222222'
 
-/** Memory store with the Firestore rules that matter: reads before writes, atomic commits. */
+const clone = (value) => JSON.parse(JSON.stringify(value))
+
+/** Same promises as the Firestore store: changes one after the other, notes never overwritten. */
 export function createMemoryStore(roles = { [ADMIN]: 'admin', [VISITOR]: 'user' }) {
-  const collections = new Map()
+  const coins = new Map()
+  const notes = new Map()
+  const searches = new Map()
   let queue = Promise.resolve()
-  const rows = (name) => {
-    if (!collections.has(name)) collections.set(name, new Map())
-    return collections.get(name)
-  }
-  const clone = (value) => JSON.parse(JSON.stringify(value))
-  const reader = {
-    async get(name, id) {
-      const found = rows(name).get(id)
-      return found === undefined ? null : clone(found)
-    },
-    async list(name, where = {}) {
-      return [...rows(name).values()]
-        .filter((row) => Object.entries(where).every(([key, value]) => row[key] === value))
-        .map(clone)
-    },
-  }
   return {
-    ...reader,
     async getUserRole(id) {
       return roles[id] ?? null
     },
-    runTransaction(work) {
-      const run = queue.then(async () => {
-        const writes = []
-        const guard =
-          (read) =>
-          (...args) => {
-            assert.equal(writes.length, 0, 'Firestore needs all reads before the first write')
-            return read(...args)
-          }
-        const result = await work({
-          get: guard(reader.get),
-          list: guard(reader.list),
-          create(name, doc) {
-            assert.ok(!rows(name).has(doc.id), `${name}/${doc.id} already exists`)
-            writes.push([name, clone(doc)])
-          },
-          set(name, doc) {
-            writes.push([name, clone(doc)])
-          },
-        })
-        for (const [name, doc] of writes) rows(name).set(doc.id, doc)
-        return result
+    async getCoin(id) {
+      return coins.has(id) ? clone(coins.get(id)) : null
+    },
+    async listCoins() {
+      return [...coins.values()].map(clone)
+    },
+    changeCoin(id, projectKeys, change) {
+      const run = queue.then(() => {
+        const sameProject = [...coins.values()].filter(
+          (coin) => coin.id !== id && coin.projectKeys.some((key) => projectKeys.includes(key)),
+        )
+        const current = coins.has(id) ? clone(coins.get(id)) : null
+        const { coin, note, result } = change(current, sameProject.map(clone))
+        if (note !== undefined) {
+          assert.ok(!notes.has(note.id), `${note.id} already exists`)
+          notes.set(note.id, clone(note))
+        }
+        if (coin !== undefined) coins.set(id, clone(coin))
+        return clone(result)
       })
       queue = run.catch(() => {})
       return run
     },
+    async listNotes(coinId) {
+      return [...notes.values()]
+        .filter((note) => note.coinId === coinId)
+        .sort((a, b) => b.version - a.version)
+        .map(clone)
+    },
+    async saveSearch(search) {
+      searches.set(search.id, clone(search))
+    },
+    async listSearches(limit) {
+      return [...searches.values()]
+        .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
+        .slice(0, limit)
+        .map(clone)
+    },
   }
 }
 
-export function createTestContext(store = createMemoryStore()) {
-  const clock = { now: new Date('2026-12-25T08:00:00.000Z') }
-  let counter = 0
+/**
+ * Answers of DEX Screener, GoPlus and DefiLlama without any network. `tokens` maps a contract
+ * address to its figures; `failing` names sources that throw.
+ */
+export function createFakeSources(tokens, now = () => new Date()) {
+  const failing = new Set()
+  const tokenOf = (source, address) => {
+    if (failing.has(source)) throw new Error('status 429')
+    return tokens[address]
+  }
+  const asOf = () => now().toISOString()
   return {
-    clock,
+    failing,
+    dexScreener: {
+      async getTokenMarket({ chain, contractAddress }) {
+        const token = tokenOf('dexScreener', contractAddress)
+        const base = { source: 'DEX Screener', asOf: asOf(), poolsMayBeMissing: false }
+        if (token === undefined) return { ...base, found: false, token: null }
+        const { name, symbol, market } = token
+        const url = `https://dexscreener.com/${chain}/${contractAddress}`
+        return {
+          ...base,
+          found: true,
+          token: { chain, contractAddress, name, symbol, url, ...market },
+        }
+      },
+    },
+    goPlus: {
+      async checkToken({ contractAddress }) {
+        const security = tokenOf('goPlus', contractAddress)?.security
+        const base = { source: 'Powered by GoPlus Security', asOf: asOf(), isPartial: false }
+        return { ...base, found: security !== undefined, token: security ?? null }
+      },
+    },
+    defiLlama: {
+      async getProtocol({ contractAddress }) {
+        const usage = tokenOf('defiLlama', contractAddress)?.usage
+        const base = { source: 'DefiLlama', asOf: asOf(), otherMatches: [] }
+        return { ...base, found: usage !== undefined, protocol: usage ?? null }
+      },
+    },
+  }
+}
+
+export const CLEAN_SECURITY = {
+  critical: [],
+  warnings: [],
+  unknownChecks: [],
+  buyTaxPercent: 0,
+  sellTaxPercent: 0,
+  holderCount: 2059,
+  topHoldersPercent: 42.5,
+  creatorPercent: 0.2,
+}
+
+export function testTokens() {
+  return {
+    [ACME]: {
+      name: 'Acme Proofs',
+      symbol: 'ACME',
+      market: {
+        priceUsd: 0.51,
+        marketCapUsd: 21_950_000,
+        fdvUsd: 79_100_000,
+        liquidityUsd: 3_640_000,
+        volume24hUsd: 324_000,
+      },
+      security: CLEAN_SECURITY,
+      usage: {
+        url: 'https://defillama.com/protocol/acme',
+        tvlUsd: 67_000,
+        tvlChange7dPercent: 18.9,
+        fees: { last30dUsd: 14_200 },
+        revenue: null,
+      },
+    },
+    [OTHER]: {
+      name: 'Other Coin',
+      symbol: 'OTHR',
+      market: {
+        priceUsd: 0.02,
+        marketCapUsd: null,
+        fdvUsd: 15_400_000,
+        liquidityUsd: 90_000,
+        volume24hUsd: null,
+      },
+      security: undefined,
+      usage: undefined,
+    },
+  }
+}
+
+export function createTestContext(store = createMemoryStore(), tokens = testTokens()) {
+  const clock = { now: new Date('2026-12-26T08:00:00.000Z') }
+  const now = () => new Date(clock.now)
+  const sources = createFakeSources(tokens, now)
+  return {
+    tokens,
+    sources,
     advance(ms) {
       clock.now = new Date(clock.now.getTime() + ms)
     },
-    ctx: {
-      store,
-      now: () => new Date(clock.now),
-      createId: () => `id-${(counter += 1)}`,
-    },
+    ctx: { store, sources, now },
   }
 }
 
@@ -92,7 +182,7 @@ export async function connectMcp(ctx) {
     async call(name, args) {
       const result = await raw(name, args)
       assert.ok(!result.isError, `${name}: ${result.content[0]?.text}`)
-      return result.structuredContent
+      return JSON.parse(result.content[0].text)
     },
     async callError(name, args) {
       const result = await raw(name, args)
@@ -106,231 +196,38 @@ export async function connectMcp(ctx) {
   }
 }
 
-export const CATEGORIES = [
-  'TECHNOLOGY',
-  'TEAM',
-  'PRODUCT',
-  'ADOPTION',
-  'TOKENOMICS',
-  'MARKET',
-  'DEVELOPERS',
-  'COMPETITION',
-  'VALUATION',
-  'SECURITY',
-]
-
-const NOW = '2026-12-25T07:30:00Z'
-
-export function projectInput(runId, overrides = {}) {
+export function coinInput(overrides = {}) {
   return {
-    runId,
-    name: 'Acme Proofs',
-    description: 'Verifies AI inference with zero-knowledge proofs.',
-    website: 'https://www.acme-proofs.example/',
-    githubUrl: 'https://github.com/acme-proofs/prover',
-    narratives: ['Verifiable AI'],
-    chains: ['Base'],
-    projectPhase: 'EARLY_TRADABLE',
-    ...overrides,
-  }
-}
-
-export function sourceInput(runId, projectId, overrides = {}) {
-  return {
-    runId,
-    projectId,
-    type: 'ON_CHAIN',
-    url: 'https://basescan.org/token/0x1111111111111111111111111111111111111111',
-    retrievedAt: NOW,
-    evidenceStatus: 'VERIFIED',
-    dataReference: 'Pool liquidity 2,000,000 USD',
-    ...overrides,
-  }
-}
-
-export function rate(score, ...evidenceIds) {
-  return { score, reasoning: 'Based on the linked evidence.', evidenceIds }
-}
-
-export function fullRatings(evidenceId, value = 70) {
-  const all = (names, score) =>
-    Object.fromEntries(names.map((name) => [name, rate(score, evidenceId)]))
-  return {
-    investment: all(
-      [
-        'technology',
-        'team',
-        'product',
-        'adoption',
-        'developerActivity',
-        'market',
-        'tokenomics',
-        'competition',
-        'valuation',
-        'earlyOpportunity',
-      ],
-      value,
-    ),
-    trading: all(
-      [
-        'momentum',
-        'volume',
-        'liquidity',
-        'marketStructure',
-        'socialMomentum',
-        'catalysts',
-        'holderDistribution',
-        'executionRisk',
-      ],
-      value,
-    ),
-    risk: all(
-      [
-        'security',
-        'liquidity',
-        'holderConcentration',
-        'tokenDilution',
-        'teamTransparency',
-        'regulatory',
-        'volatility',
-      ],
-      100 - value,
-    ),
-  }
-}
-
-export function discoveryEnd(runId, overrides = {}, report = {}) {
-  return {
-    runId,
-    sourcesQueried: ['github', 'dex-screener'],
-    sourcesFailed: [],
-    sourcesUnavailable: ['discord'],
-    noSignificantChange: false,
-    report: {
-      executiveSummary: 'One new project.',
-      narratives: [],
-      changedProjects: [],
-      topInvestmentCandidates: [],
-      topTradingCandidates: [],
-      watchlistCandidates: [],
-      criticalRisks: [],
-      missingData: [],
-      ...report,
-    },
-    ...overrides,
-  }
-}
-
-/** One discovered, sourced and scored project in a RUNNING discovery run. */
-/** A project without a tradable token, as earlier runs could still add them. */
-export async function addUntradableProject(mcp, input) {
-  const { projectId } = await mcp.call('upsert_moonshot_project', {
-    ...input,
-    projectPhase: 'NEWLY_LAUNCHED',
-  })
-  await mcp.call('upsert_moonshot_project', { ...input, projectId })
-  return projectId
-}
-
-export async function discoverProject(mcp, overrides = {}) {
-  const { runId } = await mcp.call('start_moonshot_discovery_run', {})
-  const { projectId } = await mcp.call('upsert_moonshot_project', projectInput(runId, overrides))
-  const { source } = await mcp.call('save_moonshot_source', sourceInput(runId, projectId))
-  const { tokenId } = await mcp.call('upsert_moonshot_token', {
-    runId,
-    projectId,
     chain: 'base',
-    contractAddress: EVM_ADDRESS,
-    symbol: 'ACME',
-    launchStatus: 'TRADABLE',
-    market: {
-      asOf: NOW,
-      sourceIds: [source.id],
-      liquidityUsd: 2_000_000,
-      volume24hUsd: 500_000,
-      marketCap: 12_000_000,
+    contractAddress: ACME,
+    description: 'Verifies AI inference with zero-knowledge proofs.',
+    thesis: 'Paid usage grows every month while the valuation is still low.',
+    mainRisk: 'One customer pays most of the fees',
+    links: { website: 'https://www.acme-proofs.example/', x: 'https://x.com/AcmeProofs' },
+    sources: [{ title: 'Documentation', url: 'https://docs.acme-proofs.example/' }],
+    score: {
+      product: { points: 16, reason: 'The prover runs on mainnet.' },
+      adoption: { points: 12, reason: '14,200 USD fees in 30 days.' },
+      team: { points: 14, reason: 'Two known founders.' },
+      tokenomics: { points: null, reason: 'No unlock schedule found.' },
+      upside: { points: 15, reason: 'Competitors are valued ten times higher.' },
     },
-  })
-  const { observation } = await mcp.call('save_moonshot_observation', {
-    runId,
-    projectId,
-    kind: 'LIQUIDITY',
-    statement: 'The main pool holds 2,000,000 USD.',
-    classification: 'FACT',
-    sentiment: 'POSITIVE',
-    sourceIds: [source.id],
-    observedAt: NOW,
-  })
-  await mcp.call('save_moonshot_score', { runId, projectId, ...fullRatings(observation.id) })
-  return { runId, projectId, tokenId, sourceId: source.id, observationId: observation.id }
-}
-
-/** Research from start to report; the caller decides how it ends. */
-export async function researchProject(mcp, projectId, options = {}) {
-  const { categories = CATEGORIES, outcome = 'PROPOSE_INVESTMENT' } = options
-  const { runId } = await mcp.call('start_moonshot_research', { projectId })
-  const { source } = await mcp.call('save_moonshot_source', sourceInput(runId, projectId))
-  let findingId = ''
-  for (const category of categories) {
-    const { finding } = await mcp.call('save_moonshot_research_finding', {
-      runId,
-      category,
-      statement: `Checked ${category}.`,
-      classification: 'FACT',
-      sentiment: 'NEUTRAL',
-      confidence: 0.8,
-      sourceIds: [source.id],
-    })
-    findingId = finding.id
-  }
-  await mcp.call('save_moonshot_score', { runId, projectId, ...fullRatings(findingId, 75) })
-  await mcp.call('save_moonshot_research_report', {
-    runId,
-    investmentThesis: 'Proof demand grows with AI usage.',
-    riskSummary: 'Token unlocks in March.',
-    opportunities: ['First mover'],
-    risks: ['Unlocks'],
-    openQuestions: [],
-    verdicts: {
-      goodProject: 'YES',
-      goodToken: 'UNKNOWN',
-      goodEntryPrice: 'YES',
-      goodTradingOpportunity: 'NO',
-      sufficientLiquidity: 'YES',
-      acceptableRisk: 'YES',
-    },
-    outcome,
-    outcomeReason: 'See the findings.',
-  })
-  return { runId }
-}
-
-export function researchEnd(runId, overrides = {}) {
-  return {
-    runId,
-    sourcesQueried: ['github'],
-    sourcesFailed: [],
-    missingInformation: [],
     ...overrides,
   }
 }
 
-export function proposalInput(runId, tokenId, overrides = {}) {
-  return {
-    runId,
-    tokenId,
-    thesis: 'Proof demand grows with AI usage.',
-    horizon: 'LONG_TERM',
-    positionSizePct: 2,
-    budgetUsd: 1000,
-    rationale: 'Small first position.',
-    opportunities: ['First mover'],
-    risks: ['Unlocks'],
-    invalidationConditions: ['Usage falls for two months'],
+export const otherCoinInput = (overrides = {}) =>
+  coinInput({
+    contractAddress: OTHER,
+    links: { website: 'https://other-coin.example' },
     ...overrides,
-  }
-}
+  })
 
-export const silentDispatcher = {
-  notify: async () => ({ status: 'NOT_CONFIGURED', detail: 'test' }),
-}
+export const searchInput = (overrides = {}) => ({
+  summary: 'Checked 40 projects on DefiLlama and saved one.',
+  rejected: [
+    { name: 'Copy Coin', reason: 'Two holders own everything.', url: 'https://copy.example' },
+  ],
+  sourcesFailed: ['Dune'],
+  ...overrides,
+})
