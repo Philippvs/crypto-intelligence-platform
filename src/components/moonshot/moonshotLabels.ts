@@ -40,7 +40,8 @@ export function formatUsd(value: number | null): string {
     style: 'currency',
     currency: 'USD',
     ...(value >= 10_000
-      ? { notation: 'compact' as const, maximumFractionDigits: 1 }
+      ? // Without the minimum, some versions write $120.0K and others $120K.
+        { notation: 'compact' as const, minimumFractionDigits: 0, maximumFractionDigits: 1 }
       : value >= 1 || value === 0
         ? { maximumFractionDigits: 2 }
         : { maximumSignificantDigits: 4 }),

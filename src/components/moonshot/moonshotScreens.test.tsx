@@ -152,4 +152,6 @@ it('keeps tiny prices readable', () => {
   expect(formatUsd(0.0000042)).toBe('$0.0000042')
   expect(formatUsd(0)).toBe('$0.00')
   expect(formatUsd(null)).toBe('No data')
+  expect(formatUsd(22_000_000)).toBe('$22M')
+  expect(formatUsd(21_950_000)).toMatch(/^\$(21\.9|22)M$/)
 })
