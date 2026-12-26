@@ -9,6 +9,7 @@ import { deleteApp, initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 
 import { markCoin, refreshAllCoins, saveNote } from './lib/domain/moonshot/coins.js'
+import { trackOutcomes } from './lib/domain/moonshot/outcomes.js'
 import { requireAdmin } from './lib/domain/moonshot/context.js'
 import { createFirestoreMoonshotStore } from './lib/domain/moonshot/store.js'
 import { MOONSHOT_TOOLS as TOOL } from './lib/mcp/constants.js'
@@ -92,6 +93,21 @@ test('the check of the data is stored and only readable after sign-in', async ()
   assert.equal((await fetch(url)).status, 403)
   assert.equal((await fetch(url, { headers })).status, 200)
   assert.equal((await fetch(url, { method: 'DELETE', headers })).status, 403)
+})
+
+test('outcomes are stored for the server, their summary for the app', async () => {
+  await mcp.call(TOOL.saveCoin, coinInput())
+  const bitcoin = '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599'
+  const { tokens, ctx: lab } = createTestContext(ctx.store)
+  tokens[bitcoin] = { market: { priceUsd: 50_000, liquidityUsd: 1_000_000 } }
+  assert.equal((await trackOutcomes(lab)).started, 1)
+  assert.equal((await trackOutcomes(lab)).started, 0)
+  const [{ id }] = await ctx.store.listOutcomes()
+  const headers = { Authorization: `Bearer ${tokenOf(ADMIN)}` }
+  const statusOf = async (path) =>
+    (await fetch(`http://${HOST}/v1/${DOCUMENTS}/${path}`, { headers })).status
+  assert.equal(await statusOf('moonshotChecks/outcomes'), 200)
+  assert.equal(await statusOf(`moonshotOutcomes/${id}`), 403)
 })
 
 test('two calls at the same time cannot list one project twice', async () => {

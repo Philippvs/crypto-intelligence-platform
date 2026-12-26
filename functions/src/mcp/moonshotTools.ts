@@ -92,7 +92,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.finishSearch, {
     title: 'Finish a Moonshot search',
     description:
-      'Call this once at the end of every search, also when you found nothing. Send the segment of your search. Stores a short report for the user and the rejected tokens, so that you do not check them again too early, and openCandidates, which the next search gets back. Each rejection needs a code and a page that proves it. Use TOO_WEAK only for a coin that save_moonshot_coin refused as too weak. If a source failed or a fact is still missing, use openCandidates instead.',
+      'Call this once at the end of every search, also when you found nothing. Send the segment of your search. Stores a short report for the user and the rejected tokens, so that you do not check them again too early, and openCandidates, which the next search gets back. Each rejection needs a code and a page that proves it. Use TOO_WEAK only for a coin that save_moonshot_coin refused as too weak, or whose income comes mostly from trading its own token. If a source failed or a fact is still missing, use openCandidates instead.',
     schema: inputs.finishSearchSchema,
     writes: true,
     run: (input) => finishSearch(ctx, input),

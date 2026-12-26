@@ -304,3 +304,50 @@ export type MoonshotSearch = {
   /** Missing in older reports. */
   openCandidates?: OpenCandidate[]
 }
+
+/** `NOT_LISTED`: rejected, refused by the server or left open. */
+export const OUTCOME_GROUPS = ['VALIDATED', 'WATCHLIST', 'NOT_LISTED'] as const
+export type OutcomeGroup = (typeof OUTCOME_GROUPS)[number]
+
+export type OutcomeCheck = {
+  days: number
+  checkedAt: string
+  bitcoinUsd: number
+  /** `GONE`: no pool any more, counted as a total loss. `UNKNOWN`: not counted. */
+  status: 'PRICED' | 'GONE' | 'UNKNOWN'
+  priceUsd: number | null
+}
+
+/** Id: `<coinId>_<group>`. The first time that a coin got into this group. */
+export type CoinOutcome = TokenAddress & {
+  id: string
+  coinId: string
+  name: string
+  segment: CoinSegment
+  group: OutcomeGroup
+  reason: CoinStage | RejectCode | 'OPEN'
+  /** Null for coins outside of the list. */
+  score: number | null
+  startedAt: string
+  priceUsd: number
+  bitcoinUsd: number
+  checks: OutcomeCheck[]
+}
+
+export type OutcomeResult = {
+  days: number
+  /** Coins with a result. */
+  count: number
+  medianPercent: number | null
+  againstBitcoinPercent: number | null
+  doubled: number
+  halved: number
+}
+export type OutcomeSummary = {
+  updatedAt: string
+  segments: {
+    segment: CoinSegment
+    firstStartedAt: string | null
+    groups: { group: OutcomeGroup; tracked: number; results: OutcomeResult[] }[]
+  }[]
+}

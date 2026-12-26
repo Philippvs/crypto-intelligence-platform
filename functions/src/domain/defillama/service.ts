@@ -11,6 +11,12 @@ import { addUpFees, findGrowing, type FeeTotal, type Growth, type GrowthInput } 
 const PARENT_PREFIX = 'parent#'
 const METRICS: readonly LlamaMetric[] = ['fees', 'revenue', 'holdersRevenue', 'dexVolume']
 const MAX_LISTED = 10
+const METHODOLOGY_KEYS: Readonly<Record<LlamaMetric, string>> = {
+  fees: 'Fees',
+  revenue: 'Revenue',
+  holdersRevenue: 'HoldersRevenue',
+  dexVolume: 'Volume',
+}
 const DAY_SECONDS = 24 * 60 * 60
 const MONTH_DAYS = 30
 const COMPARED_DAYS = 90
@@ -27,6 +33,8 @@ export type DefiMetric = {
   averageMonthBeforeUsd: number | null
   /** Days with a figure above 0; null without daily figures. */
   activeDays: number | null
+  /** Where the money comes from, in the words of DefiLlama. */
+  methodology: string | null
 }
 
 export type DefiProtocol = {
@@ -170,10 +178,16 @@ function sumOf(summaries: readonly LlamaSummary[]): LlamaSummary {
     total30d: total('total30d'),
     total1y: total('total1y'),
     totalDataChart: summaries.flatMap(({ totalDataChart }) => totalDataChart ?? []),
+    methodology: Object.fromEntries(
+      Object.values(METHODOLOGY_KEYS).flatMap((key) => {
+        const texts = new Set(summaries.flatMap(({ methodology }) => methodology?.[key] ?? []))
+        return texts.size === 0 ? [] : [[key, [...texts].join(' | ')]]
+      }),
+    ),
   }
 }
 
-function toMetric(summary: LlamaSummary | null): DefiMetric | null {
+function toMetric(metric: LlamaMetric, summary: LlamaSummary | null): DefiMetric | null {
   if (summary === null) return null
   return {
     last24hUsd: summary.total24h ?? null,
@@ -182,6 +196,7 @@ function toMetric(summary: LlamaSummary | null): DefiMetric | null {
     last1yUsd: summary.total1y ?? null,
     averageMonthBeforeUsd: averageMonthBefore(summary.totalDataChart),
     activeDays: activeDays(summary.totalDataChart),
+    methodology: summary.methodology?.[METHODOLOGY_KEYS[metric]] ?? null,
   }
 }
 
@@ -220,7 +235,7 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
     const failedMetrics: LlamaMetric[] = []
     const load = async (metric: LlamaMetric): Promise<DefiMetric | null> => {
       try {
-        return toMetric(await loadSummary(metric, project))
+        return toMetric(metric, await loadSummary(metric, project))
       } catch {
         failedMetrics.push(metric)
         return null

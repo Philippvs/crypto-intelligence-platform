@@ -63,6 +63,8 @@ const summarySchema = v.object({
     v.nullish(v.array(v.tuple([v.number(), v.nullish(v.number())]))),
     null,
   ),
+  /** Where the money comes from, by metric. Many projects have none. */
+  methodology: v.fallback(v.nullish(v.record(v.string(), v.string())), null),
 })
 export type LlamaSummary = v.InferOutput<typeof summarySchema>
 

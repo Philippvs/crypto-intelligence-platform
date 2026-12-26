@@ -161,6 +161,15 @@ test.describe('moonshot lab @smoke', () => {
     await expect(page).toHaveURL(new RegExp(`/moonshot/coins/${ids.QUIET}$`))
   })
 
+  test('the success check compares the groups', async ({ page }) => {
+    await signInAsDemo(page)
+    await page.goto('/moonshot')
+    await page.getByText('Success check: how 61 decisions turned out').click()
+    await expect(page.getByText(/typically -21.5%, against Bitcoin -26%/)).toBeVisible()
+    await page.goto('/moonshot?segment=MID_CAP')
+    await expect(page.getByText(/Success check: 3 decisions followed/)).toBeVisible()
+  })
+
   test('the quick check says what is good and what is not', async ({ page }) => {
     await signInAsDemo(page)
     await page.goto(`/moonshot/coins/${ids.GRID}`)

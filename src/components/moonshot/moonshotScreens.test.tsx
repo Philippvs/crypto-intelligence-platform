@@ -8,6 +8,7 @@ import {
   moonshotSearchSchema,
   type DataCheck,
   type MoonshotCoin,
+  type SegmentOutcomes,
 } from '../../data/moonshotSchemas'
 import { CoinCheckPanel } from './CoinCheckPanel'
 import { CoinFiguresPanel } from './CoinFiguresPanel'
@@ -17,6 +18,7 @@ import { CoinTable } from './CoinTable'
 import { DataCheckNote } from './DataCheckNote'
 import { LastSearch } from './LastSearch'
 import { formatUsd } from './moonshotLabels'
+import { OutcomeNote } from './OutcomeNote'
 
 const nothing = (): void => {}
 const { figures } = coinFixture()
@@ -116,6 +118,47 @@ describe('DataCheckNote', () => {
       expect(html).toContain(text)
     }
     expect(html).toContain('GoPlus is silent.')
+  })
+})
+
+describe('OutcomeNote', () => {
+  const none = {
+    count: 0,
+    medianPercent: null,
+    againstBitcoinPercent: null,
+    doubled: 0,
+    halved: 0,
+  }
+  const note = (firstStartedAt: string | null, first: Partial<SegmentOutcomes['groups'][0]> = {}) =>
+    renderToStaticMarkup(
+      <OutcomeNote
+        outcomes={{
+          segment: 'SMALL_CAP',
+          firstStartedAt,
+          groups: [
+            { group: 'VALIDATED', tracked: 2, results: [{ days: 30, ...none }], ...first },
+            { group: 'NOT_LISTED', tracked: 5, results: [{ days: 30, ...none }] },
+          ],
+        }}
+      />,
+    )
+
+  it('says when the first results come', () => {
+    expect(note(null)).toBe('')
+    const html = note('2026-12-27T11:00:00Z')
+    expect(html).toContain('7 decisions followed')
+    expect(html).toContain('2027')
+  })
+
+  it('compares the groups and warns about too few coins', () => {
+    const results = [
+      { days: 30, count: 2, medianPercent: 12.5, againstBitcoinPercent: -3, doubled: 1, halved: 0 },
+    ]
+    const html = note('2026-12-27T11:00:00Z', { results })
+    for (const text of ['typically +12.5%', 'against Bitcoin -3%', '1 of 2', 'Too few coins']) {
+      expect(html).toContain(text)
+    }
+    expect(html).toContain('no results yet')
   })
 })
 

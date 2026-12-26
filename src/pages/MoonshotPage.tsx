@@ -5,6 +5,7 @@ import { CoinTable } from '../components/moonshot/CoinTable'
 import { DataCheckNote } from '../components/moonshot/DataCheckNote'
 import { LastSearch } from '../components/moonshot/LastSearch'
 import { MoonshotFrame } from '../components/moonshot/MoonshotFrame'
+import { OutcomeNote } from '../components/moonshot/OutcomeNote'
 import { SegmentSwitch } from '../components/moonshot/SegmentSwitch'
 import { DeskTitle } from '../components/setups/setups.styles'
 import type { CoinSegment } from '../data/moonshotSchemas'
@@ -71,6 +72,7 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
     overview.data ?? { coins: [], searches: [], dataCheck: null },
     segment,
   )
+  const outcomes = overview.data?.outcomes?.segments.find((entry) => entry.segment === segment)
   const visible = selectCoins(coins, list, order)
   const unreadable = overview.data?.unreadable ?? 0
 
@@ -88,6 +90,7 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
         <SegmentSwitch segment={segment} onChange={onSegmentChange} />
         <LastSearch search={lastSearch} />
         {dataCheck === null ? null : <DataCheckNote check={dataCheck} onCoinOpen={onCoinOpen} />}
+        {outcomes === undefined ? null : <OutcomeNote outcomes={outcomes} />}
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between' }}>
         <Tabs

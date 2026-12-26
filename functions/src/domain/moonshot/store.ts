@@ -1,7 +1,15 @@
 import { getFirestore } from 'firebase-admin/firestore'
 
 import { stripUndefinedDeep } from '../analyses/repository'
-import type { DataCheck, MoonshotCoin, MoonshotSearch, StoredNote, StoredScore } from './model'
+import type {
+  CoinOutcome,
+  DataCheck,
+  MoonshotCoin,
+  MoonshotSearch,
+  OutcomeSummary,
+  StoredNote,
+  StoredScore,
+} from './model'
 
 export type CoinChange<Result> = {
   coin?: MoonshotCoin
@@ -34,6 +42,10 @@ export type MoonshotStore = {
   getDataCheck: () => Promise<DataCheck | null>
   /** Replaces the last one. */
   saveDataCheck: (check: DataCheck) => Promise<void>
+  listOutcomes: () => Promise<CoinOutcome[]>
+  saveOutcome: (outcome: CoinOutcome) => Promise<void>
+  /** Replaces the last one. */
+  saveOutcomeSummary: (summary: OutcomeSummary) => Promise<void>
 }
 
 export function createFirestoreMoonshotStore(): MoonshotStore {
@@ -43,6 +55,8 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
   const scores = db.collection('moonshotScoreHistory')
   const searches = db.collection('moonshotSearches')
   const lastCheck = db.collection('moonshotChecks').doc('latest')
+  const outcomes = db.collection('moonshotOutcomes')
+  const outcomeSummary = db.collection('moonshotChecks').doc('outcomes')
 
   return {
     async getUserRole(userId) {
@@ -96,6 +110,16 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
     },
     async saveDataCheck(check) {
       await lastCheck.set(stripUndefinedDeep(check))
+    },
+    async listOutcomes() {
+      const snapshot = await outcomes.get()
+      return snapshot.docs.map((doc) => doc.data() as CoinOutcome)
+    },
+    async saveOutcome(outcome) {
+      await outcomes.doc(outcome.id).set(stripUndefinedDeep(outcome))
+    },
+    async saveOutcomeSummary(summary) {
+      await outcomeSummary.set(stripUndefinedDeep(summary))
     },
   }
 }

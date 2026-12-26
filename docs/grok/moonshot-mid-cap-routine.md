@@ -5,7 +5,7 @@ The second daily routine, next to [the one for small caps](moonshot-discovery-ro
 ## Set up in Grok
 
 1. The connector is the same as for small caps. Leave the existing routine as it is.
-2. **Reload the tools.** `get_app_info` must show version `1.10.0-best-only`.
+2. **Reload the tools.** `get_app_info` must show version `1.11.0-outcomes`.
 3. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a second routine "Moonshot Mid Caps" that runs every day at 09:00. Do not change the routine "Moonshot Search". Use the following text as its instructions, word for word.
@@ -33,6 +33,7 @@ RULES
 - Chain and contract address identify a token. Never rely on name or symbol, they are copied often.
 - The user wants only the very best coins. Most days should end without a new one, and that is a good result. Never save a coin to have something to show.
 - A good product is not enough: the token itself must profit from it. Look for a share of the fees, or for buybacks that really happened. Announcements and rewards in newly created tokens do not count.
+- Income counts only if it comes from people who use the product. Fees for trading the project's own token are no such income: they vanish when attention goes away. Read methodology of fees and holdersRevenue in get_defi_protocol, and the documentation if it is null or unclear, and name the origin in thesis. If most of it comes from trading its own token, do not save the coin and reject it as TOO_WEAK. If you cannot find out the origin, put it into openCandidates. A launchpad or exchange that earns from trades of other tokens is fine.
 
 STEP 1: LOAD WHAT IS THERE
 Call list_moonshot_coins with segment MID_CAP.
@@ -64,7 +65,7 @@ Copy the contract address from the official site or a block explorer. Many token
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Then decide:
 - Save it only if all of this is true: a working product, at least 100,000 USD fees in 30 days, 5 million USD deposits or 5,000 users, fees that did not fall by half, a low value of ALL tokens compared with yearly fees, and a token that gets a part of the income or whose share you still have to clear up. The server refuses a new coin that is too weak and names the reasons. It alone decides between VALIDATED (at least 60 points and nothing open) and WATCHLIST.
-- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 500,000 USD liquidity on all chains together), TOO_SMALL (market cap of the circulating tokens below 100 million USD), TOO_LARGE (1 billion USD or more; if DEX Screener shows the same figure for market cap and FDV, it may count all tokens, so compare it with get_cmc_market or list_growing_protocols, and if they disagree use neither of both codes), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than half within months and did not recover), TOO_WEAK (only if save_moonshot_coin refused the coin as too weak; use the page with the weak figure as url).
+- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 500,000 USD liquidity on all chains together), TOO_SMALL (market cap of the circulating tokens below 100 million USD), TOO_LARGE (1 billion USD or more; if DEX Screener shows the same figure for market cap and FDV, it may count all tokens, so compare it with get_cmc_market or list_growing_protocols, and if they disagree use neither of both codes), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than half within months and did not recover), TOO_WEAK (only if save_moonshot_coin refused the coin as too weak, or if most of its income comes from trading its own token; use the page that shows it as url).
 - No proof against a coin: not listed on DefiLlama, no public code, a price that rose, few traders on one chain, many tokens in contracts. Write such points into mainRisk or thesis.
 - No decision yet, because time or a fact is missing? Put it into openCandidates in step 6. Never drop an interesting candidate silently.
 - Use the same measure for every coin, also for those you like.

@@ -252,6 +252,42 @@ export async function seedMoonshotDemo(store) {
       },
     ],
   })
+  const result = (days, count, medianPercent, againstBitcoinPercent, doubled, halved) => ({
+    ...{ days, count, medianPercent, againstBitcoinPercent, doubled, halved },
+  })
+  const noResult = (days) => result(days, 0, null, null, 0, 0)
+  const waiting = (group) => ({ group, tracked: 1, results: [noResult(30), noResult(90)] })
+  await store.saveOutcomeSummary({
+    updatedAt: hoursAgo(2).toISOString(),
+    segments: [
+      {
+        segment: 'SMALL_CAP',
+        firstStartedAt: hoursAgo(24 * 40).toISOString(),
+        groups: [
+          {
+            group: 'VALIDATED',
+            tracked: 4,
+            results: [result(30, 3, 8.4, 2.1, 0, 0), noResult(90)],
+          },
+          {
+            group: 'WATCHLIST',
+            tracked: 9,
+            results: [result(30, 6, -12, -17.3, 0, 1), noResult(90)],
+          },
+          {
+            group: 'NOT_LISTED',
+            tracked: 48,
+            results: [result(30, 31, -21.5, -26, 1, 6), noResult(90)],
+          },
+        ],
+      },
+      {
+        segment: 'MID_CAP',
+        firstStartedAt: hoursAgo(20).toISOString(),
+        groups: ['VALIDATED', 'WATCHLIST', 'NOT_LISTED'].map(waiting),
+      },
+    ],
+  })
   await finishSearch(
     { store, now: () => hoursAgo(4) },
     {

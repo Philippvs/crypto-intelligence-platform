@@ -246,7 +246,9 @@ test('the value of all tokens counts, not only of those in circulation', () => {
       'size',
     ).value
   assert.equal(multiple({ fdvUsd: 40_000_000 }), 40_000_000)
-  // Without that value the largest supply helps, here at 5 USD per token.
+  // DEX Screener often counts only the tokens of today; here one token costs 5 USD.
+  assert.equal(multiple({ fdvUsd: 40_000_000 }, 20_000_000), 100_000_000)
+  assert.equal(multiple({ fdvUsd: 40_000_000 }, 10), 40_000_000)
   assert.equal(multiple({ fdvUsd: null }, 10_000_000), 50_000_000)
   assert.equal(multiple({ fdvUsd: null }, 10), 5_000_000)
   assert.equal(multiple({ fdvUsd: null }), 5_000_000)

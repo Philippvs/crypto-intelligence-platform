@@ -133,7 +133,9 @@ Mid caps have the same criteria and points, but these limits:
 - Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
 - **At most 50 points**, however good the rest is, when the largest holders own more than 80 % (without locked tokens and known trading pools), when fees fell by more than half, or when users pay fees but DefiLlama counts 0 for token holders. `capReasons` names the reasons.
 - **Income of token holders** is `holdersRevenue` of DefiLlama: payments and buybacks that happened. DefiLlama can miss some of them, so 0 means "none counted", not "none proven". Unknown costs the points, but sets no limit.
-- **The value of all tokens** comes from DEX Screener. If it is missing, price times largest supply counts, and only then the market cap. Dates of unlocks have no source, so they are not part of the score.
+- **The value of all tokens** is the highest of three: the value from DEX Screener, price times largest supply, and the market cap. DEX Screener often counts only the tokens of today. Dates of unlocks have no source, so they are not part of the score.
+- **Origin of the income:** fees for trading the project's own token do not count. No figure shows this, so Grok checks it and rejects such coins as `TOO_WEAK`.
+- **Formula 5** changed only the value of all tokens, see [evaluation-2026-12.md](evaluation-2026-12.md).
 - **What formula 4 changed** and how the coins moved: [formula-4.md](formula-4.md).
 - **The fee trend** compares with the 90 days before the last 30. A younger project is measured by the days it has, but at least 30.
 - **Tokens in circulation** are compared with the largest supply that can ever exist, if Grok found it in the documentation. This can only lower the points.
@@ -143,6 +145,16 @@ Mid caps have the same criteria and points, but these limits:
 - The weights are assumptions. `moonshotScoreHistory` keeps one score per coin and day with all values and the price, to check them after some months. After a change of the formula, increase `SCORE_FORMULA`; the next refresh calculates all coins again.
 - The largest holders can include exchanges and staking contracts, because no source names them all. Grok can label them if a page names the address (`holderLabels`); the others still count, and `unexplainedHolders` lists them.
 - GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.
+
+## Success check
+
+`outcomes.ts` runs every day at 12:00 (Berlin) and shows whether the rules find better coins than those left out.
+
+- **What is followed:** the first time that a coin becomes validated, gets on the watchlist, or is not listed (rejected as `CONFIRMED_SCAM`, `NO_PRODUCT`, `USAGE_COLLAPSED` or `TOO_WEAK`, or left open). Other codes are about size, copies or liquidity and are left out. A coin can appear once in each group.
+- **Start:** the price of the first run after the decision, the same for all groups, and only with the liquidity that the group needs.
+- **Result:** the price after 30 and 90 days, also compared with Bitcoin (WBTC). A token without any pool for 7 days is a total loss. A price that nobody could load within 7 days does not count.
+- **In the app:** the median of each group. Below 20 coins the app says that they are too few to judge.
+- **Limits:** a token that moved to a new address looks like a total loss. Payments to token holders are not part of the result.
 
 ## Finding wrong data
 
@@ -170,7 +182,8 @@ New accounts cannot be created in production, because sign-up is disabled in Fir
 | `moonshotCoins`        | One document per token: research, facts, score, figures, mark, newest note |
 | `moonshotNotes`        | Every version of every note                                                |
 | `moonshotScoreHistory` | Score, values and price per coin and day; only the server reads it         |
-| `moonshotChecks`       | `latest`: contradictions found after the last refresh                      |
+| `moonshotChecks`       | `latest`: contradictions after the last refresh; `outcomes`: success check |
+| `moonshotOutcomes`     | Start and later prices of each decision; only the server reads it          |
 | `moonshotSearches`     | Report, rejected and open candidates of each search                        |
 
 Types: `functions/src/domain/moonshot/model.ts`. Clients read through the security rules; only the server writes.

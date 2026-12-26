@@ -17,7 +17,7 @@ import { SEGMENT_RULES } from './segments'
  * Increase this with every change of weights or scales, so that stored scores stay comparable.
  * The next refresh calculates all coins again.
  */
-export const SCORE_FORMULA = 4
+export const SCORE_FORMULA = 5
 
 export const MAX_SELL_TAX_PERCENT = 10
 /** Above this share a few sellers can crash the price. */
@@ -165,10 +165,13 @@ function dilutedValueOf(
 ): number | null {
   if (hasMarketCapConflict === true) return null
   const maxSupply = facts.maxSupply?.value ?? null
-  const diluted =
-    market.fdvUsd ?? (maxSupply === null || !market.priceUsd ? null : maxSupply * market.priceUsd)
-  if (diluted === null || market.marketCapUsd === null) return diluted ?? market.marketCapUsd
-  return Math.max(diluted, market.marketCapUsd)
+  // DEX Screener often counts only the tokens of today, so the highest value is the honest one.
+  const values = [
+    market.fdvUsd,
+    market.marketCapUsd,
+    maxSupply === null || !market.priceUsd ? null : maxSupply * market.priceUsd,
+  ].filter((value): value is number => value !== null)
+  return values.length === 0 ? null : Math.max(...values)
 }
 
 function rateUsage(figures: CoinFigures, facts: CoinFacts, segment: CoinSegment): ScoreCriterion[] {

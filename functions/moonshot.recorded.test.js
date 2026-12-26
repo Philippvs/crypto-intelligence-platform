@@ -117,7 +117,7 @@ const EXPECTED = {
     tvl: 75022567,
   },
   // A plain case without open points.
-  'Yield Basis': { score: 63, openPoints: [], fees: 3695505, tvl: 59690809 },
+  'Yield Basis': { score: 61, openPoints: [], fees: 3695505, tvl: 59690809 },
   // Fees on 11 days only.
   Yield: { score: 47, openPoints: ['TOO_NEW', 'LOW_SCORE'], fees: 287032, tvl: null },
   // Only the parts of the project have fees, not the project itself.

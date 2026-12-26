@@ -37,6 +37,7 @@ const LIST = [
   { broken: true },
 ]
 const SUMMARY = { total24h: 1, total7d: 7, total30d: 30, total1y: 365, name: 'Aave' }
+const ORIGIN = { Fees: 'Paid by borrowers', HoldersRevenue: 'Buybacks' }
 const NOT_FOUND = { status: 400, body: 'Fees for x not found, please visit /overview/fees' }
 
 function setup(answerFor = () => ({ body: SUMMARY })) {
@@ -56,7 +57,9 @@ function setup(answerFor = () => ({ body: SUMMARY })) {
 
 test('versions of one project are added up', async () => {
   const { service, urls } = setup((url) =>
-    url.pathname.startsWith('/summary/dexs/') ? NOT_FOUND : { body: SUMMARY },
+    url.pathname.startsWith('/summary/dexs/')
+      ? NOT_FOUND
+      : { body: { ...SUMMARY, methodology: ORIGIN } },
   )
   const result = await service.getProtocol({
     contractAddress: AAVE.toUpperCase().replace('0X', '0x'),
@@ -90,9 +93,9 @@ test('versions of one project are added up', async () => {
         { name: 'Aave V3', tvlUsd: 300 },
         { name: 'Aave V2', tvlUsd: 100 },
       ],
-      fees: metric,
-      revenue: metric,
-      holdersRevenue: metric,
+      fees: { ...metric, methodology: 'Paid by borrowers' },
+      revenue: { ...metric, methodology: null },
+      holdersRevenue: { ...metric, methodology: 'Buybacks' },
       dexVolume: null,
       failedMetrics: [],
     },
@@ -156,8 +159,17 @@ test('a group without own figures gets the sum of its versions', async () => {
   const chart = (days) => days.map((day) => [1_790_000_000 + day * DAY, 5])
   const range = (from, to) => Array.from({ length: to - from }, (_, index) => from + index)
   const answers = {
-    '/summary/fees/aave-v3': { total30d: 30, total7d: 7, totalDataChart: chart(range(0, 90)) },
-    '/summary/fees/aave-v2': { total30d: 12, totalDataChart: chart(range(60, 90)) },
+    '/summary/fees/aave-v3': {
+      total30d: 30,
+      total7d: 7,
+      totalDataChart: chart(range(0, 90)),
+      methodology: { Fees: 'V3' },
+    },
+    '/summary/fees/aave-v2': {
+      total30d: 12,
+      totalDataChart: chart(range(60, 90)),
+      methodology: { Fees: 'V2' },
+    },
   }
   const { service } = setup(({ pathname, searchParams }) =>
     answers[pathname] && searchParams.get('dataType') === 'dailyFees'
@@ -172,6 +184,7 @@ test('a group without own figures gets the sum of its versions', async () => {
     last1yUsd: null,
     averageMonthBeforeUsd: 150,
     activeDays: 90,
+    methodology: 'V3 | V2',
   })
   assert.equal(protocol.revenue, null)
 

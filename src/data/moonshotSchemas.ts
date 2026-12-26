@@ -223,3 +223,33 @@ export const dataCheckSchema = v.object({
   ),
 })
 export type DataCheck = v.InferOutput<typeof dataCheckSchema>
+
+const outcomeResultSchema = v.object({
+  days: v.number(),
+  count: v.number(),
+  medianPercent: v.nullable(v.number()),
+  againstBitcoinPercent: v.nullable(v.number()),
+  doubled: v.number(),
+  halved: v.number(),
+})
+export type OutcomeResult = v.InferOutput<typeof outcomeResultSchema>
+
+/** How the coins of each group did after the decision, calculated by the server once a day. */
+export const outcomeSummarySchema = v.object({
+  updatedAt: text,
+  segments: v.array(
+    v.object({
+      segment: v.picklist(['SMALL_CAP', 'MID_CAP']),
+      firstStartedAt: v.nullable(text),
+      groups: v.array(
+        v.object({
+          group: v.picklist(['VALIDATED', 'WATCHLIST', 'NOT_LISTED']),
+          tracked: v.number(),
+          results: v.array(outcomeResultSchema),
+        }),
+      ),
+    }),
+  ),
+})
+export type OutcomeSummary = v.InferOutput<typeof outcomeSummarySchema>
+export type SegmentOutcomes = OutcomeSummary['segments'][number]

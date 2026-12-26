@@ -25,6 +25,7 @@ export {
   refreshMoonshotCoin,
   refreshMoonshotFigures,
   saveMoonshotNote,
+  trackMoonshotOutcomes,
 } from './moonshotFunctions'
 
 const mcpBearerToken = defineSecret('MCP_BEARER_TOKEN')

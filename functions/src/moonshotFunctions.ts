@@ -7,6 +7,7 @@ import { requireAdmin, type MoonshotContext } from './domain/moonshot/context'
 import { createMoonshotContext } from './domain/moonshot/createMoonshotContext'
 import { MoonshotError, type MoonshotErrorCode } from './domain/moonshot/errors'
 import { coinIdSchema, markCoinSchema, saveNoteSchema } from './domain/moonshot/inputs'
+import { trackOutcomes } from './domain/moonshot/outcomes'
 import { FIGURE_MEMORY, figureKeys, figureSecrets } from './secrets'
 
 const options = {
@@ -17,6 +18,8 @@ const options = {
 }
 /** GeckoTerminal allows about 10 calls per minute. Enough time for more than 200 coins. */
 const REFRESH_PAUSE_MS = 7_000
+/** DEX Screener allows 300 calls per minute. */
+const PRICE_PAUSE_MS = 300
 
 const HTTPS_CODES = {
   VALIDATION: 'invalid-argument',
@@ -74,5 +77,20 @@ export const refreshMoonshotFigures = onSchedule(
       REFRESH_PAUSE_MS,
     )
     console.log(`[moonshot] refreshed ${refreshed} coins, ${failed} failed`)
+  },
+)
+
+/** Once a day after both searches. Runs on its own, so it can never disturb the refresh. */
+export const trackMoonshotOutcomes = onSchedule(
+  {
+    region: options.region,
+    memory: options.memory,
+    schedule: 'every day 12:00',
+    timeZone: 'Europe/Berlin',
+    timeoutSeconds: 1800,
+  },
+  async () => {
+    const { started, checked } = await trackOutcomes(createMoonshotContext(), PRICE_PAUSE_MS)
+    console.log(`[moonshot] outcomes: ${started} started, ${checked} checked`)
   },
 )

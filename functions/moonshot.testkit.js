@@ -19,6 +19,8 @@ export function createMemoryStore(roles = { [ADMIN]: 'admin', [VISITOR]: 'user' 
   const notes = new Map()
   const searches = new Map()
   const scores = new Map()
+  const outcomes = new Map()
+  let outcomeSummary = null
   let dataCheck = null
   let queue = Promise.resolve()
   return {
@@ -63,6 +65,17 @@ export function createMemoryStore(roles = { [ADMIN]: 'admin', [VISITOR]: 'user' 
     async saveDataCheck(check) {
       dataCheck = clone(check)
     },
+    async listOutcomes() {
+      return [...outcomes.values()].map(clone)
+    },
+    async saveOutcome(outcome) {
+      outcomes.set(outcome.id, clone(outcome))
+    },
+    async saveOutcomeSummary(summary) {
+      outcomeSummary = clone(summary)
+    },
+    /** Only for tests. */
+    outcomeSummary: () => clone(outcomeSummary),
     async saveSearch(search) {
       searches.set(search.id, clone(search))
     },

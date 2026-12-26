@@ -7,12 +7,14 @@ import {
   dataCheckSchema,
   moonshotCoinSchema,
   moonshotSearchSchema,
+  outcomeSummarySchema,
   storedNoteSchema,
   type CoinMark,
   type CoinNote,
   type DataCheck,
   type MoonshotCoin,
   type MoonshotSearch,
+  type OutcomeSummary,
 } from './moonshotSchemas'
 import { userRoleSchema } from './schemas'
 
@@ -22,6 +24,8 @@ export type MoonshotOverview = {
   searches: MoonshotSearch[]
   /** Null before the first refresh of all coins. */
   dataCheck: DataCheck | null
+  /** Null before the first daily run. */
+  outcomes: OutcomeSummary | null
   /** Stored coins that do not match the expected format. */
   unreadable: number
 }
@@ -30,7 +34,7 @@ export type MoonshotOverview = {
 const RECENT_SEARCHES = 20
 
 export async function getMoonshotOverview(): Promise<MoonshotOverview> {
-  const [coins, searches, check] = await Promise.all([
+  const [coins, searches, check, outcome] = await Promise.all([
     getDocs(collection(firestore, 'moonshotCoins')),
     getDocs(
       query(
@@ -40,12 +44,14 @@ export async function getMoonshotOverview(): Promise<MoonshotOverview> {
       ),
     ),
     getDoc(doc(firestore, 'moonshotChecks', 'latest')),
+    getDoc(doc(firestore, 'moonshotChecks', 'outcomes')),
   ])
   const readable = coins.docs.flatMap((row) => {
     const parsed = v.safeParse(moonshotCoinSchema, row.data())
     return parsed.success ? [parsed.output] : []
   })
   const dataCheck = v.safeParse(dataCheckSchema, check.data())
+  const outcomes = v.safeParse(outcomeSummarySchema, outcome.data())
   return {
     coins: readable,
     searches: searches.docs.flatMap((row) => {
@@ -53,6 +59,7 @@ export async function getMoonshotOverview(): Promise<MoonshotOverview> {
       return parsed.success ? [parsed.output] : []
     }),
     dataCheck: dataCheck.success ? dataCheck.output : null,
+    outcomes: outcomes.success ? outcomes.output : null,
     unreadable: coins.size - readable.length,
   }
 }
