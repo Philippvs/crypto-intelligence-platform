@@ -16,6 +16,12 @@ describe('describeGoogleSignInError', () => {
     )
   })
 
+  it('tells strangers that they have no access', () => {
+    expect(describeGoogleSignInError({ code: 'auth/admin-restricted-operation' })).toBe(
+      'Dieses Google-Konto hat keinen Zugang zu dieser App.',
+    )
+  })
+
   it('shows the message of any other error', () => {
     expect(describeGoogleSignInError(new Error('network down'))).toBe('network down')
   })

@@ -140,7 +140,7 @@ Decisions need `role: 'admin'` in `users/{uid}`. The seeded demo user has it.
 
 ## New Firebase project checklist
 
-1. Create a Firebase project; enable Auth (Google), Firestore, Storage, Functions.
+1. Create a Firebase project; enable Auth (Google; create your account, then turn off **Authentication → Settings → User actions → Enable create**, because every signed-in user can read the shared data), Firestore, Storage, Functions.
 2. Update `.firebaserc` and env vars.
 3. Deploy rules: `firebase deploy --only firestore:rules,storage`
 4. Deploy functions and hosting when ready.
