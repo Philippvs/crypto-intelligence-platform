@@ -148,11 +148,11 @@ test('risks are sorted into critical findings and warnings', async () => {
   assert.deepEqual(ids(token.critical), [
     'is_honeypot',
     'is_open_source',
-    'honeypot_with_same_creator',
     'is_true_token',
     'fake_token',
   ])
-  assert.deepEqual(ids(token.warnings), ['is_mintable'])
+  // Many honest tokens share a public deployer with bad ones, so this alone excludes nothing.
+  assert.deepEqual(ids(token.warnings), ['honeypot_with_same_creator', 'is_mintable'])
   assert.deepEqual(token.owner, { status: 'ACTIVE', address: '0xabc' })
   assert.deepEqual(token.notes, ['Owner is a multisig'])
 })

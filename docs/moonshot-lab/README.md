@@ -17,6 +17,8 @@ Every 6 hours ─────────────────▶ schedule �
 - **All chains count together.** Grok names the same token on other chains. The server checks symbol and price before it adds liquidity and usage.
 - **Contradictions are not used.** A market cap above the value of all tokens makes that value unknown. A figure that DefiLlama could not load keeps its last value.
 - **Disputed market caps do not count.** If CoinMarketCap differs by more than a factor of 2, or another chain shows more than twice as much, the score uses no market cap. CoinMarketCap is asked once a day per coin, because its answers cost credits.
+- **Usage under another address counts only with proof.** DefiLlama often knows one address of a token. If name and symbol fit but nobody named that address in `otherAddresses`, the usage counts only when DefiLlama and GeckoTerminal name the same CoinGecko id.
+- **A creator with other bad tokens excludes nothing.** GoPlus reports it for honest tokens too, because many share a public deployment tool. It is shown as a warning.
 - **Incomplete holder lists do not count.** If GoPlus knows fewer holders than GeckoTerminal saw traders in 24 hours, the score uses no holder figures.
 - **Money in a bridge is no usage**, because it shows only that tokens are parked there.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.

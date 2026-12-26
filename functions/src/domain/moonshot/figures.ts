@@ -22,9 +22,9 @@ import type {
 export type FigureSources = {
   dexScreener: Pick<DexScreenerService, 'getTokenMarket'>
   goPlus: Pick<GoPlusService, 'checkToken'>
-  defiLlama: Pick<DefiLlamaService, 'getProtocol' | 'listFeeTotals'>
+  defiLlama: Pick<DefiLlamaService, 'getProtocol' | 'getCoinGeckoId' | 'listFeeTotals'>
   coinMarketCap: Pick<CoinMarketCapService, 'getMarket'>
-  geckoTerminal: Pick<GeckoTerminalService, 'getTokenTrading'>
+  geckoTerminal: Pick<GeckoTerminalService, 'getTokenProfile' | 'getTokenTrading'>
   gitHub: Pick<GitHubService, 'getActivity'>
 }
 
@@ -151,6 +151,22 @@ async function loadSecurity(
   }
 }
 
+/** CoinGecko gives all addresses of a token one id, and copies get another one or none. */
+async function hasSameCoinGeckoId(
+  sources: FigureSources,
+  token: Token,
+  slug: string,
+): Promise<boolean> {
+  try {
+    const listed = await sources.defiLlama.getCoinGeckoId(slug)
+    if (listed === null) return false
+    return (await sources.geckoTerminal.getTokenProfile(token)).token?.coinGeckoId === listed
+  } catch {
+    // Not proven. The hint to the address stays.
+    return false
+  }
+}
+
 /** Most coins are not listed on DefiLlama, so "not found" is no problem worth showing. */
 async function loadUsage(
   sources: FigureSources,
@@ -167,18 +183,22 @@ async function loadUsage(
       const other = await sources.defiLlama.getProtocol({ contractAddress })
       if (isSame ?? isSameSymbol(other.protocol?.symbol, names?.symbol)) answer = other
     }
-    const { asOf, protocol } = answer
-    if (protocol === null) {
-      if (names === undefined) return { value: null }
-      // A name alone proves nothing, because many tokens copy one. So this is only a hint.
-      const { protocol: named } = await sources.defiLlama.getProtocol({ name: names.name })
-      return named?.address && isSameSymbol(named.symbol, names.symbol)
-        ? {
+    if (answer.protocol === null && names !== undefined) {
+      const other = await sources.defiLlama.getProtocol({ name: names.name })
+      const named = other.protocol
+      if (named?.address && isSameSymbol(named.symbol, names.symbol)) {
+        // A name alone proves nothing, because many tokens copy one.
+        if (!(await hasSameCoinGeckoId(sources, token, named.slug))) {
+          return {
             value: null,
             problem: `DefiLlama lists a project with the same name and symbol under ${named.address}. Its usage is not counted. If the official site names that address too, it belongs into otherAddresses.`,
           }
-        : { value: null }
+        }
+        answer = other
+      }
     }
+    const { asOf, protocol } = answer
+    if (protocol === null) return { value: null }
     const last = previous?.url === protocol.url ? previous : null
     const failed = protocol.failedMetrics.filter(
       (metric) => metric === 'fees' || metric === 'revenue',

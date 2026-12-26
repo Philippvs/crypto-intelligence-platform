@@ -72,6 +72,8 @@ export type GrowthResult = Growth & {
 export type DefiLlamaService = {
   getProtocol: (input: DefiProtocolInput) => Promise<DefiProtocolResult>
   listGrowing: (input: GrowthInput) => Promise<GrowthResult>
+  /** Null when DefiLlama names none for the project or its group. */
+  getCoinGeckoId: (slug: string) => Promise<string | null>
   /** Another way to the same figures as `getProtocol`, to check them. */
   listFeeTotals: () => Promise<FeeTotal[]>
 }
@@ -260,6 +262,15 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
         ...findGrowing(projects, input),
         failedSources,
       }
+    },
+
+    async getCoinGeckoId(slug) {
+      const { protocols } = await deps.client.listProtocols()
+      const project = groupProjects(protocols).find((other) => other.slug === slug)
+      const own = project?.versions.find(({ gecko_id }) => gecko_id)?.gecko_id
+      if (own) return own
+      const parents = await deps.client.listParents()
+      return parents.find(({ id }) => id === `${PARENT_PREFIX}${slug}`)?.gecko_id || null
     },
 
     async listFeeTotals() {

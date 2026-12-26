@@ -83,13 +83,8 @@ const EXPECTED = {
   },
   // Fees fell by 88 percent.
   STONK: { score: 62, openPoints: ['USAGE_COLLAPSED'], fees: 1703904, tvl: null },
-  // DefiLlama knows only the address on Solana, and nobody named it.
-  Unitas: {
-    score: 21,
-    openPoints: ['NO_USAGE_FIGURE', 'CONCENTRATED', 'LITTLE_DATA'],
-    fees: null,
-    tvl: null,
-  },
+  // DefiLlama knows only the address on Solana; the CoinGecko id shows that it is the same token.
+  Unitas: { score: 50, openPoints: ['CONCENTRATED'], fees: 577253, tvl: 75022567 },
   // A plain case without open points.
   'Yield Basis': { score: 72, openPoints: [], fees: 3695505, tvl: 59690809 },
   // Fees on 11 days only.
@@ -119,7 +114,7 @@ test('difficult coins are rated correctly from real answers', async (t) => {
       )
     })
   }
-  await t.test('the check of the data finds only what is really open', async () => {
+  await t.test('the check of the data finds no contradiction', async () => {
     const warnings = findWarnings({
       before: rated,
       after: rated,
@@ -131,7 +126,7 @@ test('difficult coins are rated correctly from real answers', async (t) => {
     }).filter(({ code }) => code !== 'SOURCE_SILENT')
     assert.deepEqual(
       warnings.map(({ code, coinName }) => [code, coinName]),
-      [['USAGE_NOT_FOUND', 'Unitas']],
+      [],
     )
   })
 })

@@ -551,6 +551,33 @@ test('usage under an address that nobody named is pointed out, not counted', asy
   assert.doesNotMatch((await save()).coin.figures.problems.join(), /DefiLlama/)
 })
 
+test('the same CoinGecko id proves that another address is the same token', async (t) => {
+  const { save, tokens, sources } = await setup(t)
+  const { usage, name } = tokens[ACME]
+  delete tokens[ACME].usage
+  const address = 'solana:7Zhxshgt7Ft6pHFYMrHE1epWdWre7sJ1Af1GhEUnitas'
+  const more = { name, symbol: 'ACME', address, slug: 'acme', coinGeckoId: 'acme-proofs' }
+  tokens.elsewhere = { usage: { ...usage, ...more } }
+  tokens[ACME].coinGeckoId = 'acme-proofs'
+  const { figures } = (await save()).coin
+  assert.equal(figures.usage.fees30dUsd, 14_200)
+  assert.doesNotMatch(figures.problems.join(), /DefiLlama/)
+
+  // Another id, or none on both sides, proves nothing.
+  const { save: saveNew, tokens: others } = await setup(t)
+  delete others[ACME].usage
+  others.elsewhere = tokens.elsewhere
+  others[ACME].coinGeckoId = 'acme-copy'
+  assert.equal((await saveNew()).coin.figures.usage, null)
+  others[ACME].coinGeckoId = null
+  others.elsewhere = { usage: { ...usage, ...more, coinGeckoId: null } }
+  assert.equal((await saveNew()).coin.figures.usage, null)
+
+  // A busy source must not hide the hint.
+  sources.geckoTerminal.getTokenProfile = async () => Promise.reject(new Error('busy'))
+  assert.match((await save()).coin.figures.problems.join(), /otherAddresses/)
+})
+
 test('users found by Grok can show usage', async (t) => {
   const { save, tokens } = await setup(t)
   delete tokens[ACME].usage

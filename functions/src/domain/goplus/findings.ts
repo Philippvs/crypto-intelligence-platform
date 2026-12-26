@@ -45,12 +45,6 @@ export const EVM_CHECKS: readonly Check[] = [
   },
   { field: 'selfdestruct', severity: 'critical', meaning: 'The contract can destroy itself.' },
   {
-    field: 'honeypot_with_same_creator',
-    severity: 'critical',
-    badValues: ['>0'],
-    meaning: 'The creator has made tokens that cannot be sold.',
-  },
-  {
     field: 'is_airdrop_scam',
     severity: 'critical',
     optional: true,
@@ -68,6 +62,13 @@ export const EVM_CHECKS: readonly Check[] = [
     severity: 'critical',
     optional: true,
     meaning: 'The token imitates a well-known one.',
+  },
+  {
+    // Often the creator is a public tool that anybody can use, so it says little about this token.
+    field: 'honeypot_with_same_creator',
+    severity: 'warning',
+    badValues: ['>0'],
+    meaning: 'The same creator has made tokens that cannot be sold. It can be a public tool.',
   },
   {
     field: 'is_proxy',

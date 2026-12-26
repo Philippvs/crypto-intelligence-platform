@@ -116,6 +116,10 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
     },
     defiLlama: {
       feeTotals: [],
+      async getCoinGeckoId(slug) {
+        const token = Object.values(tokens).find((other) => other.usage?.slug === slug)
+        return token?.usage.coinGeckoId ?? null
+      },
       async listFeeTotals() {
         return this.feeTotals
       },
@@ -142,6 +146,10 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
       },
     },
     geckoTerminal: {
+      async getTokenProfile({ contractAddress }) {
+        const coinGeckoId = tokenOf('geckoTerminal', contractAddress)?.coinGeckoId ?? null
+        return { source: 'GeckoTerminal', asOf: asOf(), token: { coinGeckoId } }
+      },
       async getTokenTrading({ contractAddress }) {
         const trading = tokenOf('geckoTerminal', contractAddress)?.trading ?? null
         return { source: 'GeckoTerminal', asOf: asOf(), trading }

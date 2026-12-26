@@ -176,6 +176,18 @@ test('an unclear chain and a market cap of 0 are unknown', async () => {
   assert.deepEqual([plain.chain, plain.contractAddress], ['ethereum', '0xCD'])
 })
 
+test('the CoinGecko id comes from the project or from its group', async () => {
+  const parentProtocol = 'parent#group'
+  const { service } = setup(
+    [fees('1')],
+    [listed('1', { gecko_id: 'one' }), listed('2', { parentProtocol }), listed('3')],
+    [{ id: parentProtocol, name: 'Group', gecko_id: 'group-token' }],
+  )
+  assert.equal(await service.getCoinGeckoId('p1'), 'one')
+  assert.equal(await service.getCoinGeckoId('group'), 'group-token')
+  assert.equal(await service.getCoinGeckoId('p3'), null)
+})
+
 test('names of groups are optional, the fees are not', async () => {
   const { service, answers } = setup([fees('1')], [listed('1')])
   answers['/lite/protocols2'] = undefined
