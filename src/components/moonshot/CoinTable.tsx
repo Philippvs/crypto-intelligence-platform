@@ -46,6 +46,7 @@ export const CoinTable: React.FunctionComponent<CoinTableProps> = ({
                 <NameButton type="button" onClick={() => onCoinOpen(coin.id)}>
                   {coin.name}
                 </NameButton>
+                {coin.stage === 'WATCHLIST' ? <Chip label="Watchlist" size="small" /> : null}
                 {isNewCoin(coin, now) ? <Chip label="New" size="small" color="primary" /> : null}
                 {(coin.note?.text ?? '') !== '' ? <Chip label="Note" size="small" /> : null}
               </Box>

@@ -81,6 +81,7 @@ test('market sums pools and takes the price from the most liquid one', async () 
       poolCount: 2,
     },
     poolsMayBeMissing: false,
+    poolAddresses: ['0xpool', '0xpool'],
   })
 })
 
@@ -88,13 +89,19 @@ test('market ignores pools in which the token is only the quote token', async ()
   const service = serviceWith([
     pair(),
     pair({
+      pairAddress: '0xquote',
       baseToken: { address: OTHER, name: 'Whale', symbol: 'WHL' },
       quoteToken: { address: TOKEN, name: 'Acme', symbol: 'ACME' },
       priceUsd: '999',
       liquidity: { usd: 9_000_000 },
     }),
   ])
-  const { token } = await service.getTokenMarket({ chain: 'base', contractAddress: TOKEN })
+  const { token, poolAddresses } = await service.getTokenMarket({
+    chain: 'base',
+    contractAddress: TOKEN,
+  })
+  // These pools hold the token too, so they are no single seller.
+  assert.deepEqual(poolAddresses, ['0xpool', '0xquote'])
   assert.equal(token.priceUsd, 2)
   assert.equal(token.liquidityUsd, 5000)
   assert.equal(token.poolCount, 1)
@@ -147,6 +154,7 @@ test('no pool is an answer, not an error', async () => {
     found: false,
     token: null,
     poolsMayBeMissing: false,
+    poolAddresses: [],
   })
 })
 

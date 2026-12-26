@@ -13,20 +13,37 @@ import type {
   MoonshotCoin,
   MoonshotSearch,
   NoteAuthor,
+  RejectCode,
+  RejectedCandidate,
   ResearchedFact,
   StoredNote,
   StoredScore,
+  TokenAddress,
 } from './model'
 import { scoreOf } from './score'
+import { hasPositiveSign, isReviewDue, stageOf } from './stage'
 
 /** Enough for about two weeks of daily searches. */
 const REMEMBERED_SEARCHES = 14
+/** Rejections last longer than reports, and there can be several searches per day. */
+const SEARCHES_WITH_REJECTIONS = 90
+const MAX_LISTED_REJECTIONS = 300
+const DAY_MS = 24 * 60 * 60 * 1000
+/** Null: these facts never change. */
+const RECHECK_DAYS: Readonly<Record<RejectCode, number | null>> = {
+  CONFIRMED_SCAM: null,
+  COPY_OR_WRAPPED: null,
+  NOT_TRADABLE: 14,
+  NO_PRODUCT: 30,
+  TOO_LARGE: 30,
+  USAGE_COLLAPSED: 30,
+}
 
 function notFound(coinId: string): MoonshotError {
   return new MoonshotError('NOT_FOUND', `No coin has the id "${coinId}".`)
 }
 
-/** Calculates the score and remembers it together with the price of that day. */
+/** Calculates score and stage, and remembers the score together with the price of that day. */
 function withScore(
   coin: Omit<MoonshotCoin, 'score'>,
   now: Date,
@@ -34,7 +51,7 @@ function withScore(
   const score = scoreOf(coin.figures, coin.facts)
   const savedAt = now.toISOString()
   return {
-    coin: { ...coin, score },
+    coin: { ...coin, score, ...stageOf({ ...coin, score }) },
     score: {
       id: `${coin.id}_${savedAt.slice(0, 10)}`,
       coinId: coin.id,
@@ -87,31 +104,63 @@ function withoutNote(coin: MoonshotCoin): Omit<MoonshotCoin, 'note'> {
   return copy
 }
 
+function normalizeToken({ chain: rawChain, contractAddress }: TokenAddress): TokenAddress {
+  const chain = normalizeChain(rawChain)
+  return { chain, contractAddress: normalizeContractAddress(chain, contractAddress).address }
+}
+
+/** Tokens that need no new check today, newest rejection first, each token once. */
+function activeRejections(searches: readonly MoonshotSearch[], now: Date): object[] {
+  const seen = new Set<string>()
+  return searches
+    .flatMap(({ rejected }) => rejected)
+    .flatMap((entry) => {
+      // Old entries name no address, so nobody can tell which token was meant.
+      if (!('tokens' in entry)) return []
+      const { code, recheckAt, tokens } = entry
+      return tokens.flatMap(({ name, chain, contractAddress }) => {
+        const key = `${chain}|${contractAddress}`
+        if (seen.has(key)) return []
+        seen.add(key)
+        const isOver = recheckAt !== null && Date.parse(recheckAt) <= now.getTime()
+        return isOver ? [] : [{ name, chain, contractAddress, code, recheckAt }]
+      })
+    })
+    .slice(0, MAX_LISTED_REJECTIONS)
+}
+
 /** Short form for an agent that has to know what is already there. */
 export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
   const [coins, searches] = await Promise.all([
     ctx.store.listCoins(),
-    ctx.store.listSearches(REMEMBERED_SEARCHES),
+    ctx.store.listSearches(SEARCHES_WITH_REJECTIONS),
   ])
+  const now = ctx.now()
   return {
-    now: ctx.now().toISOString(),
+    now: now.toISOString(),
     coins: coins
       .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
-      .map(({ id, name, symbol, chain, contractAddress, mark, score, reviewedAt, links }) => ({
-        id,
-        name,
-        symbol,
-        chain,
-        contractAddress,
-        website: links.website ?? links.x,
-        mark,
-        score: score.total,
-        dataPercent: score.dataPercent,
-        exclusions: score.exclusions,
-        isCapped: score.isCapped,
-        reviewedAt,
+      .map((coin) => ({
+        id: coin.id,
+        name: coin.name,
+        symbol: coin.symbol,
+        chain: coin.chain,
+        contractAddress: coin.contractAddress,
+        website: coin.links.website ?? coin.links.x,
+        mark: coin.mark,
+        stage: coin.stage ?? 'WATCHLIST',
+        openPoints: coin.openPoints ?? [],
+        isDue: coin.mark !== 'HIDDEN' && isReviewDue(coin, now),
+        score: coin.score.total,
+        dataPercent: coin.score.dataPercent,
+        exclusions: coin.score.exclusions,
+        isCapped: coin.score.isCapped,
+        reviewedAt: coin.reviewedAt,
       })),
-    lastSearches: searches,
+    rejectedTokens: activeRejections(searches, now),
+    lastSearches: searches
+      .slice(0, REMEMBERED_SEARCHES)
+      .map(({ finishedAt, summary, sourcesFailed }) => ({ finishedAt, summary, sourcesFailed })),
   }
 }
 
@@ -134,8 +183,15 @@ export async function saveCoin(
   ctx: MoonshotContext,
   input: z.output<typeof saveCoinSchema>,
 ): Promise<{ created: boolean; coin: Omit<MoonshotCoin, 'note'> }> {
-  const chain = normalizeChain(input.chain)
-  const { address: contractAddress } = normalizeContractAddress(chain, input.contractAddress)
+  const { chain, contractAddress } = normalizeToken(input)
+  const otherAddresses = input.otherAddresses
+    .map(normalizeToken)
+    .filter((other) => other.chain !== chain || other.contractAddress !== contractAddress)
+  const holderLabels = input.holderLabels.map((label) => ({
+    ...label,
+    source: normalizeUrl(label.source),
+  }))
+  const productUrl = input.productUrl === null ? null : normalizeUrl(input.productUrl)
   const links = normalizeLinks(input.links)
   const projectKeys = projectKeysOf(links)
   const sources = input.sources.map(({ title, url }) => ({ title, url: normalizeUrl(url) }))
@@ -146,10 +202,23 @@ export async function saveCoin(
   if (known?.mark === 'HIDDEN') throw hiddenByUser(known.name)
   const { figures, names } = await loadFigures(
     ctx.sources,
-    { chain, contractAddress, github: links.github, projectKeys },
+    {
+      chain,
+      contractAddress,
+      github: links.github,
+      projectKeys,
+      otherAddresses,
+      holderLabels,
+    },
     known?.figures ?? null,
     ctx.now(),
   )
+  if (known === null && !hasPositiveSign({ figures, facts, productUrl })) {
+    throw new MoonshotError(
+      'VALIDATION',
+      `There is no positive sign yet: no productUrl, no usage and no code changes. ${figures.problems.join(' ')} Look for one of them. Reject the coin as NO_PRODUCT only if you can prove that there is no product.`,
+    )
+  }
   const now = ctx.now().toISOString()
 
   return ctx.store.changeCoin(id, projectKeys, (current, sameProject) => {
@@ -175,6 +244,9 @@ export async function saveCoin(
       links,
       sources,
       facts,
+      productUrl,
+      otherAddresses,
+      holderLabels,
       figures,
       mark: current?.mark ?? 'NONE',
       note: current?.note ?? null,
@@ -190,16 +262,23 @@ export async function finishSearch(
   ctx: MoonshotContext,
   input: z.output<typeof finishSearchSchema>,
 ): Promise<{ search: MoonshotSearch }> {
-  const finishedAt = ctx.now().toISOString()
+  const now = ctx.now()
+  const finishedAt = now.toISOString()
   const search: MoonshotSearch = {
     // The same report on the same day is a repeated call, not a second search.
     id: contentId('search', { ...input, day: finishedAt.slice(0, 10) }),
     finishedAt,
     ...input,
-    rejected: input.rejected.map(({ url, ...rest }) => ({
-      ...rest,
-      ...(url === undefined ? {} : { url: normalizeUrl(url) }),
-    })),
+    rejected: input.rejected.map(({ code, reason, url, tokens }): RejectedCandidate => {
+      const days = RECHECK_DAYS[code]
+      return {
+        code,
+        reason,
+        url: normalizeUrl(url),
+        tokens: tokens.map(({ name, ...token }) => ({ name, ...normalizeToken(token) })),
+        recheckAt: days === null ? null : new Date(now.getTime() + days * DAY_MS).toISOString(),
+      }
+    }),
   }
   await ctx.store.saveSearch(search)
   return { search }

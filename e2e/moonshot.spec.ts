@@ -57,8 +57,15 @@ test.describe('moonshot lab @smoke', () => {
     await expect(coinNames(page)).toHaveText(['Harbor Yield', 'Quietmail', 'Gridlane'])
     await expect(page.getByText('Quietmail is new.')).toBeVisible()
     await page.getByText('Checked and rejected (2)').click()
-    await expect(page.getByText('Team wallets hold more than 40 %.')).toBeVisible()
+    await expect(page.getByText('Fees fell by 94 % in three months.')).toBeVisible()
 
+    await page.getByRole('tab', { name: 'Validated (1)' }).click()
+    await expect(coinNames(page)).toHaveText(['Harbor Yield'])
+    await page.getByRole('tab', { name: 'Watchlist (2)' }).click()
+    await expect(coinNames(page)).toHaveText(['Quietmail', 'Gridlane'])
+    await expect(page).toHaveURL(/list=watchlist/)
+
+    await page.getByRole('tab', { name: 'All (3)' }).click()
     await page.getByLabel('Sort by').click()
     await page.getByRole('option', { name: 'Newest' }).click()
     await expect(coinNames(page)).toHaveText(['Quietmail', 'Harbor Yield', 'Gridlane'])
@@ -170,7 +177,9 @@ test.describe('moonshot lab @smoke', () => {
         ['risk', `/moonshot/coins/${ids.GRID}`],
       ] as const) {
         await page.goto(path)
-        await expect(page.getByText(/on (Base|Ethereum|Robinhood Chain)/).first()).toBeVisible()
+        await expect(
+          page.getByText(/^(HRBR on Ethereum|GRID on Robinhood Chain)/).first(),
+        ).toBeVisible()
         const overflow = await page.evaluate(
           () => document.documentElement.scrollWidth - window.innerWidth,
         )

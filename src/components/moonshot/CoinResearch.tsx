@@ -4,7 +4,7 @@ import { Link, Stack, Typography } from '@mui/material'
 import type { MoonshotCoin } from '../../data/moonshotSchemas'
 import { CoinScorePanel } from './CoinScorePanel'
 import { Panel, PlainList } from './moonshot.styles'
-import { formatDateTime } from './moonshotLabels'
+import { formatDateTime, openPointLabels } from './moonshotLabels'
 
 /** What Grok wrote about the coin, and the score that the server calculated. */
 export const CoinResearch: React.FunctionComponent<{ coin: MoonshotCoin }> = ({ coin }) => (
@@ -23,6 +23,22 @@ export const CoinResearch: React.FunctionComponent<{ coin: MoonshotCoin }> = ({ 
         </Typography>
       </Stack>
     </Panel>
+    {coin.stage === 'WATCHLIST' ? (
+      <Panel aria-labelledby="open-title" sx={{ order: 2 }}>
+        <Typography id="open-title" variant="h2" sx={{ mb: 1 }}>
+          Still open
+        </Typography>
+        <Typography sx={{ mb: 1 }}>
+          This coin is on the watchlist. Missing data does not make it bad; Grok checks it again
+          every week.
+        </Typography>
+        <PlainList>
+          {coin.openPoints.map((point) => (
+            <li key={point}>{openPointLabels[point]}</li>
+          ))}
+        </PlainList>
+      </Panel>
+    ) : null}
     <CoinScorePanel coin={coin} />
     <Panel aria-labelledby="sources-title" sx={{ order: 4 }}>
       <Typography id="sources-title" variant="h2" sx={{ mb: 1 }}>

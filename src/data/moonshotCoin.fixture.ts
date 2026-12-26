@@ -45,6 +45,8 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
         trading: { points: 7.1, maxPoints: 10, criteria: [] },
       },
     },
+    stage: 'VALIDATED',
+    openPoints: [],
     figures: {
       market: {
         asOf: at,

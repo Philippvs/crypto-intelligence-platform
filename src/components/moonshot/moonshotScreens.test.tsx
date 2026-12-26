@@ -1,8 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 
 import { coinFixture } from '../../data/moonshotCoin.fixture'
-import type { MoonshotCoin } from '../../data/moonshotSchemas'
+import { moonshotSearchSchema, type MoonshotCoin } from '../../data/moonshotSchemas'
 import { CoinFiguresPanel } from './CoinFiguresPanel'
 import { CoinNotePanel } from './CoinNotePanel'
 import { CoinResearch } from './CoinResearch'
@@ -145,6 +146,49 @@ describe('coin page', () => {
     expect(html).toContain('Older versions (1)')
     expect(html).not.toContain('Edit note')
   })
+})
+
+it('says what is still open for a coin on the watchlist', () => {
+  const coin = coinFixture({ stage: 'WATCHLIST', openPoints: ['NO_USAGE_FIGURE', 'LITTLE_DATA'] })
+  expect(table(coin)).toContain('Watchlist')
+  expect(table(coinFixture())).not.toContain('Watchlist')
+  const html = renderToStaticMarkup(<CoinResearch coin={coin} />)
+  expect(html).toContain('No usage figure was found.')
+  expect(html).toContain('Less than 60% of the points could be checked.')
+  expect(renderToStaticMarkup(<CoinResearch coin={coinFixture()} />)).not.toContain('Still open')
+})
+
+it('shows rejections with their proof, and old ones without an address', () => {
+  const html = renderToStaticMarkup(
+    <LastSearch
+      search={v.parse(moonshotSearchSchema, {
+        finishedAt: figures.market.asOf,
+        summary: 'Done.',
+        sourcesFailed: [],
+        rejected: [
+          {
+            code: 'USAGE_COLLAPSED',
+            reason: 'Fees fell by 95 %.',
+            url: 'https://proof.example',
+            recheckAt: null,
+            tokens: [{ name: 'Fallen', chain: 'bsc', contractAddress: '0xabc' }],
+          },
+          { name: 'Old entry', reason: 'No data.' },
+        ],
+      })}
+    />,
+  )
+  for (const text of [
+    'Checked and rejected (2)',
+    'Usage collapsed',
+    'https://proof.example',
+    'Fallen',
+    'BNB Chain',
+    '0xabc',
+    'Old entry',
+  ]) {
+    expect(html).toContain(text)
+  }
 })
 
 it('explains an empty lab', () => {

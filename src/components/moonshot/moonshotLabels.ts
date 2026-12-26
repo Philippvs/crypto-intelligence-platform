@@ -1,4 +1,10 @@
-import type { Exclusion, ScoreCriterion, ScorePart } from '../../data/moonshotSchemas'
+import type {
+  Exclusion,
+  OpenPoint,
+  RejectCode,
+  ScoreCriterion,
+  ScorePart,
+} from '../../data/moonshotSchemas'
 
 export const scorePartLabels: Readonly<Record<ScorePart, string>> = {
   usage: 'Usage',
@@ -12,6 +18,24 @@ export const exclusionLabels: Readonly<Record<Exclusion, string>> = {
   CRITICAL_SECURITY: 'The security check has a critical finding.',
   LOW_LIQUIDITY: 'Less than $50,000 liquidity.',
   HIGH_SELL_TAX: 'More than 10% tax on selling.',
+}
+
+export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
+  EXCLUDED: 'It gets no score at the moment, see below.',
+  PRICE_CONFLICT: 'Two sources show very different prices.',
+  NO_PRODUCT_PROOF: 'No page of a working product was found.',
+  NO_USAGE_FIGURE: 'No usage figure was found.',
+  NO_SECURITY_CHECK: 'The security check has no result.',
+  LITTLE_DATA: 'Less than 60% of the points could be checked.',
+}
+
+export const rejectCodeLabels: Readonly<Record<RejectCode, string>> = {
+  CONFIRMED_SCAM: 'Confirmed scam',
+  NO_PRODUCT: 'No product',
+  NOT_TRADABLE: 'Not tradable',
+  TOO_LARGE: 'Too large',
+  COPY_OR_WRAPPED: 'Copy or wrapped asset',
+  USAGE_COLLAPSED: 'Usage collapsed',
 }
 
 const CHAIN_NAMES: Readonly<Record<string, string>> = {

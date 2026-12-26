@@ -3,7 +3,7 @@ import { Box, Link, Typography } from '@mui/material'
 
 import type { MoonshotSearch } from '../../data/moonshotSchemas'
 import { PlainList } from './moonshot.styles'
-import { formatDateTime } from './moonshotLabels'
+import { chainLabel, formatDateTime, rejectCodeLabels } from './moonshotLabels'
 
 /** What Grok did last, so that a quiet list does not look like a broken bot. */
 export const LastSearch: React.FunctionComponent<{ search: MoonshotSearch | null }> = ({
@@ -31,18 +31,34 @@ export const LastSearch: React.FunctionComponent<{ search: MoonshotSearch | null
         <Box component="details" sx={{ mt: 1, '& summary': { cursor: 'pointer' } }}>
           <summary>Checked and rejected ({rejected.length})</summary>
           <PlainList sx={{ mt: 1 }}>
-            {rejected.map(({ name, reason, url }) => (
-              <li key={`${name}|${reason}`}>
-                {url === undefined ? (
-                  name
-                ) : (
-                  <Link href={url} target="_blank" rel="noopener noreferrer">
-                    {name}
+            {rejected.map((entry) =>
+              'tokens' in entry ? (
+                <li key={`${entry.code}|${entry.reason}`}>
+                  <Link href={entry.url} target="_blank" rel="noopener noreferrer">
+                    {rejectCodeLabels[entry.code]}
                   </Link>
-                )}
-                : {reason}
-              </li>
-            ))}
+                  : {entry.reason}
+                  <PlainList>
+                    {entry.tokens.map(({ name, chain, contractAddress }) => (
+                      <li key={`${chain}|${contractAddress}`}>
+                        {name} on {chainLabel(chain)}: <code>{contractAddress}</code>
+                      </li>
+                    ))}
+                  </PlainList>
+                </li>
+              ) : (
+                <li key={`${entry.name}|${entry.reason}`}>
+                  {entry.url === undefined ? (
+                    entry.name
+                  ) : (
+                    <Link href={entry.url} target="_blank" rel="noopener noreferrer">
+                      {entry.name}
+                    </Link>
+                  )}
+                  : {entry.reason}
+                </li>
+              ),
+            )}
           </PlainList>
         </Box>
       ) : null}

@@ -19,6 +19,8 @@ import { useMoonshotOverview } from '../hooks/useMoonshotOverview'
 
 const listLabels: Readonly<Record<CoinList, string>> = {
   all: 'All',
+  validated: 'Validated',
+  watchlist: 'Watchlist',
   favorites: 'Favorites',
   hidden: 'Hidden',
 }
@@ -29,6 +31,8 @@ const orderLabels: Readonly<Record<CoinOrder, string>> = {
 }
 const emptyTexts: Readonly<Record<CoinList, string>> = {
   all: 'No coins yet.',
+  validated: 'No coin is checked well enough yet. Look at the watchlist.',
+  watchlist: 'No coins on the watchlist.',
   favorites: 'No favorites yet. Choose the star next to a coin.',
   hidden: 'No hidden coins.',
 }
@@ -77,6 +81,9 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
           value={list}
           onChange={(_event, next: CoinList) => onListChange(next)}
           aria-label="Lists of coins"
+          variant="scrollable"
+          allowScrollButtonsMobile
+          sx={{ minWidth: 0, maxWidth: '100%' }}
         >
           {coinLists.map((id) => (
             <Tab

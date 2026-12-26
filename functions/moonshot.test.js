@@ -7,8 +7,10 @@ import { MOONSHOT_TOOLS as TOOL } from './lib/mcp/constants.js'
 import {
   ACME,
   ACME_CODE,
+  CLEAN_SECURITY,
   coinInput,
   connectMcp,
+  COPY,
   createTestContext,
   OTHER,
   otherCoinInput,
@@ -166,8 +168,10 @@ test('a price that another source contradicts is not used', async (t) => {
 test('a long report of a search is accepted', async (t) => {
   const { mcp } = await setup(t)
   const rejected = Array.from({ length: 60 }, (_, index) => ({
-    name: `${index} ${'Several coins with the same reason, '.repeat(7)}`,
+    code: 'NOT_TRADABLE',
     reason: 'Too little liquidity.',
+    url: 'https://dexscreener.com',
+    tokens: [{ name: `Coin ${index}`, chain: 'base', contractAddress: OTHER }],
   }))
   const sourcesFailed = [`GoPlus: ${'too many requests '.repeat(15)}`]
   await mcp.call(TOOL.finishSearch, searchInput({ rejected, sourcesFailed }))
@@ -183,7 +187,7 @@ test('links must be web addresses', async (t) => {
   }
 })
 
-test('the next search knows what was rejected before', async (t) => {
+test('the last 14 reports are listed, a repeated one once', async (t) => {
   const { mcp, advance, ctx } = await setup(t)
   await mcp.call(TOOL.finishSearch, searchInput())
   // A repeated call after a timeout is still one search.
@@ -333,6 +337,253 @@ test('GitHub is asked every 3 days, and at once for a new link', async (t) => {
   const moved = (await save(coinInput({ links: secret }))).coin
   assert.equal(moved.figures.development, null)
   assert.match(moved.figures.problems[0], /no public code/)
+})
+
+/* Figures that contradict or are missing */
+
+test('a metric that DefiLlama could not load keeps its last value', async (t) => {
+  const { save, ctx, tokens } = await setup(t)
+  const { id, score } = (await save()).coin
+  const { usage } = tokens[ACME]
+  tokens[ACME].usage = { ...usage, fees: null, failedMetrics: ['fees'] }
+  await refreshAllCoins(ctx)
+  const kept = await ctx.store.getCoin(id)
+  assert.equal(kept.figures.usage.fees30dUsd, 14_200)
+  assert.equal(kept.figures.usage.fees7dUsd, 3500)
+  assert.deepEqual(kept.score, score)
+  assert.match(kept.figures.problems[0], /DefiLlama could not load fees/)
+
+  // Not tracked any more is an answer, not a failure.
+  tokens[ACME].usage = { ...usage, fees: null }
+  await refreshAllCoins(ctx)
+  assert.equal((await ctx.store.getCoin(id)).figures.usage.fees30dUsd, null)
+})
+
+test('a market cap above the value of all tokens makes that value unusable', async (t) => {
+  const { save, tokens } = await setup(t)
+  Object.assign(tokens[ACME].market, { marketCapUsd: 5_400_000, fdvUsd: 4_100_000 })
+  const { figures } = (await save()).coin
+  assert.equal(figures.market.marketCapUsd, 5_400_000)
+  assert.equal(figures.market.fdvUsd, null)
+  assert.match(figures.problems[0], /covers only a part/)
+})
+
+test('pools and labelled contracts are not counted as single holders', async (t) => {
+  const { save, ctx, tokens } = await setup(t)
+  const holder = (address, percent) => ({
+    address,
+    percent,
+    isContract: true,
+    isLocked: false,
+    isPool: false,
+  })
+  tokens[ACME].security = {
+    ...CLEAN_SECURITY,
+    topHolders: [holder('0xVote', 40), holder('0xPool', 20), holder('0xteam', 25)],
+  }
+  tokens[ACME].poolAddresses = ['0xpool']
+  const plain = (await save()).coin
+  assert.equal(plain.figures.security.unlockedTopHoldersPercent, 65)
+  assert.deepEqual(plain.figures.security.unexplainedHolders, [
+    { address: '0xVote', percent: 40, isContract: true },
+    { address: '0xteam', percent: 25, isContract: true },
+  ])
+
+  const holderLabels = [
+    { address: '0xvote', kind: 'STAKING', source: 'https://docs.acme-proofs.example/contracts' },
+    { address: '0xnobody', kind: 'VESTING', source: 'https://docs.acme-proofs.example/contracts' },
+  ]
+  const { id, figures } = (await save(coinInput({ holderLabels }))).coin
+  assert.equal(figures.security.unlockedTopHoldersPercent, 25)
+  await refreshAllCoins(ctx)
+  const { security } = (await ctx.store.getCoin(id)).figures
+  assert.equal(security.unlockedTopHoldersPercent, 25)
+})
+
+test('liquidity and usage count on all chains of a token', async (t) => {
+  const { save, ctx, tokens, sources } = await setup(t)
+  const usage = { ...tokens[ACME].usage, symbol: 'ACME' }
+  delete tokens[ACME].usage
+  tokens[ACME].market.liquidityUsd = 30_000
+  tokens[OTHER] = {
+    ...tokens[OTHER],
+    symbol: 'ACME',
+    market: { ...tokens[OTHER].market, priceUsd: 0.5, liquidityUsd: 40_000 },
+    usage,
+  }
+  const alone = (await save()).coin
+  assert.deepEqual(alone.score.exclusions, ['LOW_LIQUIDITY'])
+
+  const otherAddresses = [{ chain: 'arbitrum', contractAddress: OTHER }]
+  const { id, figures, score } = (await save(coinInput({ otherAddresses }))).coin
+  assert.equal(figures.market.liquidityUsd, 70_000)
+  assert.deepEqual(score.exclusions, [])
+  assert.equal(figures.usage.fees30dUsd, 14_200)
+
+  // A source that is busy must not push the coin below the limit.
+  const { getTokenMarket } = sources.dexScreener
+  sources.dexScreener.getTokenMarket = (input) =>
+    input.chain === 'arbitrum' ? Promise.reject(new Error('busy')) : getTokenMarket(input)
+  await refreshAllCoins(ctx)
+  const busy = await ctx.store.getCoin(id)
+  assert.equal(busy.figures.market.liquidityUsd, 70_000)
+  assert.match(busy.figures.problems.join(), /arbitrum.*busy/)
+})
+
+test('without the main market other chains are not judged', async (t) => {
+  const { save, ctx, tokens } = await setup(t)
+  tokens[OTHER].symbol = 'ACME'
+  tokens[OTHER].market.priceUsd = 0.5
+  const otherAddresses = [{ chain: 'arbitrum', contractAddress: OTHER }]
+  const { id } = (await save(coinInput({ otherAddresses }))).coin
+  delete tokens[ACME]
+  await refreshAllCoins(ctx)
+  const { figures } = await ctx.store.getCoin(id)
+  assert.equal(figures.market.liquidityUsd, 3_730_000)
+  assert.doesNotMatch(figures.problems.join(), /not the same token/)
+})
+
+test('another token does not lend its liquidity or usage', async (t) => {
+  const { save, tokens } = await setup(t)
+  delete tokens[ACME].usage
+  tokens[OTHER].usage = {
+    url: 'https://defillama.com/protocol/other',
+    symbol: 'OTHR',
+    tvlUsd: 9_000_000,
+    fees: null,
+    revenue: null,
+  }
+  const otherAddresses = [{ chain: 'arbitrum', contractAddress: OTHER }]
+  const { figures } = (await save(coinInput({ otherAddresses }))).coin
+  assert.equal(figures.market.liquidityUsd, 3_640_000)
+  assert.equal(figures.usage, null)
+  assert.match(figures.problems.join(), /not the same token/)
+})
+
+/* Watchlist and rejections */
+
+test('a coin with product, usage and enough data is validated', async (t) => {
+  const { save } = await setup(t)
+  const { coin } = await save()
+  assert.deepEqual([coin.stage, coin.openPoints], ['VALIDATED', []])
+})
+
+test('a promising coin with gaps goes to the watchlist and says what is open', async (t) => {
+  const { save, mcp, advance } = await setup(t)
+  const { coin } = await save(otherCoinInput())
+  assert.equal(coin.stage, 'WATCHLIST')
+  assert.deepEqual(coin.openPoints, ['NO_USAGE_FIGURE', 'NO_SECURITY_CHECK', 'LITTLE_DATA'])
+  const isDue = async () => (await mcp.call(TOOL.listCoins)).coins[0].isDue
+  assert.equal(await isDue(), false)
+  advance(7 * DAY)
+  assert.equal(await isDue(), true)
+  await save(otherCoinInput())
+  assert.equal(await isDue(), false)
+})
+
+test('new figures move a coin between watchlist and validated', async (t) => {
+  const { save, ctx, tokens } = await setup(t)
+  const { id } = (await save()).coin
+  tokens[ACME].security = { ...CLEAN_SECURITY, sellTaxPercent: 25 }
+  await refreshAllCoins(ctx)
+  const taxed = await ctx.store.getCoin(id)
+  assert.deepEqual([taxed.stage, taxed.openPoints], ['WATCHLIST', ['EXCLUDED']])
+
+  tokens[ACME].security = CLEAN_SECURITY
+  tokens[ACME].trading.priceUsd = 900
+  await refreshAllCoins(ctx)
+  const disputed = await ctx.store.getCoin(id)
+  assert.deepEqual([disputed.stage, disputed.openPoints], ['WATCHLIST', ['PRICE_CONFLICT']])
+
+  tokens[ACME].trading.priceUsd = 0.52
+  await refreshAllCoins(ctx)
+  assert.equal((await ctx.store.getCoin(id)).stage, 'VALIDATED')
+})
+
+test('a coin from before the watchlist can still be refreshed', async (t) => {
+  const { save, ctx } = await setup(t)
+  const { coin } = await save()
+  await ctx.store.changeCoin(coin.id, [], (stored) => {
+    for (const field of ['productUrl', 'otherAddresses', 'holderLabels', 'stage', 'openPoints']) {
+      delete stored[field]
+    }
+    return { coin: stored, result: null }
+  })
+  assert.deepEqual(await refreshAllCoins(ctx), { refreshed: 1, failed: 0 })
+  assert.deepEqual((await ctx.store.getCoin(coin.id)).openPoints, ['NO_PRODUCT_PROOF'])
+})
+
+test('a new coin needs at least one positive sign', async (t) => {
+  const { mcp, ctx } = await setup(t)
+  const message = await mcp.callError(TOOL.saveCoin, otherCoinInput({ productUrl: null }))
+  assert.match(message, /VALIDATION.*positive sign/)
+  assert.deepEqual(await ctx.store.listCoins(), [])
+})
+
+test('a rejection names tokens by address and ends after a while', async (t) => {
+  const { mcp, advance } = await setup(t)
+  const tokens = [
+    { name: 'Big Coin', chain: 'BNB', contractAddress: OTHER.toUpperCase().replace('0X', '0x') },
+  ]
+  await mcp.call(
+    TOOL.finishSearch,
+    searchInput({
+      rejected: [
+        ...searchInput().rejected,
+        { code: 'CONFIRMED_SCAM', reason: 'It cannot be sold.', url: 'https://a.example', tokens },
+      ],
+    }),
+  )
+  const rejected = async () => (await mcp.call(TOOL.listCoins)).rejectedTokens
+  assert.deepEqual(await rejected(), [
+    {
+      name: 'Copy Coin',
+      chain: 'base',
+      contractAddress: COPY,
+      code: 'NO_PRODUCT',
+      recheckAt: '2027-01-25T08:00:00.000Z',
+    },
+    {
+      name: 'Big Coin',
+      chain: 'bsc',
+      contractAddress: OTHER,
+      code: 'CONFIRMED_SCAM',
+      recheckAt: null,
+    },
+  ])
+  advance(31 * DAY)
+  assert.deepEqual(
+    (await rejected()).map(({ name }) => name),
+    ['Big Coin'],
+  )
+})
+
+test('missing data is no reason to reject', async (t) => {
+  const { mcp } = await setup(t)
+  const [entry] = searchInput().rejected
+  for (const wrong of [
+    { ...entry, code: 'NO_DATA' },
+    { ...entry, tokens: [] },
+    { ...entry, tokens: [{ name: 'Copy Coin' }] },
+    { code: entry.code, reason: entry.reason, tokens: entry.tokens },
+  ]) {
+    const message = await mcp.callError(TOOL.finishSearch, searchInput({ rejected: [wrong] }))
+    assert.match(message, /validation error/i)
+  }
+})
+
+test('old rejections without an address do not block anything', async (t) => {
+  const { mcp, ctx } = await setup(t)
+  await ctx.store.saveSearch({
+    id: 'search_old',
+    finishedAt: ctx.now().toISOString(),
+    summary: 'Old',
+    rejected: [{ name: 'AntSeed (ANTS)', reason: 'No fees tracked.' }],
+    sourcesFailed: [],
+  })
+  const { lastSearches, rejectedTokens } = await mcp.call(TOOL.listCoins)
+  assert.deepEqual(rejectedTokens, [])
+  assert.equal(lastSearches[0].rejected, undefined)
 })
 
 test('the routine names only tools and fields that exist', async (t) => {

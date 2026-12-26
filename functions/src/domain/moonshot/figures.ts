@@ -12,6 +12,9 @@ import type {
   CoinSecurity,
   CoinTrading,
   CoinUsage,
+  HolderLabel,
+  OtherChainMarket,
+  TokenAddress,
 } from './model'
 
 export type FigureSources = {
@@ -22,14 +25,22 @@ export type FigureSources = {
   gitHub: Pick<GitHubService, 'getActivity'>
 }
 
-type Token = { chain: string; contractAddress: string }
-type Project = Token & { github: string | undefined; projectKeys: readonly string[] }
+type Token = TokenAddress
+type Project = Token & {
+  github: string | undefined
+  projectKeys: readonly string[]
+  otherAddresses?: readonly TokenAddress[]
+  holderLabels?: readonly HolderLabel[]
+}
 type Loaded<Value> = { value: Value | null; problem?: string }
 
 /** Code changes slowly, and GitHub allows only few calls without a key. */
 const DEVELOPMENT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 const MAX_PRICE_FACTOR = 2
+/** Rounding can lift the market cap a little above the value of all tokens. */
+const MAX_CAP_FACTOR = 1.02
+const MIN_NAMED_HOLDER_PERCENT = 1
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
@@ -38,20 +49,33 @@ function reasonOf(error: unknown): string {
 async function loadMarket(
   sources: FigureSources,
   token: Token,
-): Promise<Loaded<CoinMarket> & { names?: { name: string; symbol: string } }> {
+): Promise<
+  Loaded<CoinMarket> & {
+    names?: { name: string; symbol: string }
+    poolAddresses?: readonly string[]
+  }
+> {
   try {
     const answer = await sources.dexScreener.getTokenMarket(token)
     if (!answer.found) return { value: null, problem: 'DEX Screener finds no pool for this token.' }
     const { name, symbol, url, priceUsd, marketCapUsd, fdvUsd, liquidityUsd, volume24hUsd } =
       answer.token
+    const isFdvTooLow =
+      marketCapUsd !== null && fdvUsd !== null && marketCapUsd > fdvUsd * MAX_CAP_FACTOR
     return {
       names: { name, symbol },
+      poolAddresses: answer.poolAddresses,
+      ...(isFdvTooLow
+        ? {
+            problem: `DEX Screener shows a market cap of ${marketCapUsd} USD, but only ${fdvUsd} USD for all tokens. The second figure covers only a part of them, so it was not used.`,
+          }
+        : {}),
       value: {
         asOf: answer.asOf,
         url,
         priceUsd,
         marketCapUsd,
-        fdvUsd,
+        fdvUsd: isFdvTooLow ? null : fdvUsd,
         liquidityUsd,
         volume24hUsd,
         isLowerBound: answer.poolsMayBeMissing,
@@ -62,17 +86,38 @@ async function loadMarket(
   }
 }
 
-function unlockedPercentOf(holders: readonly TokenHolder[]): number | null {
-  const known = holders.flatMap(({ percent, isLocked, isPool }) =>
-    percent === null ? [] : [isLocked === true || isPool ? 0 : percent],
-  )
-  return known.length === 0 ? null : Number(known.reduce((a, b) => a + b, 0).toFixed(2))
+/** Only addresses that start with 0x ignore upper and lower case. */
+function comparable(address: string): string {
+  return address.startsWith('0x') ? address.toLowerCase() : address
 }
 
-async function loadSecurity(sources: FigureSources, token: Token): Promise<Loaded<CoinSecurity>> {
+/** Null when no share is known. Unknown contracts still count as holders. */
+function unlockedPercentOf(
+  holders: readonly TokenHolder[],
+  unlocked: readonly TokenHolder[],
+): number | null {
+  if (holders.every(({ percent }) => percent === null)) return null
+  const known = unlocked.map(({ percent }) => percent ?? 0)
+  return Number(known.reduce((a, b) => a + b, 0).toFixed(2))
+}
+
+async function loadSecurity(
+  sources: FigureSources,
+  token: Project,
+  poolAddresses: readonly string[],
+): Promise<Loaded<CoinSecurity>> {
   try {
     const { asOf, isPartial, token: result } = await sources.goPlus.checkToken(token)
     if (result === null) return { value: null, problem: 'GoPlus does not know this token.' }
+    const explained = new Set(
+      [...poolAddresses, ...(token.holderLabels ?? []).map(({ address }) => address)].map(
+        comparable,
+      ),
+    )
+    const unlocked = result.topHolders.filter(
+      ({ address, isLocked, isPool }) =>
+        isLocked !== true && !isPool && !explained.has(comparable(address)),
+    )
     return {
       value: {
         asOf,
@@ -83,7 +128,12 @@ async function loadSecurity(sources: FigureSources, token: Token): Promise<Loade
         sellTaxPercent: result.sellTaxPercent,
         holderCount: result.holderCount,
         topHoldersPercent: result.topHoldersPercent,
-        unlockedTopHoldersPercent: unlockedPercentOf(result.topHolders),
+        unlockedTopHoldersPercent: unlockedPercentOf(result.topHolders, unlocked),
+        unexplainedHolders: unlocked.flatMap(({ address, percent, isContract }) =>
+          percent === null || percent < MIN_NAMED_HOLDER_PERCENT
+            ? []
+            : [{ address, percent, isContract }],
+        ),
         creatorPercent: result.creatorPercent,
       },
       ...(isPartial ? { problem: 'GoPlus could check only a part of this token.' } : {}),
@@ -94,21 +144,43 @@ async function loadSecurity(sources: FigureSources, token: Token): Promise<Loade
 }
 
 /** Most coins are not listed on DefiLlama, so "not found" is no problem worth showing. */
-async function loadUsage(sources: FigureSources, token: Token): Promise<Loaded<CoinUsage>> {
+async function loadUsage(
+  sources: FigureSources,
+  token: Token,
+  others: OtherChains,
+  symbol: string | undefined,
+  previous: CoinUsage | null,
+): Promise<Loaded<CoinUsage>> {
   try {
-    const { asOf, protocol } = await sources.defiLlama.getProtocol({
-      contractAddress: token.contractAddress,
-    })
+    // DefiLlama knows most tokens by one address only, often that of another chain.
+    let answer = await sources.defiLlama.getProtocol({ contractAddress: token.contractAddress })
+    for (const { contractAddress, isSame } of others.checked) {
+      if (answer.protocol !== null) break
+      const other = await sources.defiLlama.getProtocol({ contractAddress })
+      if (isSame ?? isSameSymbol(other.protocol?.symbol, symbol)) answer = other
+    }
+    const { asOf, protocol } = answer
     if (protocol === null) return { value: null }
+    const last = previous?.url === protocol.url ? previous : null
+    const failed = protocol.failedMetrics.filter(
+      (metric) => metric === 'fees' || metric === 'revenue',
+    )
+    const hasFailed = (metric: 'fees' | 'revenue'): boolean => failed.includes(metric)
     return {
+      ...(failed.length > 0
+        ? {
+            problem: `DefiLlama could not load ${failed.join(' and ')}. The last known figures stay, if there are any.`,
+          }
+        : {}),
       value: {
         asOf,
         url: protocol.url,
         tvlUsd: protocol.tvlUsd,
         tvlChange7dPercent: protocol.tvlChange7dPercent,
-        fees7dUsd: protocol.fees?.last7dUsd ?? null,
-        fees30dUsd: protocol.fees?.last30dUsd ?? null,
-        revenue30dUsd: protocol.revenue?.last30dUsd ?? null,
+        fees7dUsd: (hasFailed('fees') ? last?.fees7dUsd : protocol.fees?.last7dUsd) ?? null,
+        fees30dUsd: (hasFailed('fees') ? last?.fees30dUsd : protocol.fees?.last30dUsd) ?? null,
+        revenue30dUsd:
+          (hasFailed('revenue') ? last?.revenue30dUsd : protocol.revenue?.last30dUsd) ?? null,
       },
     }
   } catch (error) {
@@ -127,6 +199,71 @@ async function loadTrading(
     return { value: { asOf, uniqueTraders24h, circulatingPercent }, priceUsd }
   } catch (error) {
     return { value: null, problem: `GeckoTerminal failed: ${reasonOf(error)}` }
+  }
+}
+
+type OtherChains = {
+  markets: OtherChainMarket[]
+  /** `isSame` is null when no pool shows which token it is. */
+  checked: (TokenAddress & { isSame: boolean | null })[]
+  problems: string[]
+}
+
+function isSameSymbol(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.toUpperCase() === b.toUpperCase()
+}
+
+/** Checks symbol and price, so that a wrong address cannot lend figures of another token. */
+async function loadOtherChains(
+  sources: FigureSources,
+  addresses: readonly TokenAddress[],
+  main: CoinMarket | null,
+  symbol: string | undefined,
+): Promise<OtherChains> {
+  const loaded: OtherChains = { markets: [], checked: [], problems: [] }
+  await Promise.all(
+    addresses.map(async ({ chain, contractAddress }) => {
+      const address = { chain, contractAddress }
+      try {
+        const { token } = await sources.dexScreener.getTokenMarket(address)
+        if (token === null) {
+          loaded.checked.push({ ...address, isSame: null })
+          return
+        }
+        const { priceUsd, liquidityUsd, volume24hUsd } = token
+        const isSame = isSameSymbol(token.symbol, symbol) && !contradicts(main, priceUsd)
+        loaded.checked.push({ ...address, isSame })
+        if (isSame) loaded.markets.push({ ...address, liquidityUsd, volume24hUsd })
+        else {
+          loaded.problems.push(
+            `${contractAddress} on ${chain} is not the same token: name or price differ. It was not counted.`,
+          )
+        }
+      } catch (error) {
+        const last = main?.otherChains?.find(
+          (known) => known.chain === chain && known.contractAddress === contractAddress,
+        )
+        loaded.checked.push({ ...address, isSame: last === undefined ? null : true })
+        if (last !== undefined) loaded.markets.push(last)
+        loaded.problems.push(`DEX Screener failed on ${chain}: ${reasonOf(error)}`)
+      }
+    }),
+  )
+  return loaded
+}
+
+function withOtherChains(market: CoinMarket, others: readonly OtherChainMarket[]): CoinMarket {
+  const sum = (field: 'liquidityUsd' | 'volume24hUsd'): number | null => {
+    const known = [market, ...others].flatMap(({ [field]: value }) =>
+      value === null ? [] : [value],
+    )
+    return known.length === 0 ? null : Number(known.reduce((a, b) => a + b, 0).toFixed(2))
+  }
+  return {
+    ...market,
+    liquidityUsd: sum('liquidityUsd'),
+    volume24hUsd: sum('volume24hUsd'),
+    otherChains: [...others],
   }
 }
 
@@ -205,21 +342,42 @@ export async function loadFigures(
   previous: CoinFigures | null,
   now: Date,
 ): Promise<{ figures: CoinFigures; names?: { name: string; symbol: string } }> {
-  const [loadedMarket, security, usage, trading, development] = await Promise.all([
-    loadMarket(sources, token),
-    loadSecurity(sources, token),
-    loadUsage(sources, token),
+  const [{ loadedMarket, others, security, usage }, trading, development] = await Promise.all([
+    loadMarket(sources, token).then(async (main) => {
+      const known = main.value && {
+        ...main.value,
+        otherChains: previous?.market.otherChains ?? [],
+      }
+      const [found, checked] = await Promise.all([
+        // Without the main market there is nothing to compare with, and the old figures stay.
+        loadOtherChains(
+          sources,
+          known === null ? [] : (token.otherAddresses ?? []),
+          known,
+          main.names?.symbol,
+        ),
+        loadSecurity(sources, token, main.poolAddresses ?? []),
+      ])
+      return {
+        loadedMarket: main,
+        others: found,
+        security: checked,
+        usage: await loadUsage(sources, token, found, main.names?.symbol, previous?.usage ?? null),
+      }
+    }),
     loadTrading(sources, token),
     loadDevelopment(sources, token, previous?.development ?? null, now),
   ])
-  const market: typeof loadedMarket = contradicts(loadedMarket.value, trading.priceUsd)
+  const hasPriceConflict = contradicts(loadedMarket.value, trading.priceUsd)
+  const market: typeof loadedMarket = hasPriceConflict
     ? {
         value: null,
         names: loadedMarket.names,
         problem: `DEX Screener shows a price of ${loadedMarket.value?.priceUsd} USD, GeckoTerminal ${trading.priceUsd} USD. One of them is wrong, so the market figures were not used.`,
       }
     : loadedMarket
-  const currentMarket = market.value ?? previous?.market
+  const currentMarket =
+    market.value === null ? previous?.market : withOtherChains(market.value, others.markets)
   if (currentMarket === undefined) {
     throw new MoonshotError(
       'VALIDATION',
@@ -234,9 +392,13 @@ export async function loadFigures(
       usage: usage.value ?? previous?.usage ?? null,
       trading: trading.value ?? previous?.trading ?? null,
       development: development.value,
-      problems: [market, security, usage, trading, development].flatMap(({ problem }) =>
-        problem === undefined ? [] : [problem],
-      ),
+      hasPriceConflict,
+      problems: [
+        ...[market, security, usage, trading, development].flatMap(({ problem }) =>
+          problem === undefined ? [] : [problem],
+        ),
+        ...others.problems,
+      ],
     },
   }
 }

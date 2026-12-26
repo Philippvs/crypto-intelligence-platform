@@ -65,7 +65,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.listCoins, {
     title: 'List Moonshot coins',
     description:
-      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, and the last 14 searches with the candidates you rejected. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
+      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). stage VALIDATED means checked well enough; WATCHLIST means interesting with gaps, which openPoints names. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
     schema: inputs.noInputSchema,
     writes: false,
     run: () => listCoinsForGrok(ctx),
@@ -83,7 +83,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.saveCoin, {
     title: 'Save a Moonshot coin',
     description:
-      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD, HIGH_SELL_TAX above 10 percent), score.isCapped means at most 50 points because the largest holders own more than 80 percent, score.dataPercent says how much could be checked, and figures.problems what could not be loaded. Errors: VALIDATION if the token has no DEX pool, CONFLICT if the project is listed under another token, FORBIDDEN if the user hid the coin.',
+      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. It also decides the stage: WATCHLIST with openPoints is a good result for an early project, so never leave a coin out because data is missing. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD, HIGH_SELL_TAX above 10 percent), score.isCapped means at most 50 points because the largest holders own more than 80 percent, score.dataPercent says how much could be checked, figures.problems what could not be loaded or contradicts itself, and figures.security.unexplainedHolders which large holders have no holderLabels yet. Errors: VALIDATION if the token has no DEX pool or a new coin has no positive sign, CONFLICT if the project is listed under another token, FORBIDDEN if the user hid the coin.',
     schema: inputs.saveCoinSchema,
     writes: true,
     run: (input) => saveCoin(ctx, input),
@@ -92,7 +92,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.finishSearch, {
     title: 'Finish a Moonshot search',
     description:
-      'Call this once at the end of every search, also when you found nothing. Stores a short report for the user and the rejected candidates, so that you do not check them again next time.',
+      'Call this once at the end of every search, also when you found nothing. Stores a short report for the user and the rejected tokens, so that you do not check them again too early. Each rejection needs a code and a page that proves it. Missing data is no reason to reject: save such a coin with save_moonshot_coin instead.',
     schema: inputs.finishSearchSchema,
     writes: true,
     run: (input) => finishSearch(ctx, input),

@@ -36,8 +36,10 @@ type DexScreenerResult = {
 }
 
 export type DexTokenSearchResult = DexScreenerResult & { tokens: DexTokenMarket[] }
-export type DexTokenMarketResult = DexScreenerResult &
-  ({ found: true; token: DexTokenMarket } | { found: false; token: null })
+export type DexTokenMarketResult = DexScreenerResult & {
+  /** All pools that hold the token, also those in which it is only the quote token. */
+  poolAddresses: string[]
+} & ({ found: true; token: DexTokenMarket } | { found: false; token: null })
 
 export type DexScreenerService = {
   searchTokens: (input: { query: string; limit?: number }) => Promise<DexTokenSearchResult>
@@ -170,12 +172,14 @@ export function createDexScreenerService(deps: {
         : chain
 
       const pairs = await deps.client.getTokenPairs(dexChainId, requested)
+      const poolAddresses = pairs.flatMap(({ pairAddress }) => (pairAddress ? [pairAddress] : []))
+      const base = { ...describe(pairs), poolAddresses }
       // In other pools the token is the quote token, and their figures describe another token.
       const ownPairs = pairs.filter(
         (pair) => comparableAddress(chain, pair.baseToken.address) === address,
       )
-      if (ownPairs.length === 0) return { ...describe(pairs), found: false, token: null }
-      return { ...describe(pairs), found: true, token: summarize(chain, ownPairs) }
+      if (ownPairs.length === 0) return { ...base, found: false, token: null }
+      return { ...base, found: true, token: summarize(chain, ownPairs) }
     },
   }
 }

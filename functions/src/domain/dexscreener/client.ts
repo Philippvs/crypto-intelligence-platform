@@ -5,6 +5,7 @@ const BASE_URL = 'https://api.dexscreener.com'
 const pairSchema = v.object({
   chainId: v.string(),
   url: v.string(),
+  pairAddress: v.nullish(v.string()),
   baseToken: v.object({ address: v.string(), name: v.string(), symbol: v.string() }),
   priceUsd: v.nullish(v.string()),
   marketCap: v.nullish(v.number()),

@@ -1,6 +1,6 @@
 import type { MoonshotCoin } from './moonshotSchemas'
 
-export const coinLists = ['all', 'favorites', 'hidden'] as const
+export const coinLists = ['all', 'validated', 'watchlist', 'favorites', 'hidden'] as const
 export type CoinList = (typeof coinLists)[number]
 
 export const coinOrders = ['score', 'newest', 'marketCap'] as const
@@ -12,7 +12,10 @@ const NEW_FOR_MS = 48 * 60 * 60 * 1000
 export function isInList(coin: MoonshotCoin, list: CoinList): boolean {
   if (list === 'hidden') return coin.mark === 'HIDDEN'
   if (list === 'favorites') return coin.mark === 'FAVORITE'
-  return coin.mark !== 'HIDDEN'
+  if (coin.mark === 'HIDDEN') return false
+  if (list === 'validated') return coin.stage === 'VALIDATED'
+  if (list === 'watchlist') return coin.stage === 'WATCHLIST'
+  return true
 }
 
 /** Market cap from DEX Screener, or the fully diluted value when it is unknown. */
@@ -29,8 +32,11 @@ export function selectCoins(
   order: CoinOrder,
 ): MoonshotCoin[] {
   const compare = {
+    // The watchlist after the checked coins, because gaps make its points hard to compare.
     // Coins without a score last.
-    score: (a, b) => (b.score.total ?? -1) - (a.score.total ?? -1),
+    score: (a, b) =>
+      Number(a.stage === 'WATCHLIST') - Number(b.stage === 'WATCHLIST') ||
+      (b.score.total ?? -1) - (a.score.total ?? -1),
     newest: (a, b) => b.foundAt.localeCompare(a.foundAt),
     // Smallest first; unknown values last.
     marketCap: (a, b) => (valuationOf(a).usd ?? Infinity) - (valuationOf(b).usd ?? Infinity) || 0,

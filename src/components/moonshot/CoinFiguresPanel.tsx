@@ -3,7 +3,7 @@ import { Alert, Button, Link, Stack, Typography } from '@mui/material'
 
 import type { CoinSecurity, MoonshotCoin } from '../../data/moonshotSchemas'
 import { FactGrid, Panel, PlainList } from './moonshot.styles'
-import { formatCount, formatDateTime, formatPercent, formatUsd } from './moonshotLabels'
+import { chainLabel, formatCount, formatDateTime, formatPercent, formatUsd } from './moonshotLabels'
 
 const Facts: React.FunctionComponent<{ facts: ReadonlyArray<readonly [string, string]> }> = ({
   facts,
@@ -123,6 +123,12 @@ export const CoinFiguresPanel: React.FunctionComponent<CoinFiguresPanelProps> = 
               ['Volume in 24 hours', `${atLeast}${formatUsd(market.volume24hUsd)}`],
             ]}
           />
+          {(market.otherChains ?? []).length > 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              Liquidity and volume include{' '}
+              {(market.otherChains ?? []).map(({ chain }) => chainLabel(chain)).join(', ')}.
+            </Typography>
+          ) : null}
           <Source name="DEX Screener" url={market.url} asOf={market.asOf} />
         </Stack>
       </Panel>

@@ -17,6 +17,8 @@ const CHAINS_BY_NETWORK: Readonly<Record<string, string>> = Object.fromEntries(
 /** Most new pools are empty or abandoned within hours. */
 const DEFAULT_MIN_LIQUIDITY_USD = 10_000
 const DEFAULT_CANDLES = 30
+/** Rounding can lift the market cap a little above the value of all tokens. */
+const MAX_CIRCULATING_PERCENT = 102
 
 type GeckoResult = { source: 'GeckoTerminal'; asOf: string }
 
@@ -89,7 +91,7 @@ export type TokenTrading = {
   priceUsd: number | null
   /** Of the busiest pool. */
   uniqueTraders24h: number | null
-  /** Null when GeckoTerminal does not know the circulating supply. */
+  /** Null when GeckoTerminal does not know it, or when its two figures contradict each other. */
   circulatingPercent: number | null
 }
 
@@ -243,15 +245,16 @@ export function createGeckoTerminalService(deps: {
       )
       const marketCap = toNumber(own?.attributes.market_cap_usd)
       const fdv = toNumber(own?.attributes.fdv_usd)
+      const share = marketCap === null || fdv === null ? null : (marketCap / fdv) * 100
       return {
         ...base(),
         trading: {
           priceUsd: toNumber(priced.at(0)?.attributes.base_token_price_usd),
           uniqueTraders24h: traders.length === 0 ? null : Math.max(...traders),
           circulatingPercent:
-            marketCap === null || fdv === null
+            share === null || share > MAX_CIRCULATING_PERCENT
               ? null
-              : Number(Math.min(100, (marketCap / fdv) * 100).toFixed(2)),
+              : Number(Math.min(100, share).toFixed(2)),
         },
       }
     },

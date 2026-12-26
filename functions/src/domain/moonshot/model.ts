@@ -54,15 +54,44 @@ export type CoinFacts = {
   maxSupply?: ResearchedFact | null
 }
 
+/** Holders that are no single seller. The documentation of the project must name the address. */
+export const HOLDER_KINDS = ['STAKING', 'VESTING', 'EXCHANGE', 'POOL'] as const
+export type HolderLabel = {
+  address: string
+  kind: (typeof HOLDER_KINDS)[number]
+  source: string
+}
+export type TokenAddress = { chain: string; contractAddress: string }
+
+/** WATCHLIST: interesting, but not checked well enough yet. Decided in `stage.ts`. */
+export type CoinStage = 'VALIDATED' | 'WATCHLIST'
+/** What keeps a coin on the watchlist. */
+export type OpenPoint =
+  | 'EXCLUDED'
+  | 'PRICE_CONFLICT'
+  | 'NO_PRODUCT_PROOF'
+  | 'NO_USAGE_FIGURE'
+  | 'NO_SECURITY_CHECK'
+  | 'LITTLE_DATA'
+
+export type OtherChainMarket = TokenAddress & {
+  liquidityUsd: number | null
+  volume24hUsd: number | null
+}
+
 /** Figures are null when the source does not know them, never 0. */
 export type CoinMarket = {
   asOf: string
   url: string
   priceUsd: number | null
   marketCapUsd: number | null
+  /** Null also when it is lower than the market cap, because it then covers only one chain. */
   fdvUsd: number | null
+  /** Of all known chains together, like the volume. */
   liquidityUsd: number | null
   volume24hUsd: number | null
+  /** Parts of the sums above. Missing in figures from before the watchlist. */
+  otherChains?: OtherChainMarket[]
   /** True when there may be more pools, so liquidity and volume are a lower bound. */
   isLowerBound: boolean
 }
@@ -78,8 +107,10 @@ export type CoinSecurity = {
   sellTaxPercent: number | null
   holderCount: number | null
   topHoldersPercent: number | null
-  /** The same without locked and burned tokens and without trading pools, as far as known. */
+  /** The same without locked and burned tokens, trading pools and labelled holders. */
   unlockedTopHoldersPercent: number | null
+  /** The holders behind that figure, from 1 percent. Missing in older figures. */
+  unexplainedHolders?: { address: string; percent: number; isContract: boolean | null }[]
   creatorPercent: number | null
 }
 
@@ -123,6 +154,8 @@ export type CoinFigures = {
   trading: CoinTrading | null
   /** Null without a GitHub link. */
   development: CoinDevelopment | null
+  /** Two sources disagree about the price, so `market` is an older value. */
+  hasPriceConflict?: boolean
   /** What could not be loaded last time, in plain words. */
   problems: string[]
 }
@@ -146,6 +179,13 @@ export type MoonshotCoin = {
   links: CoinLinks
   sources: { title: string; url: string }[]
   facts: CoinFacts
+  /** Page of the working product. These three are missing in coins from before the watchlist. */
+  productUrl?: string | null
+  /** The same token on other chains. */
+  otherAddresses?: TokenAddress[]
+  holderLabels?: HolderLabel[]
+  stage?: CoinStage
+  openPoints?: OpenPoint[]
   score: CoinScore
   figures: CoinFigures
   mark: CoinMark
@@ -169,12 +209,32 @@ export type StoredScore = {
   score: CoinScore
 }
 
-export type RejectedCandidate = { name: string; reason: string; url?: string }
+/** Missing data is no code on purpose: such a coin belongs on the watchlist. */
+export const REJECT_CODES = [
+  'CONFIRMED_SCAM',
+  'NO_PRODUCT',
+  'NOT_TRADABLE',
+  'TOO_LARGE',
+  'COPY_OR_WRAPPED',
+  'USAGE_COLLAPSED',
+] as const
+export type RejectCode = (typeof REJECT_CODES)[number]
+export type RejectedCandidate = {
+  code: RejectCode
+  reason: string
+  /** Page that shows the reason. */
+  url: string
+  tokens: (TokenAddress & { name: string })[]
+  /** Null: never check again. */
+  recheckAt: string | null
+}
+/** From before the watchlist. Without an address nobody can tell which token was meant. */
+export type OldRejectedCandidate = { name: string; reason: string; url?: string }
 /** Result of one search by Grok. */
 export type MoonshotSearch = {
   id: string
   finishedAt: string
   summary: string
-  rejected: RejectedCandidate[]
+  rejected: (RejectedCandidate | OldRejectedCandidate)[]
   sourcesFailed: string[]
 }

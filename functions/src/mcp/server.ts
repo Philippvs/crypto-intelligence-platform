@@ -425,7 +425,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     {
       title: 'Get DEX token market',
       description:
-        'Returns DEX Screener figures for one token on one chain: priceUsd, marketCapUsd, fdvUsd, liquidityUsd, volume24hUsd, buys24h, sells24h, oldestPoolCreatedAt, asOf and url. Price, market cap and FDV come from the most liquid pool; liquidity, volume, buys and sells are sums over the pools found in which the token is the base token. Figures cover DEX pools on this chain only, not centralized exchanges. null means unknown, not 0. If poolsMayBeMissing is true, the sums are a lower bound. If marketCapUsd equals fdvUsd, check the circulating supply elsewhere. found false means DEX Screener knows no such pool. Read-only.',
+        'Returns DEX Screener figures for one token on one chain: priceUsd, marketCapUsd, fdvUsd, liquidityUsd, volume24hUsd, buys24h, sells24h, oldestPoolCreatedAt, asOf and url. Price, market cap and FDV come from the most liquid pool; liquidity, volume, buys and sells are sums over the pools found in which the token is the base token. Figures cover DEX pools on this chain only, not centralized exchanges. null means unknown, not 0. If poolsMayBeMissing is true, the sums are a lower bound. If marketCapUsd equals fdvUsd, check the circulating supply elsewhere. poolAddresses lists all pools that hold the token; none of them is a single seller. found false means DEX Screener knows no such pool. Read-only.',
       inputSchema: {
         chain: z
           .string()

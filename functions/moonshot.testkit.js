@@ -9,6 +9,7 @@ export const ADMIN = 'user-admin'
 export const VISITOR = 'user-visitor'
 export const ACME = '0x1111111111111111111111111111111111111111'
 export const OTHER = '0x2222222222222222222222222222222222222222'
+export const COPY = '0x4444444444444444444444444444444444444444'
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
@@ -83,7 +84,12 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
     dexScreener: {
       async getTokenMarket({ chain, contractAddress }) {
         const token = tokenOf('dexScreener', contractAddress)
-        const base = { source: 'DEX Screener', asOf: asOf(), poolsMayBeMissing: false }
+        const base = {
+          source: 'DEX Screener',
+          asOf: asOf(),
+          poolsMayBeMissing: false,
+          poolAddresses: token?.poolAddresses ?? [],
+        }
         if (token === undefined) return { ...base, found: false, token: null }
         const { name, symbol, market } = token
         const url = `https://dexscreener.com/${chain}/${contractAddress}`
@@ -105,7 +111,11 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
       async getProtocol({ contractAddress }) {
         const usage = tokenOf('defiLlama', contractAddress)?.usage
         const base = { source: 'DefiLlama', asOf: asOf(), otherMatches: [] }
-        return { ...base, found: usage !== undefined, protocol: usage ?? null }
+        return {
+          ...base,
+          found: usage !== undefined,
+          protocol: usage === undefined ? null : { failedMetrics: [], ...usage },
+        }
       },
     },
     geckoTerminal: {
@@ -153,9 +163,9 @@ export const CLEAN_SECURITY = {
   holderCount: 2059,
   topHoldersPercent: 42.5,
   topHolders: [
-    { percent: 30, isLocked: null, isPool: false },
-    { percent: 8.5, isLocked: true, isPool: false },
-    { percent: 4, isLocked: false, isPool: true },
+    { address: '0xa1', percent: 30, isContract: true, isLocked: null, isPool: false },
+    { address: '0xa2', percent: 8.5, isContract: false, isLocked: true, isPool: false },
+    { address: '0xa3', percent: 4, isContract: true, isLocked: false, isPool: true },
   ],
   creatorPercent: 0.2,
 }
@@ -249,6 +259,9 @@ export function coinInput(overrides = {}) {
     links: { website: 'https://www.acme-proofs.example/', x: 'https://x.com/AcmeProofs' },
     sources: [{ title: 'Documentation', url: 'https://docs.acme-proofs.example/' }],
     facts: { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null, maxSupply: null },
+    productUrl: 'https://app.acme-proofs.example/',
+    otherAddresses: [],
+    holderLabels: [],
     ...overrides,
   }
 }
@@ -263,7 +276,12 @@ export const otherCoinInput = (overrides = {}) =>
 export const searchInput = (overrides = {}) => ({
   summary: 'Checked 40 projects on DefiLlama and saved one.',
   rejected: [
-    { name: 'Copy Coin', reason: 'Two holders own everything.', url: 'https://copy.example' },
+    {
+      code: 'NO_PRODUCT',
+      reason: 'The site only shows a picture.',
+      url: 'https://copy.example',
+      tokens: [{ name: 'Copy Coin', chain: 'base', contractAddress: COPY }],
+    },
   ],
   sourcesFailed: ['Dune'],
   ...overrides,

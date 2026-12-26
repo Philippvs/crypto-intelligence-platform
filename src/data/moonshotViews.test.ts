@@ -24,6 +24,19 @@ describe('selectCoins', () => {
     expect(names(selectCoins(coins, 'hidden', 'score'))).toEqual(['Gone'])
   })
 
+  it('separates validated coins from the watchlist', () => {
+    const { score } = coinFixture()
+    const coins = [
+      coinFixture({ name: 'Early', stage: 'WATCHLIST', score: { ...score, total: 90 } }),
+      coinFixture({ name: 'Checked', score: { ...score, total: 40 } }),
+      coinFixture({ name: 'Gone', stage: 'WATCHLIST', mark: 'HIDDEN' }),
+    ]
+    expect(names(selectCoins(coins, 'validated', 'score'))).toEqual(['Checked'])
+    expect(names(selectCoins(coins, 'watchlist', 'score'))).toEqual(['Early'])
+    // Points of a coin with gaps cannot be compared with those of a checked one.
+    expect(names(selectCoins(coins, 'all', 'score'))).toEqual(['Checked', 'Early'])
+  })
+
   it('sorts by market cap with unknown values last', () => {
     const coins = [
       withCap('Unknown B', null, null),

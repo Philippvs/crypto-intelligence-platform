@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { COIN_MARKS } from './model'
+import { COIN_MARKS, HOLDER_KINDS, REJECT_CODES } from './model'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 const url = line(500).describe('Full address, starting with https://')
@@ -22,9 +22,23 @@ export const coinIdSchema = z.strictObject({
   coinId: line(120).describe('Id from a list of coins; never invent one'),
 })
 
-export const saveCoinSchema = z.strictObject({
+const tokenAddress = {
   chain: line(60).describe('For example base, solana or robinhood; other:<name> if not listed'),
   contractAddress: line(300).describe('Copied from the official site or a block explorer'),
+}
+
+export const saveCoinSchema = z.strictObject({
+  ...tokenAddress,
+  otherAddresses: z
+    .array(z.strictObject(tokenAddress))
+    .max(8)
+    .default([])
+    .describe(
+      'The same token on other chains, from the official site. Liquidity and usage count together',
+    ),
+  productUrl: url
+    .nullable()
+    .describe('Page on which people use the working product today; null if you found none'),
   description: line(400).describe('What the project does, in one or two plain sentences'),
   thesis: line(1500).describe('Why it could grow a lot, with the facts that support it'),
   mainRisk: line(200).describe('The single biggest risk, in one short sentence'),
@@ -39,6 +53,19 @@ export const saveCoinSchema = z.strictObject({
     .min(1)
     .max(15)
     .describe('Pages you opened and used'),
+  holderLabels: z
+    .array(
+      z.strictObject({
+        address: line(300),
+        kind: z.enum(HOLDER_KINDS),
+        source: url.describe('Page that names exactly this address and its purpose'),
+      }),
+    )
+    .max(15)
+    .default([])
+    .describe(
+      'Large holders that are no single seller. Never the treasury, the team or a guess; leave those out',
+    ),
   facts: z
     .strictObject({
       fees30dUsd: fact('Fees that users paid in the last 30 days, in USD'),
@@ -56,9 +83,21 @@ export const saveCoinSchema = z.strictObject({
 export const finishSearchSchema = z.strictObject({
   summary: line(3000).describe('What you searched, what you found and what stood out'),
   rejected: z
-    .array(z.strictObject({ name: line(300), reason: line(600), url: url.optional() }))
+    .array(
+      z.strictObject({
+        code: z.enum(REJECT_CODES),
+        reason: line(600).describe('What you saw, with figures'),
+        url: url.describe('Page that proves the reason'),
+        tokens: z
+          .array(z.strictObject({ name: line(120), ...tokenAddress }))
+          .min(1)
+          .max(20),
+      }),
+    )
     .max(60)
-    .describe('Candidates you checked but did not save'),
+    .describe(
+      'Only candidates with a proven reason. Missing data is no reason: save such a coin, the server puts it on the watchlist',
+    ),
   sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
 })
 

@@ -37,6 +37,15 @@ const criterionSchema = v.object({
 export type ScoreCriterion = v.InferOutput<typeof criterionSchema>
 const exclusionSchema = v.picklist(['CRITICAL_SECURITY', 'LOW_LIQUIDITY', 'HIGH_SELL_TAX'])
 export type Exclusion = v.InferOutput<typeof exclusionSchema>
+const openPointSchema = v.picklist([
+  'EXCLUDED',
+  'PRICE_CONFLICT',
+  'NO_PRODUCT_PROOF',
+  'NO_USAGE_FIGURE',
+  'NO_SECURITY_CHECK',
+  'LITTLE_DATA',
+])
+export type OpenPoint = v.InferOutput<typeof openPointSchema>
 const partSchema = v.object({
   points: v.number(),
   maxPoints: v.number(),
@@ -62,6 +71,7 @@ const marketSchema = v.object({
   liquidityUsd: figure,
   volume24hUsd: figure,
   isLowerBound: v.boolean(),
+  otherChains: v.optional(v.array(v.object({ chain: text }))),
 })
 const securitySchema = v.object({
   asOf: text,
@@ -106,6 +116,9 @@ export const moonshotCoinSchema = v.object({
     activeUsers30d: factSchema,
     maxSupply: v.optional(factSchema),
   }),
+  // Coins from before the watchlist stay on it until Grok checks them again.
+  stage: v.optional(v.picklist(['VALIDATED', 'WATCHLIST']), 'WATCHLIST'),
+  openPoints: v.optional(v.array(openPointSchema), []),
   score: v.object({
     total: figure,
     dataPercent: v.number(),
@@ -136,10 +149,28 @@ export type MoonshotCoin = v.InferOutput<typeof moonshotCoinSchema>
 
 export const storedNoteSchema = v.object({ ...noteFields, coinId: text })
 
+const rejectCodeSchema = v.picklist([
+  'CONFIRMED_SCAM',
+  'NO_PRODUCT',
+  'NOT_TRADABLE',
+  'TOO_LARGE',
+  'COPY_OR_WRAPPED',
+  'USAGE_COLLAPSED',
+])
+export type RejectCode = v.InferOutput<typeof rejectCodeSchema>
+const rejectionSchema = v.object({
+  code: rejectCodeSchema,
+  reason: text,
+  url: text,
+  tokens: v.array(v.object({ name: text, chain: text, contractAddress: text })),
+})
+/** From before the watchlist. */
+const oldRejectionSchema = v.object({ name: text, reason: text, url: v.optional(text) })
+
 export const moonshotSearchSchema = v.object({
   finishedAt: text,
   summary: text,
-  rejected: v.array(v.object({ name: text, reason: text, url: v.optional(text) })),
+  rejected: v.array(v.union([rejectionSchema, oldRejectionSchema])),
   sourcesFailed: v.array(text),
 })
 export type MoonshotSearch = v.InferOutput<typeof moonshotSearchSchema>

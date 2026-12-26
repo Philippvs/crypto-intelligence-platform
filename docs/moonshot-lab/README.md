@@ -14,11 +14,37 @@ Every 6 hours ─────────────────▶ schedule �
 
 - **The server loads all figures itself.** Agents send only research. A figure that cannot be loaded keeps its last value and date, and `figures.problems` says why.
 - **Wrong prices are filtered.** Pools whose price is more than twice or less than half of the usual one do not count. If DEX Screener and GeckoTerminal still differ that much, the market figures are not used.
+- **All chains count together.** Grok names the same token on other chains. The server checks symbol and price before it adds liquidity and usage.
+- **Contradictions are not used.** A market cap above the value of all tokens makes that value unknown. A figure that DefiLlama could not load keeps its last value.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.
 - **A hidden coin stays away.** Grok cannot save it again, not under another address either.
 - **The score is calculated**, see below. No agent can give points.
 - **Notes are never lost.** Every version stays stored. Saving fails when somebody else changed the note in the meantime.
 - **Grok does not see your notes** and cannot set marks.
+
+## Watchlist and rejections
+
+The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with every new figure again. No agent can set it.
+
+| Stage     | Meaning                                                                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Validated | Product page, a usage figure, a security check, at least 60 % data, no exclusion, no price conflict                                       |
+| Watchlist | At least one positive sign (product, usage or code changes), but something is open. `openPoints` names it. Grok checks again after 7 days |
+| Rejected  | Never stored as a coin, only in the report of the search, with a code, a proof, and chain and contract address                            |
+
+| Code              | Checked again after |
+| ----------------- | ------------------- |
+| `CONFIRMED_SCAM`  | never               |
+| `COPY_OR_WRAPPED` | never               |
+| `NOT_TRADABLE`    | 14 days             |
+| `NO_PRODUCT`      | 30 days             |
+| `TOO_LARGE`       | 30 days             |
+| `USAGE_COLLAPSED` | 30 days             |
+
+- **There is no code for missing data.** Such a coin belongs on the watchlist.
+- Only the last 90 searches are read, so "never" lasts about three months with one search per day.
+- Rejections from before the watchlist name no address and block nothing.
+- Coins from before the watchlist stay on it until Grok saves them with a product page.
 
 ## Score
 
@@ -50,7 +76,7 @@ Every 6 hours ─────────────────▶ schedule �
 - **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.
 - **Half points** for figures that Grok found itself (each needs a source) and for code that is a fork or whose GitHub page does not name the website or X account of the coin.
 - The weights are assumptions. `moonshotScoreHistory` keeps one score per coin and day with all values and the price, to check them after some months. After a change of the formula, increase `SCORE_FORMULA`; the next refresh calculates all coins again.
-- The largest holders can include exchanges and staking contracts, because no source names them all. Such coins get fewer points than they deserve.
+- The largest holders can include exchanges and staking contracts, because no source names them all. Grok can label them if a page names the address (`holderLabels`); the others still count, and `unexplainedHolders` lists them.
 - GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.
 
 ## Who can do what

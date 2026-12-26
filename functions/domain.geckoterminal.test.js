@@ -263,6 +263,11 @@ test('trading figures come from pools that price the token itself', async () => 
   assert.deepEqual(trading, { priceUsd: 0.5, uniqueTraders24h: 700, circulatingPercent: 30 })
   assert.equal(calls.length, 1)
 
+  // More than all tokens cannot be in circulation, so one of the two figures is wrong.
+  const impossible = pool({ network: 'base', market_cap_usd: '120', fdv_usd: '100' })
+  const wrong = await setup({ data: [impossible] }).service.getTokenTrading(input)
+  assert.equal(wrong.trading.circulatingPercent, null)
+
   const unknown = await setup({ data: [pool({ network: 'base' })] }).service.getTokenTrading(input)
   assert.equal(unknown.trading.circulatingPercent, null)
   assert.equal((await setup(404).service.getTokenTrading(input)).trading, null)

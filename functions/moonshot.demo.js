@@ -3,6 +3,7 @@ import { finishSearch, markCoin, saveCoin, saveNote } from './lib/domain/moonsho
 import { CLEAN_SECURITY, createFakeSources } from './moonshot.testkit.js'
 
 const address = (digit) => `0x${digit.repeat(40)}`
+const PAWS = 'So11111111111111111111111111111111111111112'
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000)
 
 const NO_FACTS = { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null }
@@ -51,6 +52,7 @@ const COINS = [
       'Users pay 3.7 million USD fees in 30 days while the coin is valued at 13 million. A part of the revenue goes to holders, which few projects of this size do.',
     mainRisk: 'Fees fell by 59 % in one month',
     facts: NO_FACTS,
+    productUrl: 'https://app.harbor-yield.example',
     github: HARBOR_CODE,
     note: '2026-12-26: Fees come mostly from one Bitcoin pool.\nSource: https://defillama.com\n\nOpen question: What happens when the reward program ends in March?',
     mark: 'FAVORITE',
@@ -81,6 +83,7 @@ const COINS = [
     description: 'Encrypted messages between wallets, paid per message.',
     thesis: 'Paid messages doubled in two months and the team ships every week.',
     mainRisk: 'Everything depends on a single developer',
+    productUrl: 'https://app.quietmail.example',
     facts: {
       ...NO_FACTS,
       activeUsers30d: { value: 4100, source: 'https://quietmail.example/stats' },
@@ -112,12 +115,13 @@ const COINS = [
     description: 'Rents out unused charging stations and settles the payments on-chain.',
     thesis: 'First paying cities, but the contract needs an explanation by the team.',
     mainRisk: 'A hidden owner can control the contract',
+    productUrl: 'https://app.gridlane.example',
     facts: NO_FACTS,
   },
   {
     hours: 120,
     chain: 'solana',
-    contractAddress: 'So11111111111111111111111111111111111111112',
+    contractAddress: PAWS,
     token: {
       name: 'Copy Paws',
       symbol: 'PAWS',
@@ -134,6 +138,7 @@ const COINS = [
     description: 'A meme coin without a product.',
     thesis: 'Short wave of attention on social media.',
     mainRisk: 'No product and hardly any liquidity',
+    productUrl: 'https://copy-paws.example',
     facts: NO_FACTS,
     mark: 'HIDDEN',
   },
@@ -150,6 +155,9 @@ export async function seedMoonshotDemo(store) {
     const ctx = { store, now, sources: createFakeSources(tokens, now, REPOSITORIES) }
     const site = `https://${token.name.toLowerCase().replace(' ', '-')}.example`
     const { coin } = await saveCoin(ctx, {
+      productUrl: null,
+      otherAddresses: [],
+      holderLabels: [],
       ...research,
       links: {
         website: site,
@@ -172,11 +180,17 @@ export async function seedMoonshotDemo(store) {
       summary: 'Checked 42 projects on DefiLlama and DEX Screener. Quietmail is new.',
       rejected: [
         {
-          name: 'Nullmask',
-          reason: 'Team wallets hold more than 40 %.',
+          code: 'USAGE_COLLAPSED',
+          reason: 'Fees fell by 94 % in three months.',
           url: 'https://nullmask.example',
+          tokens: [{ name: 'Nullmask', chain: 'solana', contractAddress: PAWS }],
         },
-        { name: 'Grovekeeper', reason: 'Only 8,000 USD liquidity.' },
+        {
+          code: 'NOT_TRADABLE',
+          reason: 'Only 8,000 USD liquidity on all chains.',
+          url: 'https://grovekeeper.example',
+          tokens: [{ name: 'Grovekeeper', chain: 'base', contractAddress: address('d') }],
+        },
       ],
       sourcesFailed: ['Dune'],
     },
