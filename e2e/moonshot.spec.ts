@@ -130,6 +130,18 @@ test.describe('moonshot lab @smoke', () => {
     await expect(note.getByText('Older versions (1)')).toBeVisible()
   })
 
+  test('the quick check says what is good and what is not', async ({ page }) => {
+    await signInAsDemo(page)
+    await page.goto(`/moonshot/coins/${ids.GRID}`)
+    const check = page.getByRole('region', { name: 'Quick check' })
+    await expect(
+      check.getByRole('listitem').filter({ hasText: 'No critical security finding' }),
+    ).toContainText('Not met')
+    await page.goto(`/moonshot/coins/${ids.HRBR}`)
+    await expect(check.getByText('9 of 9 requirements met')).toBeVisible()
+    await expect(check.getByRole('list', { name: 'Speaks for it' })).toBeVisible()
+  })
+
   test('a security problem is easy to see', async ({ page }) => {
     await signInAsDemo(page)
     await page.goto('/moonshot')

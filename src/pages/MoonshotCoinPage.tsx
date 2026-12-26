@@ -1,6 +1,7 @@
 import type * as React from 'react'
 import { Alert, Box, Button, Link, Stack, Typography } from '@mui/material'
 
+import { CoinCheckPanel } from '../components/moonshot/CoinCheckPanel'
 import { CoinFiguresPanel } from '../components/moonshot/CoinFiguresPanel'
 import { CoinMarkButtons } from '../components/moonshot/CoinMarkButtons'
 import { CoinNotePanel } from '../components/moonshot/CoinNotePanel'
@@ -78,6 +79,7 @@ export const MoonshotCoinPage: React.FunctionComponent<MoonshotCoinPageProps> = 
             </Stack>
           </Stack>
           {change.error !== null ? <Alert severity="error">{change.error.message}</Alert> : null}
+          <CoinCheckPanel coin={coin} />
           <CoinLayout>
             <div>
               <CoinResearch coin={coin} />

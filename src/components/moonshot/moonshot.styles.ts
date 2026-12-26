@@ -146,4 +146,37 @@ export const CriterionList = styled('ul')(({ theme }) => ({
   '& small': { gridColumn: '1 / -1' },
 }))
 
+export const CheckColumns = styled('div')(({ theme }) => ({
+  display: 'grid',
+  gap: theme.spacing(3),
+  alignItems: 'start',
+  gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)',
+  '& > *': { minWidth: 0 },
+  [theme.breakpoints.down('md')]: { gridTemplateColumns: 'minmax(0, 1fr)' },
+}))
+
+/** Name and value, below them the limits. The words carry the meaning, the color only helps. */
+export const CheckList = styled('ul')(({ theme }) => ({
+  listStyle: 'none',
+  margin: 0,
+  padding: 0,
+  fontSize: '0.925rem',
+  '& > li': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    gap: `0 ${theme.spacing(1.5)}`,
+    margin: `${theme.spacing(0.75)} 0`,
+    paddingLeft: theme.spacing(1.25),
+    borderLeft: `4px solid ${theme.palette.divider}`,
+  },
+  '& .value': { fontFamily: mono, textAlign: 'right' },
+  '& small': { gridColumn: '1 / -1', color: theme.palette.text.secondary },
+  '& > [data-tone="good"]': { borderColor: theme.palette.success.main },
+  '& > [data-tone="fair"]': { borderColor: theme.palette.warning.main },
+  '& > [data-tone="weak"]': { borderColor: theme.palette.error.main },
+  '& > [data-tone="good"] > .value': { color: theme.palette.success.main },
+  '& > [data-tone="fair"] > .value': { color: theme.palette.warning.main },
+  '& > [data-tone="weak"] > .value': { color: theme.palette.error.main },
+}))
+
 export const NoteText = styled('div')({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })

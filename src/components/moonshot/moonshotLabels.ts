@@ -101,7 +101,10 @@ const criteria: Readonly<
   revenue: { label: 'Revenue in 30 days', format: formatUsd },
   tvl: { label: 'Money deposited', format: formatUsd },
   users: { label: 'Active users in 30 days', format: formatCount },
-  feesTrend: { label: 'Fees, last month against the 3 before', format: formatPercent },
+  feesTrend: {
+    label: 'Fees, last month against the 3 before',
+    format: (value) => `${value !== null && value > 0 ? '+' : ''}${formatPercent(value)}`,
+  },
   feeMultiple: {
     label: 'Market cap compared with yearly fees',
     format: (value) =>
@@ -123,7 +126,10 @@ const criteria: Readonly<
   traders: { label: 'Traders in 24 hours', format: formatCount },
 }
 
+export function formatCriterion(id: ScoreCriterion['id'], value: number | null): string {
+  return criteria[id].format(value)
+}
+
 export function describeCriterion({ id, value }: ScoreCriterion): { label: string; value: string } {
-  const { label, format } = criteria[id]
-  return { label, value: format(value) }
+  return { label: criteria[id].label, value: formatCriterion(id, value) }
 }

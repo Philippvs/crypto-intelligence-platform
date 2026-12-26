@@ -8,6 +8,7 @@ import {
   moonshotSearchSchema,
   type MoonshotCoin,
 } from '../../data/moonshotSchemas'
+import { CoinCheckPanel } from './CoinCheckPanel'
 import { CoinFiguresPanel } from './CoinFiguresPanel'
 import { CoinNotePanel } from './CoinNotePanel'
 import { CoinResearch } from './CoinResearch'
@@ -102,6 +103,24 @@ describe('coin page', () => {
     expect(html).toContain('This coin could not be checked.')
     expect(html).toContain('GoPlus does not know this token.')
     expect(html).not.toContain('Fees in 30 days')
+  })
+
+  it('shows what is good and what is weak with its limits', () => {
+    const html = renderToStaticMarkup(<CoinCheckPanel coin={coinFixture()} />)
+    for (const text of [
+      'Quick check',
+      'At least $50,000 liquidity',
+      '$3.6M',
+      '+12.4%',
+      'Good from +15%, weak below -15%',
+      'Good from $200K, weak below $50K',
+      'Good up to 15 times, weak above 35 times',
+      '0 good, 4 fair, 0 weak, 1 without data',
+    ]) {
+      expect(html).toContain(text)
+    }
+    // Groups without a value are left out.
+    expect(html).not.toContain('Speaks against it')
   })
 
   it('explains every point of the score', () => {

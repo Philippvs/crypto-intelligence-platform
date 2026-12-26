@@ -95,6 +95,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 - **Tokens in circulation** are compared with the largest supply that can ever exist, if Grok found it in the documentation. This can only lower the points.
 - **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.
 - **Half points** for figures that Grok found itself (each needs a source) and for code that is a fork or whose GitHub page does not name the website or X account of the coin.
+- **Quick check:** the coin page rates every value as good, fair or weak. The limits in `src/components/moonshot/coinRating.ts` are round numbers near two thirds and one third of the points; a test fails when they no longer fit the scales. Next to them it shows the requirements for `VALIDATED`, as decided by the server.
 - The weights are assumptions. `moonshotScoreHistory` keeps one score per coin and day with all values and the price, to check them after some months. After a change of the formula, increase `SCORE_FORMULA`; the next refresh calculates all coins again.
 - The largest holders can include exchanges and staking contracts, because no source names them all. Grok can label them if a page names the address (`holderLabels`); the others still count, and `unexplainedHolders` lists them.
 - GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.

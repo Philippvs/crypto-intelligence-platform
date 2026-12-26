@@ -1,0 +1,155 @@
+import {
+  scoreParts,
+  type MoonshotCoin,
+  type OpenPoint,
+  type ScoreCriterion,
+} from '../../data/moonshotSchemas'
+import { formatCount, formatCriterion, formatPercent, formatUsd } from './moonshotLabels'
+
+type CriterionId = ScoreCriterion['id']
+export type Rating = 'good' | 'fair' | 'weak' | 'unknown'
+
+/**
+ * Round numbers near two thirds and one third of the points in functions/…/moonshot/score.ts; a test
+ * compares both. Where `good` is the smaller number, less is better.
+ */
+export const RATING_LIMITS: Readonly<Record<CriterionId, { good: number; weak: number }>> = {
+  fees: { good: 200_000, weak: 50_000 },
+  revenue: { good: 100_000, weak: 25_000 },
+  tvl: { good: 6_000_000, weak: 800_000 },
+  users: { good: 10_000, weak: 2500 },
+  feesTrend: { good: 15, weak: -15 },
+  feeMultiple: { good: 15, weak: 35 },
+  size: { good: 15_000_000, weak: 35_000_000 },
+  topHolders: { good: 35, weak: 55 },
+  circulating: { good: 70, weak: 50 },
+  creator: { good: 3, weak: 7 },
+  commits: { good: 20, weak: 5 },
+  contributors: { good: 5, weak: 2 },
+  releaseAge: { good: 160, weak: 260 },
+  liquidityShare: { good: 5, weak: 2 },
+  traders: { good: 175, weak: 60 },
+}
+
+export function rateValue(id: CriterionId, value: number | null): Rating {
+  if (value === null) return 'unknown'
+  const { good, weak } = RATING_LIMITS[id]
+  if (good > weak) return value >= good ? 'good' : value < weak ? 'weak' : 'fair'
+  return value <= good ? 'good' : value > weak ? 'weak' : 'fair'
+}
+
+export function describeLimits(id: CriterionId): string {
+  const { good, weak } = RATING_LIMITS[id]
+  const isMoreBetter = good > weak
+  return `Good ${isMoreBetter ? 'from' : 'up to'} ${formatCriterion(id, good)}, weak ${isMoreBetter ? 'below' : 'above'} ${formatCriterion(id, weak)}`
+}
+
+const criteriaOf = ({ score }: MoonshotCoin): ScoreCriterion[] =>
+  scoreParts.flatMap((part) => score.parts[part].criteria)
+
+export function ratedCriteria(coin: MoonshotCoin): Record<Rating, ScoreCriterion[]> {
+  const groups: Record<Rating, ScoreCriterion[]> = { good: [], fair: [], weak: [], unknown: [] }
+  for (const criterion of criteriaOf(coin)) {
+    groups[rateValue(criterion.id, criterion.value)].push(criterion)
+  }
+  return groups
+}
+
+export type Requirement = {
+  id: string
+  label: string
+  value: string
+  state: 'met' | 'failed' | 'unknown'
+}
+
+function usageText({ figures: { usage }, facts }: MoonshotCoin): string {
+  const fees = usage?.fees30dUsd ?? facts.fees30dUsd?.value ?? null
+  const revenue = usage?.revenue30dUsd ?? facts.revenue30dUsd?.value ?? null
+  const deposits = usage?.tvlUsd ?? null
+  const users = facts.activeUsers30d?.value ?? null
+  const known = [
+    fees === null ? null : `${formatUsd(fees)} fees`,
+    fees !== null || revenue === null ? null : `${formatUsd(revenue)} revenue`,
+    deposits === null ? null : `${formatUsd(deposits)} deposits`,
+    users === null ? null : `${formatCount(users)} users`,
+  ].filter((text) => text !== null)
+  return known.length === 0 ? 'No data' : known.join(', ')
+}
+
+/** What a coin needs to count as validated. The server decides; this only shows its result. */
+export function requirementsOf(coin: MoonshotCoin): Requirement[] {
+  const { score, figures, openPoints } = coin
+  const { market, security } = figures
+  const isOpen = (point: OpenPoint): boolean => openPoints.includes(point)
+  const stateOf = (isFailed: boolean, isUnknown: boolean): Requirement['state'] =>
+    isFailed ? 'failed' : isUnknown ? 'unknown' : 'met'
+  const valueOf = (id: CriterionId): number | null =>
+    criteriaOf(coin).find((criterion) => criterion.id === id)?.value ?? null
+  const holders = valueOf('topHolders')
+  const trend = valueOf('feesTrend')
+  const findings = security?.critical.length ?? 0
+  const conflicts = [
+    isOpen('PRICE_CONFLICT') ? 'price' : null,
+    isOpen('MARKET_CAP_CONFLICT') ? 'market cap' : null,
+  ].filter((text) => text !== null)
+
+  return [
+    {
+      id: 'security',
+      label: 'No critical security finding',
+      value: security === null ? 'No data' : findings === 0 ? 'None' : `${findings} found`,
+      state: stateOf(score.exclusions.includes('CRITICAL_SECURITY'), security === null),
+    },
+    {
+      id: 'liquidity',
+      label: 'At least $50,000 liquidity',
+      value: formatUsd(market.liquidityUsd),
+      state: stateOf(score.exclusions.includes('LOW_LIQUIDITY'), market.liquidityUsd === null),
+    },
+    {
+      id: 'sellTax',
+      label: 'At most 10% tax on selling',
+      value: formatPercent(security?.sellTaxPercent ?? null),
+      state: stateOf(
+        score.exclusions.includes('HIGH_SELL_TAX'),
+        (security?.sellTaxPercent ?? null) === null,
+      ),
+    },
+    {
+      id: 'product',
+      label: 'Page of a working product',
+      value: isOpen('NO_PRODUCT_PROOF') ? 'Not found' : 'Found',
+      state: stateOf(false, isOpen('NO_PRODUCT_PROOF')),
+    },
+    {
+      id: 'usage',
+      label: '$10,000 fees in 30 days, $100,000 deposits or 500 users',
+      value: usageText(coin),
+      state: stateOf(isOpen('LITTLE_USAGE'), isOpen('NO_USAGE_FIGURE')),
+    },
+    {
+      id: 'feesTrend',
+      label: 'Fees did not fall by more than 80%',
+      value: formatCriterion('feesTrend', trend),
+      state: stateOf(isOpen('USAGE_COLLAPSED'), trend === null),
+    },
+    {
+      id: 'holders',
+      label: 'Largest holders own at most 80%',
+      value: isOpen('HOLDER_CONFLICT') ? 'Sources disagree' : formatPercent(holders),
+      state: stateOf(isOpen('CONCENTRATED'), isOpen('HOLDER_CONFLICT') || holders === null),
+    },
+    {
+      id: 'agreement',
+      label: 'Sources agree on price and market cap',
+      value: conflicts.length === 0 ? 'No conflict' : `Conflict: ${conflicts.join(', ')}`,
+      state: stateOf(conflicts.length > 0, false),
+    },
+    {
+      id: 'data',
+      label: 'At least 60% of the points could be checked',
+      value: formatPercent(score.dataPercent),
+      state: stateOf(isOpen('LITTLE_DATA'), false),
+    },
+  ]
+}
