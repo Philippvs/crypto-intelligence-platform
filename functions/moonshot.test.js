@@ -149,6 +149,20 @@ test('one project is listed once', async (t) => {
   )
 })
 
+test('a price that another source contradicts is not used', async (t) => {
+  const { mcp, save, ctx, tokens } = await setup(t)
+  const { id, score } = (await save()).coin
+  tokens[ACME].market = { ...tokens[ACME].market, priceUsd: 5100, liquidityUsd: 24_000_000 }
+  await refreshAllCoins(ctx)
+  const kept = await ctx.store.getCoin(id)
+  assert.equal(kept.figures.market.priceUsd, 0.51)
+  assert.deepEqual(kept.score, score)
+  assert.match(kept.figures.problems[0], /5100 USD, GeckoTerminal 0.52 USD/)
+
+  tokens[OTHER].trading = { priceUsd: 0.0001, uniqueTraders24h: 9, circulatingPercent: null }
+  assert.match(await mcp.callError(TOOL.saveCoin, otherCoinInput()), /One of them is wrong/)
+})
+
 test('a long report of a search is accepted', async (t) => {
   const { mcp } = await setup(t)
   const rejected = Array.from({ length: 60 }, (_, index) => ({
@@ -215,6 +229,7 @@ test('the refresh updates figures, skips hidden coins and keeps old values on fa
   const other = (await save(otherCoinInput())).coin
   await markCoin(ctx, { coinId: other.id, mark: 'HIDDEN' })
   tokens[ACME].market.priceUsd = 0.9
+  tokens[ACME].trading.priceUsd = 0.91
   tokens[OTHER].market.priceUsd = 0.9
   sources.failing.add('goPlus')
   advance(DAY)

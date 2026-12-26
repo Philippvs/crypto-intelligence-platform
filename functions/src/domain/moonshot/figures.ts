@@ -29,6 +29,8 @@ type Loaded<Value> = { value: Value | null; problem?: string }
 /** Code changes slowly, and GitHub allows only few calls without a key. */
 const DEVELOPMENT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
+const MAX_PRICE_FACTOR = 2
+
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
 }
@@ -114,13 +116,25 @@ async function loadUsage(sources: FigureSources, token: Token): Promise<Loaded<C
   }
 }
 
-async function loadTrading(sources: FigureSources, token: Token): Promise<Loaded<CoinTrading>> {
+async function loadTrading(
+  sources: FigureSources,
+  token: Token,
+): Promise<Loaded<CoinTrading> & { priceUsd?: number | null }> {
   try {
     const { asOf, trading } = await sources.geckoTerminal.getTokenTrading(token)
-    return { value: trading === null ? null : { asOf, ...trading } }
+    if (trading === null) return { value: null }
+    const { priceUsd, uniqueTraders24h, circulatingPercent } = trading
+    return { value: { asOf, uniqueTraders24h, circulatingPercent }, priceUsd }
   } catch (error) {
     return { value: null, problem: `GeckoTerminal failed: ${reasonOf(error)}` }
   }
+}
+
+/** Two independent sources must roughly agree, otherwise nobody knows what the coin is worth. */
+function contradicts(market: CoinMarket | null, otherPrice: number | null | undefined): boolean {
+  const price = market?.priceUsd
+  if (!price || !otherPrice) return false
+  return Math.max(price / otherPrice, otherPrice / price) > MAX_PRICE_FACTOR
 }
 
 function isOneOf(projectKeys: readonly string[], link: string | null | undefined): boolean {
@@ -191,13 +205,20 @@ export async function loadFigures(
   previous: CoinFigures | null,
   now: Date,
 ): Promise<{ figures: CoinFigures; names?: { name: string; symbol: string } }> {
-  const [market, security, usage, trading, development] = await Promise.all([
+  const [loadedMarket, security, usage, trading, development] = await Promise.all([
     loadMarket(sources, token),
     loadSecurity(sources, token),
     loadUsage(sources, token),
     loadTrading(sources, token),
     loadDevelopment(sources, token, previous?.development ?? null, now),
   ])
+  const market: typeof loadedMarket = contradicts(loadedMarket.value, trading.priceUsd)
+    ? {
+        value: null,
+        names: loadedMarket.names,
+        problem: `DEX Screener shows a price of ${loadedMarket.value?.priceUsd} USD, GeckoTerminal ${trading.priceUsd} USD. One of them is wrong, so the market figures were not used.`,
+      }
+    : loadedMarket
   const currentMarket = market.value ?? previous?.market
   if (currentMarket === undefined) {
     throw new MoonshotError(

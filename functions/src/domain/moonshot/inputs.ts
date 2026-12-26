@@ -9,7 +9,9 @@ const fact = (meaning: string) =>
   z
     .strictObject({
       value: z.number().min(0).max(1e12),
-      source: url.describe('Page that shows exactly this figure'),
+      source: url.describe(
+        'Address of the page that shows exactly this figure, starting with https://',
+      ),
     })
     .nullable()
     .describe(`${meaning}. null when no page shows it; never estimate`)

@@ -180,7 +180,7 @@ export function testTokens() {
         fees: { last7dUsd: 3500, last30dUsd: 14_200 },
         revenue: null,
       },
-      trading: { uniqueTraders24h: 180, circulatingPercent: 27.7 },
+      trading: { priceUsd: 0.52, uniqueTraders24h: 180, circulatingPercent: 27.7 },
     },
     [OTHER]: {
       name: 'Other Coin',

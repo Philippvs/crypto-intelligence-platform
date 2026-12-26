@@ -224,3 +224,26 @@ test('failures give a clear message', async () => {
   })
   await assert.rejects(() => offline.getTokenMarket(input), /DEX Screener could not be reached/)
 })
+
+test('a pool with an absurd price changes nothing', async () => {
+  // Real case: 531,768 USD and 24 million USD liquidity, while all other pools said 53 USD.
+  const broken = pair({
+    url: 'https://dexscreener.com/base/0xbroken',
+    priceUsd: '20000',
+    liquidity: { usd: 24_000_000 },
+    volume: { h24: 6_000_000 },
+    marketCap: 17_000_000_000,
+  })
+  const input = { chain: 'base', contractAddress: TOKEN }
+  const { token } = await serviceWith([broken, pair(), pair({ priceUsd: '2.1' })]).getTokenMarket(
+    input,
+  )
+  assert.equal(token.priceUsd, 2)
+  assert.equal(token.marketCapUsd, 800)
+  assert.equal(token.liquidityUsd, 10_000)
+  assert.equal(token.volume24hUsd, 2000)
+  assert.equal(token.poolCount, 2)
+  // With only two pools the lower price counts.
+  const { token: careful } = await serviceWith([broken, pair()]).getTokenMarket(input)
+  assert.equal(careful.liquidityUsd, 5000)
+})

@@ -246,6 +246,7 @@ test('trading figures come from pools that price the token itself', async () => 
       pool({
         network: 'base',
         token: '0xother',
+        base_token_price_usd: '99',
         market_cap_usd: '1',
         fdv_usd: '100',
         transactions: traders(700),
@@ -259,7 +260,7 @@ test('trading figures come from pools that price the token itself', async () => 
     ],
   })
   const { trading } = await service.getTokenTrading(input)
-  assert.deepEqual(trading, { uniqueTraders24h: 700, circulatingPercent: 30 })
+  assert.deepEqual(trading, { priceUsd: 0.5, uniqueTraders24h: 700, circulatingPercent: 30 })
   assert.equal(calls.length, 1)
 
   const unknown = await setup({ data: [pool({ network: 'base' })] }).service.getTokenTrading(input)

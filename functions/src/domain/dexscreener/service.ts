@@ -7,6 +7,9 @@ const DEFAULT_SEARCH_LIMIT = 10
 const OTHER_CHAIN_PREFIX = 'other:'
 
 /** Figures are null when DEX Screener does not know them. */
+/** Real pools of one token differ by a few percent. */
+const MAX_PRICE_FACTOR = 2
+
 export type DexTokenMarket = {
   chain: string
   contractAddress: string
@@ -77,8 +80,32 @@ function liquidityOf(pair: DexPair): number {
   return pair.liquidity?.usd ?? -1
 }
 
+/**
+ * Drops pools whose price is far from that of the others. DEX Screener sometimes shows a tiny pool
+ * with a price and a liquidity that are thousands of times too high, and anybody can create one.
+ */
+function withoutOutliers(pairs: readonly DexPair[]): readonly DexPair[] {
+  const priced = pairs.flatMap((pair) => {
+    const price = toPrice(pair.priceUsd)
+    return price === null || price <= 0 ? [] : [{ pair, price }]
+  })
+  if (priced.length < 2) return pairs
+  const ascending = priced.map(({ price }) => price).sort((a, b) => a - b)
+  // Of two middle values the lower one: a price that is too high does more harm.
+  const typical = ascending[Math.floor((ascending.length - 1) / 2)] ?? 0
+  const outliers = new Set(
+    priced
+      .filter(
+        ({ price }) => price > typical * MAX_PRICE_FACTOR || price < typical / MAX_PRICE_FACTOR,
+      )
+      .map(({ pair }) => pair),
+  )
+  return pairs.filter((pair) => !outliers.has(pair))
+}
+
 /** Expects at least one pool, all of the same base token. */
-function summarize(chain: string, pairs: readonly DexPair[]): DexTokenMarket {
+function summarize(chain: string, allPairs: readonly DexPair[]): DexTokenMarket {
+  const pairs = withoutOutliers(allPairs)
   const main = pairs.reduce((best, pair) => (liquidityOf(pair) > liquidityOf(best) ? pair : best))
   const createdAt = pairs
     .map((pair) => pair.pairCreatedAt)

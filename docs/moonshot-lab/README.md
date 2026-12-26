@@ -13,6 +13,7 @@ Every 6 hours ─────────────────▶ schedule �
 ## Rules
 
 - **The server loads all figures itself.** Agents send only research. A figure that cannot be loaded keeps its last value and date, and `figures.problems` says why.
+- **Wrong prices are filtered.** Pools whose price is more than twice or less than half of the usual one do not count. If DEX Screener and GeckoTerminal still differ that much, the market figures are not used.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.
 - **A hidden coin stays away.** Grok cannot save it again, not under another address either.
 - **The score is calculated**, see below. No agent can give points.

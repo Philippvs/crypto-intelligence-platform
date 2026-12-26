@@ -85,6 +85,8 @@ export type PriceHistory = {
 
 /** Null figures are unknown. */
 export type TokenTrading = {
+  /** From the pool with the most traders in which this token is priced. */
+  priceUsd: number | null
   /** Of the busiest pool. */
   uniqueTraders24h: number | null
   /** Null when GeckoTerminal does not know the circulating supply. */
@@ -128,6 +130,10 @@ function toNumber(raw: string | number | null | undefined): number | null {
   if (raw === null || raw === undefined || raw === '') return null
   const value = Number(raw)
   return Number.isFinite(value) ? value : null
+}
+
+function tradersOf({ attributes }: GeckoPool): number {
+  return attributes.transactions?.h24?.unique_traders ?? -1
 }
 
 function sumOf(a: number | null | undefined, b: number | null | undefined): number | null {
@@ -228,17 +234,19 @@ export function createGeckoTerminalService(deps: {
         return typeof count === 'number' ? [count] : []
       })
       // Market cap and FDV of a pool belong to its first token, which can be another one.
-      const own = pools.find(
-        ({ attributes, relationships }) =>
-          relationships.base_token.data.id === `${network}_${address}` &&
-          toNumber(attributes.market_cap_usd) !== null &&
-          (toNumber(attributes.fdv_usd) ?? 0) > 0,
+      const priced = pools
+        .filter(({ relationships }) => relationships.base_token.data.id === `${network}_${address}`)
+        .sort((a, b) => tradersOf(b) - tradersOf(a))
+      const own = priced.find(
+        ({ attributes }) =>
+          toNumber(attributes.market_cap_usd) !== null && (toNumber(attributes.fdv_usd) ?? 0) > 0,
       )
       const marketCap = toNumber(own?.attributes.market_cap_usd)
       const fdv = toNumber(own?.attributes.fdv_usd)
       return {
         ...base(),
         trading: {
+          priceUsd: toNumber(priced.at(0)?.attributes.base_token_price_usd),
           uniqueTraders24h: traders.length === 0 ? null : Math.max(...traders),
           circulatingPercent:
             marketCap === null || fdv === null
