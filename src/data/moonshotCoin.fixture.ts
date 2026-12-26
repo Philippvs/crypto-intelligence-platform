@@ -29,7 +29,7 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
         asOf: at,
         url: 'https://dexscreener.com/base/0x1',
         priceUsd: 0.51,
-        marketCapUsd: 21_950_000,
+        marketCapUsd: 21_900_000,
         fdvUsd: 79_100_000,
         liquidityUsd: 3_640_000,
         volume24hUsd: 324_000,

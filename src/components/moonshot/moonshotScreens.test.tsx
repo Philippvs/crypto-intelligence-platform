@@ -35,7 +35,7 @@ function figuresOf(coin: MoonshotCoin): string {
 describe('CoinTable', () => {
   it('shows score, value and risk', () => {
     const html = table(coinFixture())
-    for (const text of ['Acme Proofs', 'ACME on Base', '57', '$22M', '$3.6M', 'One customer']) {
+    for (const text of ['Acme Proofs', 'ACME on Base', '57', '$21.9M', '$3.6M', 'One customer']) {
       expect(html).toContain(text)
     }
     expect(html).not.toContain('Critical security finding')
