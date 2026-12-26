@@ -101,6 +101,12 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 - The largest holders can include exchanges and staking contracts, because no source names them all. Grok can label them if a page names the address (`holderLabels`); the others still count, and `unexplainedHolders` lists them.
 - GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.
 
+## Finding wrong data
+
+- **After every refresh** `dataCheck.ts` compares the figures and stores its result in `moonshotChecks/latest`. The list in the app shows it, and Grok gets the coins as `dataWarnings`. It reports fees that DefiLlama lists but the coin does not have, fees that differ by more than a factor of 2, scores that jump by 20 points or more (visible for 3 days), a source without new figures for half of the coins, and failed refreshes.
+- **Real answers:** `functions/moonshot.recorded.test.js` rates 12 difficult coins from recorded answers of the sources. When a new kind of mistake appears, add the coin with `functions/scripts/record-sources.mjs`.
+- **Memory:** `functions/memory.test.js` reads lists that are 20 % larger than those of DefiLlama and fails before a function would run out of memory. Update the sizes in it when the lists grow.
+
 ## Who can do what
 
 |                        | Grok | ChatGPT, for you | Account with role `admin` | Other accounts |
@@ -121,6 +127,7 @@ New accounts cannot be created in production, because sign-up is disabled in Fir
 | `moonshotCoins`        | One document per token: research, facts, score, figures, mark, newest note |
 | `moonshotNotes`        | Every version of every note                                                |
 | `moonshotScoreHistory` | Score, values and price per coin and day; only the server reads it         |
+| `moonshotChecks`       | `latest`: contradictions found after the last refresh                      |
 | `moonshotSearches`     | Report, rejected and open candidates of each search                        |
 
 Types: `functions/src/domain/moonshot/model.ts`. Clients read through the security rules; only the server writes.

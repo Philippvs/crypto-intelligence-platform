@@ -179,6 +179,19 @@ export async function seedMoonshotDemo(store) {
     }
     if (mark !== undefined) await markCoin(ctx, { coinId: coin.id, mark })
   }
+  await store.saveDataCheck({
+    checkedAt: hoursAgo(1).toISOString(),
+    coins: COINS.length,
+    warnings: [
+      {
+        code: 'USAGE_NOT_FOUND',
+        coinId: ids.QUIET,
+        coinName: 'Quietmail',
+        detail: 'DefiLlama shows 25,000 USD fees in 30 days, but the coin has none.',
+        firstSeenAt: hoursAgo(7).toISOString(),
+      },
+    ],
+  })
   await finishSearch(
     { store, now: () => hoursAgo(5) },
     {

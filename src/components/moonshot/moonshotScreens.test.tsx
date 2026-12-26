@@ -6,6 +6,7 @@ import { coinFixture } from '../../data/moonshotCoin.fixture'
 import {
   moonshotCoinSchema,
   moonshotSearchSchema,
+  type DataCheck,
   type MoonshotCoin,
 } from '../../data/moonshotSchemas'
 import { CoinCheckPanel } from './CoinCheckPanel'
@@ -13,6 +14,7 @@ import { CoinFiguresPanel } from './CoinFiguresPanel'
 import { CoinNotePanel } from './CoinNotePanel'
 import { CoinResearch } from './CoinResearch'
 import { CoinTable } from './CoinTable'
+import { DataCheckNote } from './DataCheckNote'
 import { LastSearch } from './LastSearch'
 import { formatUsd } from './moonshotLabels'
 
@@ -91,6 +93,29 @@ describe('CoinTable', () => {
   it('offers no buttons without the role admin', () => {
     expect(table(coinFixture())).toContain('Hide Acme Proofs')
     expect(table(coinFixture(), false)).not.toContain('Hide Acme Proofs')
+  })
+})
+
+describe('DataCheckNote', () => {
+  const checkedAt = figures.market.asOf
+  const note = (warnings: DataCheck['warnings']) =>
+    renderToStaticMarkup(
+      <DataCheckNote check={{ checkedAt, coins: 24, warnings }} onCoinOpen={nothing} />,
+    )
+
+  it('says when everything fits together', () => {
+    expect(note([])).toContain('24 coins, nothing unusual')
+  })
+
+  it('names coins and sources with a problem', () => {
+    const html = note([
+      { coinId: 'coin_1', coinName: 'Unitas', detail: 'Fees are missing.', firstSeenAt: checkedAt },
+      { coinId: null, coinName: null, detail: 'GoPlus is silent.', firstSeenAt: checkedAt },
+    ])
+    for (const text of ['Data check: 2 points to look at', 'Unitas', 'Fees are missing.']) {
+      expect(html).toContain(text)
+    }
+    expect(html).toContain('GoPlus is silent.')
   })
 })
 

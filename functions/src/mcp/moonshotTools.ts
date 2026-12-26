@@ -65,7 +65,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.listCoins, {
     title: 'List Moonshot coins',
     description:
-      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). openCandidates are tokens that earlier searches left without a decision: check them first. stage VALIDATED means checked well enough; WATCHLIST means interesting, but openPoints names what is missing, contradicts itself or speaks against it. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
+      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). openCandidates are tokens that earlier searches left without a decision: check them first. dataWarnings names coins whose figures contradict a source: check them again too. stage VALIDATED means checked well enough; WATCHLIST means interesting, but openPoints names what is missing, contradicts itself or speaks against it. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
     schema: inputs.noInputSchema,
     writes: false,
     run: () => listCoinsForGrok(ctx),

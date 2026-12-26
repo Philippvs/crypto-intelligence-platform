@@ -8,7 +8,7 @@ import test, { after, before, beforeEach } from 'node:test'
 import { deleteApp, initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 
-import { markCoin, saveNote } from './lib/domain/moonshot/coins.js'
+import { markCoin, refreshAllCoins, saveNote } from './lib/domain/moonshot/coins.js'
 import { requireAdmin } from './lib/domain/moonshot/context.js'
 import { createFirestoreMoonshotStore } from './lib/domain/moonshot/store.js'
 import { MOONSHOT_TOOLS as TOOL } from './lib/mcp/constants.js'
@@ -27,6 +27,18 @@ const HOST = process.env.FIRESTORE_EMULATOR_HOST
 const PROJECT = process.env.GCLOUD_PROJECT
 assert.ok(HOST && PROJECT, 'Run this file with `pnpm test:emulator`')
 const DOCUMENTS = `projects/${PROJECT}/databases/(default)/documents`
+
+/** The emulator accepts unsigned tokens. */
+function tokenOf(userId) {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  return `${encode({ alg: 'none' })}.${encode({
+    sub: userId,
+    aud: PROJECT,
+    iss: `https://securetoken.google.com/${PROJECT}`,
+    iat: 0,
+    exp: 4_000_000_000,
+  })}.`
+}
 
 let app
 let ctx
@@ -70,6 +82,18 @@ test('coin, note and search are stored in Firestore', async () => {
   )
 })
 
+test('the check of the data is stored and only readable after sign-in', async () => {
+  assert.equal(await ctx.store.getDataCheck(), null)
+  await mcp.call(TOOL.saveCoin, coinInput())
+  await refreshAllCoins(ctx)
+  assert.equal((await ctx.store.getDataCheck()).coins, 1)
+  const url = `http://${HOST}/v1/${DOCUMENTS}/moonshotChecks/latest`
+  const headers = { Authorization: `Bearer ${tokenOf(ADMIN)}` }
+  assert.equal((await fetch(url)).status, 403)
+  assert.equal((await fetch(url, { headers })).status, 200)
+  assert.equal((await fetch(url, { method: 'DELETE', headers })).status, 403)
+})
+
 test('two calls at the same time cannot list one project twice', async () => {
   const links = coinInput().links
   await Promise.allSettled([
@@ -95,17 +119,8 @@ test('only the role admin may change something', async () => {
 
 test('the security rules allow reading after sign-in and never writing', async () => {
   const { coin } = await mcp.call(TOOL.saveCoin, coinInput())
-  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  // The emulator accepts unsigned tokens.
-  const token = `${encode({ alg: 'none' })}.${encode({
-    sub: ADMIN,
-    aud: PROJECT,
-    iss: `https://securetoken.google.com/${PROJECT}`,
-    iat: 0,
-    exp: 4_000_000_000,
-  })}.`
   const url = `http://${HOST}/v1/${DOCUMENTS}/moonshotCoins/${coin.id}`
-  const headers = { Authorization: `Bearer ${token}` }
+  const headers = { Authorization: `Bearer ${tokenOf(ADMIN)}` }
   assert.equal((await fetch(url)).status, 403)
   assert.equal((await fetch(url, { headers })).status, 200)
   const body = JSON.stringify({ fields: { mark: { stringValue: 'FAVORITE' } } })

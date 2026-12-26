@@ -19,6 +19,7 @@ export function createMemoryStore(roles = { [ADMIN]: 'admin', [VISITOR]: 'user' 
   const notes = new Map()
   const searches = new Map()
   const scores = new Map()
+  let dataCheck = null
   let queue = Promise.resolve()
   return {
     /** Only for tests: the stored history. */
@@ -55,6 +56,12 @@ export function createMemoryStore(roles = { [ADMIN]: 'admin', [VISITOR]: 'user' 
         .filter((note) => note.coinId === coinId)
         .sort((a, b) => b.version - a.version)
         .map(clone)
+    },
+    async getDataCheck() {
+      return clone(dataCheck)
+    },
+    async saveDataCheck(check) {
+      dataCheck = clone(check)
     },
     async saveSearch(search) {
       searches.set(search.id, clone(search))
@@ -108,6 +115,10 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
       },
     },
     defiLlama: {
+      feeTotals: [],
+      async listFeeTotals() {
+        return this.feeTotals
+      },
       async getProtocol({ contractAddress, name }) {
         const token =
           name === undefined

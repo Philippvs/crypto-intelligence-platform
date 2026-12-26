@@ -110,6 +110,10 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if false;
     }
+    match /moonshotChecks/{checkId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
     match /moonshotSearches/{searchId} {
       allow read: if isSignedIn();
       allow write: if false;

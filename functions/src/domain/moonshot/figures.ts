@@ -22,7 +22,7 @@ import type {
 export type FigureSources = {
   dexScreener: Pick<DexScreenerService, 'getTokenMarket'>
   goPlus: Pick<GoPlusService, 'checkToken'>
-  defiLlama: Pick<DefiLlamaService, 'getProtocol'>
+  defiLlama: Pick<DefiLlamaService, 'getProtocol' | 'listFeeTotals'>
   coinMarketCap: Pick<CoinMarketCapService, 'getMarket'>
   geckoTerminal: Pick<GeckoTerminalService, 'getTokenTrading'>
   gitHub: Pick<GitHubService, 'getActivity'>

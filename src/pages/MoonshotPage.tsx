@@ -2,6 +2,7 @@ import type * as React from 'react'
 import { Alert, Box, MenuItem, Tab, Tabs, TextField, Typography } from '@mui/material'
 
 import { CoinTable } from '../components/moonshot/CoinTable'
+import { DataCheckNote } from '../components/moonshot/DataCheckNote'
 import { LastSearch } from '../components/moonshot/LastSearch'
 import { MoonshotFrame } from '../components/moonshot/MoonshotFrame'
 import { DeskTitle } from '../components/setups/setups.styles'
@@ -61,6 +62,7 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
   const change = useChangeMoonshotCoin()
   const coins = overview.data?.coins ?? []
   const visible = selectCoins(coins, list, order)
+  const dataCheck = overview.data?.dataCheck ?? null
   const unreadable = overview.data?.unreadable ?? 0
 
   return (
@@ -75,6 +77,7 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
           Moonshot Lab
         </DeskTitle>
         <LastSearch search={overview.data?.lastSearch ?? null} />
+        {dataCheck === null ? null : <DataCheckNote check={dataCheck} onCoinOpen={onCoinOpen} />}
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between' }}>
         <Tabs

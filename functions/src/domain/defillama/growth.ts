@@ -37,6 +37,12 @@ export type GrowingProject = {
   /** Market cap divided by yearly fees. */
   feeMultiple: number | null
 }
+/** Fees of one project over all its versions, without double counting. */
+export type FeeTotal = Pick<
+  GrowingProject,
+  'name' | 'symbol' | 'url' | 'chain' | 'contractAddress' | 'fees30dUsd'
+>
+type ProjectFees = Omit<GrowingProject, 'growthPercent' | 'feeMultiple'> & { hasToken: boolean }
 export type Growth = {
   projects: GrowingProject[]
   /** Before `limit`. */
@@ -71,53 +77,33 @@ function splitAddress(raw: string | null): Pick<GrowingProject, 'chain' | 'contr
   return { chain: isEvm ? DEFAULT_CHAIN : null, contractAddress: raw.trim() }
 }
 
-/** Small projects with a token whose users pay clearly more than a month ago. */
-export function findGrowing(
+/** All projects with fees, their versions added up. */
+export function addUpFees(
   fees: readonly LlamaFees[],
   protocols: readonly LlamaProtocol[],
   parents: readonly LlamaParent[],
-  input: GrowthInput,
-): Growth {
-  const { minFees30dUsd, minGrowthPercent, maxMarketCapUsd, limit } = { ...DEFAULTS, ...input }
+): ProjectFees[] {
   const groupOf = (entry: { parentProtocol?: string | null; slug: string }): string =>
     entry.parentProtocol ?? entry.slug
   const versions = groupBy(protocols, groupOf)
   const byId = new Map(protocols.map((protocol) => [protocol.id, protocol]))
   const parentById = new Map(parents.map((parent) => [parent.id, parent]))
-  const found: GrowingProject[] = []
-  let withoutToken = 0
-
   const projects = groupBy(
     fees.filter(({ protocolType }) => protocolType !== 'chain'),
     groupOf,
   )
-  for (const [key, all] of projects) {
+  return [...projects].map(([key, all]) => {
     const single = all.filter(({ doublecounted }) => doublecounted !== true)
     const entries = single.length > 0 ? single : all
-    const month = sum(entries.map(({ total30d }) => total30d))
-    const before = sum(entries.map(({ total60dto30d }) => total60dto30d))
-    const week = sum(entries.map(({ total7d }) => total7d))
-    const isNew = before < MIN_FEES_BEFORE_USD
-    if (month < minFees30dUsd || week > month) continue
-    if (!isNew && month < before * (1 + minGrowthPercent / 100)) continue
-    if (week / 7 < (month / 30) * MIN_WEEK_SHARE) continue
-
     const parent = parentById.get(key)
     const listed =
       versions.get(key) ?? entries.flatMap((entry) => byId.get(entry.defillamaId) ?? [])
     const sources = [...(parent === undefined ? [] : [parent]), ...listed]
-    const marketCapUsd = firstOf(sources.map(({ mcap }) => mcap || null))
-    if (marketCapUsd !== null && marketCapUsd > maxMarketCapUsd) continue
     const address = firstOf(sources.map((source) => source.address))
-    if (address === null && firstOf(sources.map(({ gecko_id }) => gecko_id)) === null) {
-      withoutToken += 1
-      continue
-    }
-
     const slug = key.startsWith(PARENT_PREFIX) ? key.slice(PARENT_PREFIX.length) : key
     const tvls = listed.flatMap(({ tvl }) => (typeof tvl === 'number' ? [tvl] : []))
     const symbol = firstOf(sources.map((source) => source.symbol))
-    found.push({
+    return {
       name: firstOf(sources.map(({ name }) => name)) ?? slug,
       slug,
       url: `https://defillama.com/protocol/${encodeURIComponent(slug)}`,
@@ -126,12 +112,35 @@ export function findGrowing(
       ...splitAddress(address),
       category: firstOf(entries.map(({ category }) => category)),
       chains: [...new Set(listed.flatMap(({ chains }) => chains ?? []))],
-      marketCapUsd,
+      marketCapUsd: firstOf(sources.map(({ mcap }) => mcap || null)),
       tvlUsd: tvls.length === 0 ? null : sum(tvls),
-      fees7dUsd: week,
-      fees30dUsd: month,
-      feesMonthBeforeUsd: before,
+      fees7dUsd: sum(entries.map(({ total7d }) => total7d)),
+      fees30dUsd: sum(entries.map(({ total30d }) => total30d)),
+      feesMonthBeforeUsd: sum(entries.map(({ total60dto30d }) => total60dto30d)),
       averageMonth1yUsd: sum(entries.map(({ monthlyAverage1y }) => monthlyAverage1y)) || null,
+      hasToken: address !== null || firstOf(sources.map(({ gecko_id }) => gecko_id)) !== null,
+    }
+  })
+}
+
+/** Small projects with a token whose users pay clearly more than a month ago. */
+export function findGrowing(projects: readonly ProjectFees[], input: GrowthInput): Growth {
+  const { minFees30dUsd, minGrowthPercent, maxMarketCapUsd, limit } = { ...DEFAULTS, ...input }
+  const found: GrowingProject[] = []
+  let withoutToken = 0
+  for (const { hasToken, ...project } of projects) {
+    const { fees7dUsd: week, fees30dUsd: month, feesMonthBeforeUsd: before, marketCapUsd } = project
+    const isNew = before < MIN_FEES_BEFORE_USD
+    if (month < minFees30dUsd || week > month) continue
+    if (!isNew && month < before * (1 + minGrowthPercent / 100)) continue
+    if (week / 7 < (month / 30) * MIN_WEEK_SHARE) continue
+    if (marketCapUsd !== null && marketCapUsd > maxMarketCapUsd) continue
+    if (!hasToken) {
+      withoutToken += 1
+      continue
+    }
+    found.push({
+      ...project,
       growthPercent: isNew ? null : Number(((month / before - 1) * 100).toFixed(1)),
       feeMultiple:
         marketCapUsd === null ? null : Number((marketCapUsd / ((month / 30) * 365)).toFixed(2)),

@@ -182,6 +182,23 @@ export type CoinFigures = {
   problems: string[]
 }
 
+export type DataWarning = {
+  code:
+    | 'USAGE_NOT_FOUND'
+    | 'FEES_DIFFER'
+    | 'SCORE_JUMP'
+    | 'SOURCE_SILENT'
+    | 'REFRESH_FAILED'
+    | 'CHECK_INCOMPLETE'
+  /** Null when the warning is about a source. */
+  coinId: string | null
+  coinName: string | null
+  detail: string
+  firstSeenAt: string
+}
+/** Result of `dataCheck.ts` after the last refresh of all coins. */
+export type DataCheck = { checkedAt: string; coins: number; warnings: DataWarning[] }
+
 export type NoteAuthor = 'app' | 'chatgpt'
 export type CoinNote = { version: number; text: string; author: NoteAuthor; savedAt: string }
 

@@ -1,7 +1,7 @@
 import { getFirestore } from 'firebase-admin/firestore'
 
 import { stripUndefinedDeep } from '../analyses/repository'
-import type { MoonshotCoin, MoonshotSearch, StoredNote, StoredScore } from './model'
+import type { DataCheck, MoonshotCoin, MoonshotSearch, StoredNote, StoredScore } from './model'
 
 export type CoinChange<Result> = {
   coin?: MoonshotCoin
@@ -30,6 +30,10 @@ export type MoonshotStore = {
   saveSearch: (search: MoonshotSearch) => Promise<void>
   /** Newest first. */
   listSearches: (limit: number) => Promise<MoonshotSearch[]>
+  /** Null before the first refresh of all coins. */
+  getDataCheck: () => Promise<DataCheck | null>
+  /** Replaces the last one. */
+  saveDataCheck: (check: DataCheck) => Promise<void>
 }
 
 export function createFirestoreMoonshotStore(): MoonshotStore {
@@ -38,6 +42,7 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
   const notes = db.collection('moonshotNotes')
   const scores = db.collection('moonshotScoreHistory')
   const searches = db.collection('moonshotSearches')
+  const lastCheck = db.collection('moonshotChecks').doc('latest')
 
   return {
     async getUserRole(userId) {
@@ -84,6 +89,13 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
     async listSearches(limit) {
       const snapshot = await searches.orderBy('finishedAt', 'desc').limit(limit).get()
       return snapshot.docs.map((doc) => doc.data() as MoonshotSearch)
+    },
+    async getDataCheck() {
+      const snapshot = await lastCheck.get()
+      return snapshot.exists ? (snapshot.data() as DataCheck) : null
+    },
+    async saveDataCheck(check) {
+      await lastCheck.set(stripUndefinedDeep(check))
     },
   }
 }

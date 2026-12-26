@@ -184,3 +184,18 @@ export const moonshotSearchSchema = v.object({
   openCandidates: v.optional(v.array(v.object({ ...tokenFields, reason: text })), []),
 })
 export type MoonshotSearch = v.InferOutput<typeof moonshotSearchSchema>
+
+/** Codes are left out, because the text says everything. */
+export const dataCheckSchema = v.object({
+  checkedAt: text,
+  coins: v.number(),
+  warnings: v.array(
+    v.object({
+      coinId: v.nullable(text),
+      coinName: v.nullable(text),
+      detail: text,
+      firstSeenAt: text,
+    }),
+  ),
+})
+export type DataCheck = v.InferOutput<typeof dataCheckSchema>

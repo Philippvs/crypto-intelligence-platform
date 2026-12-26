@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.7.1-growth`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.8.0-checks`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -35,6 +35,7 @@ Call list_moonshot_coins.
 - mark HIDDEN: the user does not want this coin. Never save it again.
 - stage VALIDATED: checked well enough. stage WATCHLIST: interesting, and openPoints names what is missing. isDue true: check it again today, see step 5.
 - openCandidates: earlier searches left them without a decision. Check them first in step 3.
+- dataWarnings: the server found a contradiction in the figures of these coins. Check each one again like a due coin in step 5. If the address on DefiLlama belongs to the project according to its official site, put it into otherAddresses.
 - rejectedTokens: skip these chains and addresses. The server removes them from the list when it is time for a new check.
 
 STEP 2: SEARCH

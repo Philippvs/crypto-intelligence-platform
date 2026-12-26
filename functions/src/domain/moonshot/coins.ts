@@ -2,6 +2,7 @@ import type { z } from 'zod'
 
 import { normalizeChain, normalizeContractAddress } from './chains'
 import type { MoonshotContext } from './context'
+import { findWarnings } from './dataCheck'
 import { MoonshotError } from './errors'
 import { loadFigures } from './figures'
 import { coinIdOf, contentId, identityKeyOfUrl, normalizeUrl } from './identity'
@@ -159,9 +160,10 @@ function openCandidatesOf(
 
 /** Short form for an agent that has to know what is already there. */
 export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
-  const [coins, searches] = await Promise.all([
+  const [coins, searches, dataCheck] = await Promise.all([
     ctx.store.listCoins(),
     ctx.store.listSearches(SEARCHES_WITH_REJECTIONS),
+    ctx.store.getDataCheck(),
   ])
   const now = ctx.now()
   return {
@@ -185,6 +187,9 @@ export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
         isCapped: coin.score.isCapped,
         reviewedAt: coin.reviewedAt,
       })),
+    dataWarnings: (dataCheck?.warnings ?? []).flatMap(({ coinId, detail }) =>
+      coinId === null ? [] : [{ coinId, detail }],
+    ),
     openCandidates: openCandidatesOf(searches, coins, now),
     rejectedTokens: activeRejections(searches, now),
     lastSearches: searches
@@ -387,23 +392,54 @@ export async function refreshCoin(ctx: MoonshotContext, coinId: string): Promise
  * One coin that fails must not stop the others. `pauseMs` between two coins keeps the refresh
  * within the limit of GeckoTerminal.
  */
+/** A failure here must not look like a failed refresh. */
+async function checkData(
+  ctx: MoonshotContext,
+  result: Pick<Parameters<typeof findWarnings>[0], 'before' | 'after' | 'failedIds' | 'startedAt'>,
+): Promise<void> {
+  try {
+    const [feeTotals, previous] = await Promise.all([
+      ctx.sources.defiLlama.listFeeTotals().catch(() => null),
+      ctx.store.getDataCheck(),
+    ])
+    const now = ctx.now()
+    const warnings = findWarnings({ ...result, feeTotals, previous, now })
+    await ctx.store.saveDataCheck({
+      checkedAt: now.toISOString(),
+      coins: result.after.length,
+      warnings,
+    })
+    for (const { code, coinName, detail } of warnings) {
+      console.warn(`[moonshot] ${code} ${coinName ?? ''}: ${detail}`)
+    }
+  } catch (error) {
+    console.error(
+      '[moonshot] the check of the data failed',
+      error instanceof Error ? error.message : 'unknown',
+    )
+  }
+}
+
 export async function refreshAllCoins(
   ctx: MoonshotContext,
   pauseMs = 0,
 ): Promise<{ refreshed: number; failed: number }> {
   const coins = (await ctx.store.listCoins()).filter((coin) => coin.mark !== 'HIDDEN')
-  let failed = 0
+  const startedAt = ctx.now()
+  const after: MoonshotCoin[] = []
+  const failedIds: string[] = []
   for (const [index, coin] of coins.entries()) {
     if (index > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
     try {
-      await refreshCoin(ctx, coin.id)
+      after.push(await refreshCoin(ctx, coin.id))
     } catch (error) {
-      failed += 1
+      failedIds.push(coin.id)
       console.error(
         `[moonshot] refresh of ${coin.id} failed`,
         error instanceof Error ? error.message : 'unknown',
       )
     }
   }
-  return { refreshed: coins.length - failed, failed }
+  await checkData(ctx, { before: coins, after, failedIds, startedAt })
+  return { refreshed: after.length, failed: failedIds.length }
 }

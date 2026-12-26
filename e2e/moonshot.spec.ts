@@ -130,6 +130,15 @@ test.describe('moonshot lab @smoke', () => {
     await expect(note.getByText('Older versions (1)')).toBeVisible()
   })
 
+  test('the data check leads to the coin', async ({ page }) => {
+    await signInAsDemo(page)
+    await page.goto('/moonshot')
+    await page.getByText('Data check: 1 point to look at').click()
+    const details = page.getByRole('group').filter({ hasText: '25,000 USD fees' })
+    await details.getByRole('button', { name: 'Quietmail' }).click()
+    await expect(page).toHaveURL(new RegExp(`/moonshot/coins/${ids.QUIET}$`))
+  })
+
   test('the quick check says what is good and what is not', async ({ page }) => {
     await signInAsDemo(page)
     await page.goto(`/moonshot/coins/${ids.GRID}`)

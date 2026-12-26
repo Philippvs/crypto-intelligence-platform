@@ -5,7 +5,8 @@ import type {
   LlamaProtocol,
   LlamaSummary,
 } from './client'
-import { findGrowing, type Growth, type GrowthInput } from './growth'
+import { comparableAddress } from './address'
+import { addUpFees, findGrowing, type FeeTotal, type Growth, type GrowthInput } from './growth'
 
 const PARENT_PREFIX = 'parent#'
 const METRICS: readonly LlamaMetric[] = ['fees', 'revenue', 'holdersRevenue', 'dexVolume']
@@ -71,6 +72,8 @@ export type GrowthResult = Growth & {
 export type DefiLlamaService = {
   getProtocol: (input: DefiProtocolInput) => Promise<DefiProtocolResult>
   listGrowing: (input: GrowthInput) => Promise<GrowthResult>
+  /** Another way to the same figures as `getProtocol`, to check them. */
+  listFeeTotals: () => Promise<FeeTotal[]>
 }
 
 function tvlOf(project: Project): number | null {
@@ -104,15 +107,6 @@ function groupProjects(protocols: readonly LlamaProtocol[]): Project[] {
   }
   for (const { versions } of projects.values()) versions.sort((a, b) => (b.tvl ?? 0) - (a.tvl ?? 0))
   return [...projects.values()].sort((a, b) => (tvlOf(b) ?? 0) - (tvlOf(a) ?? 0))
-}
-
-/**
- * Drops a chain prefix like `base:` but keeps Move types like `0x1::coin::Coin`. Starknet addresses
- * come with and without leading zeros.
- */
-function comparableAddress(raw: string): string {
-  const address = raw.trim().replace(/^[\w-]+:(?!:)/, '')
-  return /^0x/i.test(address) ? address.toLowerCase().replace(/^0x0+/, '0x') : address
 }
 
 function comparableName(raw: string): string {
@@ -190,6 +184,20 @@ function toMetric(summary: LlamaSummary | null): DefiMetric | null {
 }
 
 export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiLlamaService {
+  async function loadProjectFees() {
+    // One after the other, because reading all of these lists at once needs a lot of memory.
+    const fees = await deps.client.listFees()
+    const { protocols, loadedAt } = await deps.client.listProtocols()
+    const failedSources: string[] = []
+    let parents: LlamaParent[] = []
+    try {
+      parents = await deps.client.listParents()
+    } catch {
+      failedSources.push('The list of project groups, so some market caps and addresses miss.')
+    }
+    return { projects: addUpFees(fees, protocols, parents), loadedAt, failedSources }
+  }
+
   /** Some groups have no figures of their own, only their versions do. */
   async function loadSummary(
     metric: LlamaMetric,
@@ -245,22 +253,20 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
 
   return {
     async listGrowing(input) {
-      // One after the other, because reading all of these lists at once needs a lot of memory.
-      const fees = await deps.client.listFees()
-      const { protocols, loadedAt } = await deps.client.listProtocols()
-      const failedSources: string[] = []
-      let parents: LlamaParent[] = []
-      try {
-        parents = await deps.client.listParents()
-      } catch {
-        failedSources.push('The list of project groups, so some market caps and addresses miss.')
-      }
+      const { projects, loadedAt, failedSources } = await loadProjectFees()
       return {
         source: 'DefiLlama',
         asOf: loadedAt.toISOString(),
-        ...findGrowing(fees, protocols, parents, input),
+        ...findGrowing(projects, input),
         failedSources,
       }
+    },
+
+    async listFeeTotals() {
+      const { projects } = await loadProjectFees()
+      return projects.map(({ name, symbol, url, chain, contractAddress, fees30dUsd }) => {
+        return { name, symbol, url, chain, contractAddress, fees30dUsd }
+      })
     },
 
     async getProtocol(input) {

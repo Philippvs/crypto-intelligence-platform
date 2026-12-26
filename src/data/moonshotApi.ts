@@ -4,11 +4,13 @@ import * as v from 'valibot'
 
 import { firebaseFunctions, firestore } from '../firebase'
 import {
+  dataCheckSchema,
   moonshotCoinSchema,
   moonshotSearchSchema,
   storedNoteSchema,
   type CoinMark,
   type CoinNote,
+  type DataCheck,
   type MoonshotCoin,
   type MoonshotSearch,
 } from './moonshotSchemas'
@@ -18,25 +20,30 @@ export type MoonshotOverview = {
   coins: MoonshotCoin[]
   /** Null before the first search. */
   lastSearch: MoonshotSearch | null
+  /** Null before the first refresh of all coins. */
+  dataCheck: DataCheck | null
   /** Stored coins that do not match the expected format. */
   unreadable: number
 }
 
 export async function getMoonshotOverview(): Promise<MoonshotOverview> {
-  const [coins, searches] = await Promise.all([
+  const [coins, searches, check] = await Promise.all([
     getDocs(collection(firestore, 'moonshotCoins')),
     getDocs(
       query(collection(firestore, 'moonshotSearches'), orderBy('finishedAt', 'desc'), limit(1)),
     ),
+    getDoc(doc(firestore, 'moonshotChecks', 'latest')),
   ])
   const readable = coins.docs.flatMap((row) => {
     const parsed = v.safeParse(moonshotCoinSchema, row.data())
     return parsed.success ? [parsed.output] : []
   })
   const search = v.safeParse(moonshotSearchSchema, searches.docs.at(0)?.data())
+  const dataCheck = v.safeParse(dataCheckSchema, check.data())
   return {
     coins: readable,
     lastSearch: search.success ? search.output : null,
+    dataCheck: dataCheck.success ? dataCheck.output : null,
     unreadable: coins.size - readable.length,
   }
 }
