@@ -2,6 +2,8 @@ import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
 import { createCoinMarketCapClient } from '../domain/coinmarketcap/client'
 import { createCoinMarketCapService } from '../domain/coinmarketcap/service'
+import { createGeckoTerminalClient } from '../domain/geckoterminal/client'
+import { createGeckoTerminalService } from '../domain/geckoterminal/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
 import { createResilientFetch } from '../domain/market/resilientFetch'
@@ -83,6 +85,7 @@ export function createMcpServerDeps(
     defiLlamaService: onchainSources.defiLlama,
     goPlusService: onchainSources.goPlus,
     dexScreenerService: onchainSources.dexScreener,
+    geckoTerminalService: createGeckoTerminalService({ client: createGeckoTerminalClient() }),
     coinMarketCapService: createCoinMarketCapService({
       client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
     }),

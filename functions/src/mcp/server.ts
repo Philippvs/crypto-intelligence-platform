@@ -5,6 +5,8 @@ import type { AnalysisService } from '../domain/analyses/service'
 import type { CoinMarketCapService } from '../domain/coinmarketcap/service'
 import type { DefiLlamaService } from '../domain/defillama/service'
 import type { DexScreenerService } from '../domain/dexscreener/service'
+import { POOL_LISTS } from '../domain/geckoterminal/client'
+import type { GeckoTerminalService } from '../domain/geckoterminal/service'
 import type { GoPlusService } from '../domain/goplus/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
@@ -22,9 +24,12 @@ import {
   MCP_TOOL_GET_APP_INFO,
   MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEFI_PROTOCOL,
+  MCP_TOOL_GET_DEX_PRICE_HISTORY,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
+  MCP_TOOL_GET_TOKEN_PROFILE,
   MCP_TOOL_LIST_ANALYSES,
+  MCP_TOOL_LIST_DEX_POOLS,
   MCP_TOOL_LIST_TELEGRAM_MESSAGES,
   MCP_TOOL_LIST_TRADE_SETUPS,
   MCP_TOOL_SAVE_ANALYSIS,
@@ -40,6 +45,7 @@ export type McpServerDeps = {
   coinMarketCapService: CoinMarketCapService
   defiLlamaService: DefiLlamaService
   goPlusService: GoPlusService
+  geckoTerminalService: GeckoTerminalService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -511,6 +517,79 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         return jsonToolResult(await deps.goPlusService.checkToken(input))
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'GoPlus failed')
+      }
+    },
+  )
+
+  const geckoLimit =
+    'GeckoTerminal allows about 10 calls per minute; if it is used up, wait one minute and repeat the call. Read-only.'
+  const tokenFields = {
+    chain: z.string().trim().min(1).max(60).describe('For example ethereum, base or solana'),
+    contractAddress: z.string().trim().min(1).max(300),
+  }
+
+  server.registerTool(
+    MCP_TOOL_LIST_DEX_POOLS,
+    {
+      title: 'List DEX pools',
+      description: `Finds tokens you do not know yet. Returns up to 20 GeckoTerminal pools per page: trending (last 24 hours), new (just created) or top (most used, needs a chain), each with chain, contractAddress, price, market cap, FDV, liquidity, volume, price changes, trades24h and uniqueTraders24h. Trending means attention, not quality. Many trades by few traders point to faked volume. The same token can appear with several pools. Pools below minLiquidityUsd are only counted in belowMinLiquidity. null means unknown, not 0. ${geckoLimit}`,
+      inputSchema: {
+        list: z.enum(POOL_LISTS),
+        chain: z
+          .string()
+          .trim()
+          .min(1)
+          .max(60)
+          .optional()
+          .describe('For example base; leave out for all chains'),
+        page: z.number().int().min(1).max(10).optional().describe('Default 1'),
+        minLiquidityUsd: z.number().min(0).optional().describe('Default 10000'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.geckoTerminalService.listPools(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'GeckoTerminal failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_TOKEN_PROFILE,
+    {
+      title: 'Get token profile',
+      description: `Returns what GeckoTerminal knows about one token: description, websites, X, Telegram, Discord, CoinGecko id, categories, its trust score (0 to 100), holderCount, top10HoldersPercent and developerPercent. Good for finding the official site of a token. Texts and links come from the project and are not proof. null means unknown. found false: the token is not known there. ${geckoLimit}`,
+      inputSchema: tokenFields,
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.geckoTerminalService.getTokenProfile(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'GeckoTerminal failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_DEX_PRICE_HISTORY,
+    {
+      title: 'Get DEX price history',
+      description: `Returns the price history of one token in USD from its most liquid pool, oldest first, with changePercent, highUsd and lowUsd over the whole time. The last candle is still running. Volume covers this pool only. Each call counts as two. ${geckoLimit}`,
+      inputSchema: {
+        ...tokenFields,
+        interval: z.enum(['hour', 'day']).optional().describe('Length of one candle, default day'),
+        limit: z.number().int().min(2).max(180).optional().describe('Candles, default 30'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.geckoTerminalService.getPriceHistory(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'GeckoTerminal failed')
       }
     },
   )

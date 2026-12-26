@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.0.0-moonshot`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.1.0-geckoterminal`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -34,6 +34,7 @@ Call list_moonshot_coins.
 STEP 2: SEARCH
 Look for projects that make real money or have real users, but are still small. Use several ways:
 - DefiLlama: projects whose fees, revenue or TVL grow while their valuation is low. This finds the best candidates.
+- list_dex_pools: list trending once each for Base, BSC, Ethereum and Solana, then list new without a chain. Trending means attention, not quality. Many trades by few uniqueTraders24h point to faked volume.
 - Your web and X search: new launches with a working product, funding news, developers and users talking about a product.
 - search_dex_tokens: finds chain and address of a token by its name.
 Prefer coins on Base, BSC, Ethereum and Solana. Other chains are fine if the coin is clearly better.
@@ -43,6 +44,8 @@ Copy the contract address from the official site or a block explorer. Many token
 - get_dex_token_market: trades today, normally with at least 50,000 USD liquidity and a market cap below 100 million USD.
 - check_token_security: a critical finding that the official documentation does not explain means no. No finding does not mean safe: look at holderCount, topHolders and creatorPercent. unknownChecks did not pass.
 - get_defi_protocol: TVL, fees and revenue. Not listed there is normal for young projects; then look for usage elsewhere.
+- get_token_profile: links to the official site, trust score and holders.
+- get_dex_price_history: only for coins you want to save. A price that already rose many times leaves less room to grow; a steady fall needs a reason.
 - get_cmc_market: circulating supply and total volume. Call it once per coin.
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Save a coin only if it has a working product, real usage, and a valuation that leaves room to grow. Everything else goes into rejected.
@@ -73,6 +76,7 @@ Call it also when you found nothing.
 IF A TOOL FAILS
 - INTERNAL or a timeout: repeat exactly the same call, at most 3 times. Repeating never creates duplicates.
 - VALIDATION: correct the named field once.
+- GeckoTerminal says that its limit is used up: go on with other work and repeat the call after one minute. It serves list_dex_pools, get_token_profile and get_dex_price_history.
 - One failing coin must not stop the others.
 
 Answer the user in German, short and in simple words: new coins with score and biggest risk, changed coins, and what you rejected most often and why.

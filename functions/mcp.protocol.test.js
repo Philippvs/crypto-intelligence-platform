@@ -15,6 +15,9 @@ import {
   MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEFI_PROTOCOL,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
+  MCP_TOOL_GET_DEX_PRICE_HISTORY,
+  MCP_TOOL_GET_TOKEN_PROFILE,
+  MCP_TOOL_LIST_DEX_POOLS,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
   MCP_TOOL_LIST_TELEGRAM_MESSAGES,
@@ -44,6 +47,17 @@ function createTestDeps() {
       async getMarket(input) {
         if (input.symbol === undefined) throw new Error('Give exactly one')
         return { found: true, input }
+      },
+    },
+    geckoTerminalService: {
+      async listPools(input) {
+        return { pools: [], input }
+      },
+      async getTokenProfile(input) {
+        return { found: false, input }
+      },
+      async getPriceHistory() {
+        throw new Error('Wait one minute, then repeat this call.')
       },
     },
     dexScreenerService: {
@@ -207,6 +221,9 @@ test('tools/list returns all tools', async () => {
         MCP_TOOL_GET_DEFI_PROTOCOL,
         MCP_TOOL_GET_DEX_TOKEN_MARKET,
         MCP_TOOL_GET_SPOT_PRICE,
+        MCP_TOOL_LIST_DEX_POOLS,
+        MCP_TOOL_GET_TOKEN_PROFILE,
+        MCP_TOOL_GET_DEX_PRICE_HISTORY,
         MCP_TOOL_SEARCH_DEX_TOKENS,
         MCP_TOOL_LIST_ANALYSES,
         MCP_TOOL_LIST_TELEGRAM_MESSAGES,
@@ -339,6 +356,27 @@ test('check_token_security passes on results and errors of the service', async (
     const failed = await client.callTool({ name, arguments: { ...input, chain: 'near' } })
     assert.equal(failed.isError, true)
     assert.match(failed.content[0].text, /cannot check tokens on near/)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('GeckoTerminal tools pass on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const list = { list: 'trending', chain: 'base' }
+    const pools = await client.callTool({ name: MCP_TOOL_LIST_DEX_POOLS, arguments: list })
+    assert.deepEqual(JSON.parse(pools.content[0].text), { pools: [], input: list })
+    const token = { chain: 'base', contractAddress: '0x1' }
+    const profile = await client.callTool({ name: MCP_TOOL_GET_TOKEN_PROFILE, arguments: token })
+    assert.deepEqual(JSON.parse(profile.content[0].text), { found: false, input: token })
+    const failed = await client.callTool({
+      name: MCP_TOOL_GET_DEX_PRICE_HISTORY,
+      arguments: token,
+    })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /Wait one minute/)
   } finally {
     await client.close()
     await server.close()

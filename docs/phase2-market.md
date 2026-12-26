@@ -10,6 +10,9 @@
 | `search_dex_tokens`       | DEX Screener search by name, symbol or address                    |
 | `get_dex_token_market`    | DEX Screener price, liquidity and volume for one token on a chain |
 | `get_defi_protocol`       | DefiLlama TVL, fees, revenue and DEX volume                       |
+| `list_dex_pools`          | GeckoTerminal trending, new and top pools                         |
+| `get_token_profile`       | GeckoTerminal links, trust score and holders                      |
+| `get_dex_price_history`   | GeckoTerminal hourly or daily prices                              |
 | `check_token_security`    | GoPlus contract risks, taxes, owner and holders                   |
 
 Optional `persist: true` appends a document to `marketSnapshots` (never overwrites).
@@ -29,6 +32,8 @@ No API key required for Binance public ticker. `USD` quote is mapped to `USDT` p
 Binance: `GET https://api.binance.com/api/v3/ticker/price?symbol=XRPUSDT`
 
 DEX Screener (no API key, at most 30 pools per answer): `GET https://api.dexscreener.com/latest/dex/search?q=…` and `GET https://api.dexscreener.com/token-pairs/v1/{chain}/{address}`. [Reference](https://docs.dexscreener.com/api/reference), [terms](https://docs.dexscreener.com/api/api-terms-and-conditions).
+
+GeckoTerminal (no API key, about 10 calls per minute, beta): `https://api.geckoterminal.com/api/v2`. [Reference](https://api.geckoterminal.com/docs/index.html).
 
 CoinMarketCap: `GET https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest`, plus `/v2/cryptocurrency/info` to find an address. It needs a key ([create one](https://coinmarketcap.com/api/dashboard/api-keys/)), stored as a secret:
 
