@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import type { AnalysisService } from '../domain/analyses/service'
 import type { CoinMarketCapService } from '../domain/coinmarketcap/service'
+import type { DefiLlamaService } from '../domain/defillama/service'
 import type { DexScreenerService } from '../domain/dexscreener/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
@@ -18,6 +19,7 @@ import {
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
   MCP_TOOL_GET_APP_INFO,
   MCP_TOOL_GET_CMC_MARKET,
+  MCP_TOOL_GET_DEFI_PROTOCOL,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
@@ -34,6 +36,7 @@ export type McpServerDeps = {
   youtubeService: YoutubeService
   dexScreenerService: DexScreenerService
   coinMarketCapService: CoinMarketCapService
+  defiLlamaService: DefiLlamaService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -457,6 +460,33 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         return jsonToolResult(await deps.coinMarketCapService.getMarket(input))
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'CoinMarketCap failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_DEFI_PROTOCOL,
+    {
+      title: 'Get DeFi protocol',
+      description:
+        'Returns DefiLlama usage figures of one project: tvlUsd with its changes and methodology, fees (paid by users), revenue (kept by the protocol), holdersRevenue (share for token holders) and dexVolume, each for 24h, 7d, 30d and 1 year, plus chains, versions, asOf and url. Give exactly one of contractAddress (token address, safest) or name. Only an exact name matches; similar names come back in otherMatches. All versions of a project are added up; borrowed and staked amounts are not part of tvlUsd. null means DefiLlama does not track the figure, not 0; failedMetrics names figures that could not be loaded. found false means the project is not listed, which is normal for young projects and says nothing about its quality. Read-only: to keep figures in Moonshot Lab, save the url as a source and use them in an ADOPTION finding or an ONCHAIN_ACTIVITY observation.',
+      inputSchema: {
+        contractAddress: z.string().trim().min(1).max(300).optional(),
+        name: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe('Project name or the last part of its defillama.com/protocol/… address'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.defiLlamaService.getProtocol(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'DefiLlama failed')
       }
     },
   )

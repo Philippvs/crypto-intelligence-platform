@@ -1,0 +1,199 @@
+import type { DefiLlamaClient, LlamaMetric, LlamaProtocol, LlamaSummary } from './client'
+
+const PARENT_PREFIX = 'parent#'
+const METRICS: readonly LlamaMetric[] = ['fees', 'revenue', 'holdersRevenue', 'dexVolume']
+const MAX_LISTED = 10
+
+/** One project with all its versions, such as Aave V2 and Aave V3. */
+type Project = { slug: string; versions: LlamaProtocol[] }
+
+export type DefiMetric = {
+  last24hUsd: number | null
+  last7dUsd: number | null
+  last30dUsd: number | null
+  last1yUsd: number | null
+}
+
+export type DefiProtocol = {
+  name: string
+  slug: string
+  url: string
+  symbol: string | null
+  category: string | null
+  chains: string[]
+  tvlUsd: number | null
+  tvlChange1dPercent: number | null
+  tvlChange7dPercent: number | null
+  /** How DefiLlama counts the TVL of the largest version. */
+  tvlMethodology: string | null
+  /** Largest versions first; only for projects with more than one. */
+  versions: { name: string; tvlUsd: number | null }[]
+  fees: DefiMetric | null
+  revenue: DefiMetric | null
+  holdersRevenue: DefiMetric | null
+  dexVolume: DefiMetric | null
+  /** Metrics that could not be loaded. Any other null metric is not tracked. */
+  failedMetrics: LlamaMetric[]
+}
+
+export type DefiProtocolInput = { contractAddress?: string; name?: string }
+export type DefiProtocolResult = {
+  source: 'DefiLlama'
+  asOf: string
+  found: boolean
+  protocol: DefiProtocol | null
+  /** Other projects with the same address, or with a similar name. */
+  otherMatches: { name: string; slug: string }[]
+}
+
+export type DefiLlamaService = {
+  getProtocol: (input: DefiProtocolInput) => Promise<DefiProtocolResult>
+}
+
+function tvlOf(project: Project): number | null {
+  const known = project.versions.flatMap(({ tvl }) => (typeof tvl === 'number' ? [tvl] : []))
+  return known.length === 0 ? null : Number(known.reduce((sum, tvl) => sum + tvl, 0).toFixed(2))
+}
+
+/** Change of the total TVL; null as soon as one version with TVL has no figure. */
+function tvlChange(project: Project, field: 'change_1d' | 'change_7d'): number | null {
+  let current = 0
+  let previous = 0
+  for (const version of project.versions) {
+    if (!version.tvl) continue
+    const change = version[field]
+    if (typeof change !== 'number' || change <= -100) return null
+    current += version.tvl
+    previous += version.tvl / (1 + change / 100)
+  }
+  return previous === 0 ? null : Number(((current / previous - 1) * 100).toFixed(2))
+}
+
+function groupProjects(protocols: readonly LlamaProtocol[]): Project[] {
+  const projects = new Map<string, Project>()
+  for (const protocol of protocols) {
+    const slug = protocol.parentProtocol?.startsWith(PARENT_PREFIX)
+      ? protocol.parentProtocol.slice(PARENT_PREFIX.length)
+      : protocol.slug
+    const project = projects.get(slug) ?? { slug, versions: [] }
+    project.versions.push(protocol)
+    projects.set(slug, project)
+  }
+  for (const { versions } of projects.values()) versions.sort((a, b) => (b.tvl ?? 0) - (a.tvl ?? 0))
+  return [...projects.values()].sort((a, b) => (tvlOf(b) ?? 0) - (tvlOf(a) ?? 0))
+}
+
+/** Drops a chain prefix like `base:` but keeps Move types like `0x1::coin::Coin`. */
+function comparableAddress(raw: string): string {
+  const address = raw.trim().replace(/^[\w-]+:(?!:)/, '')
+  return /^0x/i.test(address) ? address.toLowerCase() : address
+}
+
+function comparableName(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+}
+
+/** The list has no names for groups, so their slug has to do: "aave" becomes "Aave". */
+function nameOf(project: Project): string {
+  const [first] = project.versions
+  if (project.versions.length === 1 && first !== undefined) return first.name
+  return project.slug
+    .split('-')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+}
+
+function toMetric(summary: LlamaSummary | null): DefiMetric | null {
+  if (summary === null) return null
+  return {
+    last24hUsd: summary.total24h ?? null,
+    last7dUsd: summary.total7d ?? null,
+    last30dUsd: summary.total30d ?? null,
+    last1yUsd: summary.total1y ?? null,
+  }
+}
+
+export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiLlamaService {
+  async function describe(project: Project): Promise<DefiProtocol> {
+    const failedMetrics: LlamaMetric[] = []
+    const load = async (metric: LlamaMetric): Promise<DefiMetric | null> => {
+      try {
+        return toMetric(await deps.client.getSummary(metric, project.slug))
+      } catch {
+        failedMetrics.push(metric)
+        return null
+      }
+    }
+    const [fees, revenue, holdersRevenue, dexVolume] = await Promise.all(METRICS.map(load))
+    const [largest] = project.versions
+    return {
+      name: nameOf(project),
+      slug: project.slug,
+      url: `https://defillama.com/protocol/${encodeURIComponent(project.slug)}`,
+      symbol: largest?.symbol && largest.symbol !== '-' ? largest.symbol : null,
+      category: largest?.category ?? null,
+      chains: [...new Set(project.versions.flatMap(({ chains }) => chains ?? []))],
+      tvlUsd: tvlOf(project),
+      tvlChange1dPercent: tvlChange(project, 'change_1d'),
+      tvlChange7dPercent: tvlChange(project, 'change_7d'),
+      tvlMethodology: largest?.methodology ?? null,
+      versions:
+        project.versions.length === 1
+          ? []
+          : project.versions
+              .slice(0, MAX_LISTED)
+              .map(({ name, tvl }) => ({ name, tvlUsd: tvl ?? null })),
+      fees: fees ?? null,
+      revenue: revenue ?? null,
+      holdersRevenue: holdersRevenue ?? null,
+      dexVolume: dexVolume ?? null,
+      failedMetrics,
+    }
+  }
+
+  return {
+    async getProtocol(input) {
+      const address = input.contractAddress?.trim() ?? ''
+      const name = input.name?.trim() ?? ''
+      if ((address === '') === (name === '')) {
+        throw new Error('Give exactly one of contractAddress or name')
+      }
+
+      const { protocols, loadedAt } = await deps.client.listProtocols()
+      const projects = groupProjects(protocols)
+      let matches: Project[]
+      let similar: Project[] = []
+      if (address !== '') {
+        const wanted = comparableAddress(address)
+        matches = projects.filter(({ versions }) =>
+          versions.some(
+            (version) => version.address && comparableAddress(version.address) === wanted,
+          ),
+        )
+      } else {
+        const wanted = comparableName(name)
+        const namesOf = ({ slug, versions }: Project): string[] =>
+          [slug, ...versions.flatMap((version) => [version.name, version.slug])].map(comparableName)
+        matches = projects.filter((project) => namesOf(project).includes(wanted))
+        similar = projects.filter(
+          (project) =>
+            !matches.includes(project) && namesOf(project).some((known) => known.includes(wanted)),
+        )
+      }
+
+      const [best, ...others] = matches
+      return {
+        source: 'DefiLlama',
+        asOf: loadedAt.toISOString(),
+        found: best !== undefined,
+        protocol: best === undefined ? null : await describe(best),
+        otherMatches: [...others, ...similar]
+          .slice(0, MAX_LISTED)
+          .map((project) => ({ name: nameOf(project), slug: project.slug })),
+      }
+    },
+  }
+}

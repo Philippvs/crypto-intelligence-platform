@@ -2,6 +2,8 @@ import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
 import { createCoinMarketCapClient } from '../domain/coinmarketcap/client'
 import { createCoinMarketCapService } from '../domain/coinmarketcap/service'
+import { createDefiLlamaClient } from '../domain/defillama/client'
+import { createDefiLlamaService } from '../domain/defillama/service'
 import { createDexScreenerClient } from '../domain/dexscreener/client'
 import { createDexScreenerService } from '../domain/dexscreener/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
@@ -18,6 +20,11 @@ import { createYoutubeDataApiClient } from '../domain/youtube/client'
 import { createYoutubeVideoRepository } from '../domain/youtube/repository'
 import { createYoutubeService } from '../domain/youtube/service'
 import type { McpServerDeps } from './server'
+
+/** Lives as long as the instance, so that requests share its cached protocol list. */
+const defiLlamaService = createDefiLlamaService({
+  client: createDefiLlamaClient(createResilientFetch()),
+})
 
 export type TelegramAuthConfig = {
   apiId: number
@@ -82,6 +89,7 @@ export function createMcpServerDeps(
 
   return {
     youtubeService,
+    defiLlamaService,
     coinMarketCapService: createCoinMarketCapService({
       client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
     }),

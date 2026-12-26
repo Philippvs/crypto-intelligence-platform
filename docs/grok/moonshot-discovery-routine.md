@@ -64,6 +64,7 @@ If you see that a stored project without a tradable token has launched since, up
 Save at most 3 new projects per run, usually 0 or 1. Put every other candidate into screenedOut with the point it failed. Keep this list while you search: naming them only in the summary is not enough.
 For DEX figures use search_dex_tokens to find chain and address, then get_dex_token_market. Compare the address with the official site: many tokens copy a name, and a copy can show more liquidity than the real token. An answer counts as dex-screener queried, an error as failed.
 For total volume, market cap and supply use get_cmc_market with contractAddress, once per coin (source id coinmarketcap). If it finds nothing by address, try the slug and compare the address.
+For real usage of DeFi projects use get_defi_protocol with contractAddress, else with the exact name (source id defillama). It returns TVL, fees and revenue. If a project is not listed there, look for usage elsewhere.
 Note each source you opened by its id:
 - queried: you opened it in this run and got an answer
 - failed: it did not answer, fully or in part, including timeouts, 403 and 429. Never mention such a failure only in missingData
