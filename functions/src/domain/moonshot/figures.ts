@@ -47,6 +47,8 @@ const MAX_MARKET_CAP_FACTOR = 2
 /** Rounding can lift the market cap a little above the value of all tokens. */
 const MAX_CAP_FACTOR = 1.02
 const MIN_NAMED_HOLDER_PERCENT = 1
+/** Categories of DefiLlama. */
+const BRIDGES: readonly string[] = ['Canonical Bridge', 'Bridge']
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
@@ -171,18 +173,27 @@ async function loadUsage(
     const failed = protocol.failedMetrics.filter(
       (metric) => metric === 'fees' || metric === 'revenue',
     )
+    const isBridge = BRIDGES.includes(protocol.category ?? '')
+    const problems = [
+      ...(failed.length > 0
+        ? [
+            `DefiLlama could not load ${failed.join(' and ')}. The last known figures stay, if there are any.`,
+          ]
+        : []),
+      ...(isBridge
+        ? [
+            'DefiLlama lists only a bridge of this project. Money parked there is not counted as usage.',
+          ]
+        : []),
+    ]
     const hasFailed = (metric: 'fees' | 'revenue'): boolean => failed.includes(metric)
     return {
-      ...(failed.length > 0
-        ? {
-            problem: `DefiLlama could not load ${failed.join(' and ')}. The last known figures stay, if there are any.`,
-          }
-        : {}),
+      ...(problems.length > 0 ? { problem: problems.join(' ') } : {}),
       value: {
         asOf,
         url: protocol.url,
-        tvlUsd: protocol.tvlUsd,
-        tvlChange7dPercent: protocol.tvlChange7dPercent,
+        tvlUsd: isBridge ? null : protocol.tvlUsd,
+        tvlChange7dPercent: isBridge ? null : protocol.tvlChange7dPercent,
         fees7dUsd: (hasFailed('fees') ? last?.fees7dUsd : protocol.fees?.last7dUsd) ?? null,
         fees30dUsd: (hasFailed('fees') ? last?.fees30dUsd : protocol.fees?.last30dUsd) ?? null,
         feesAverageMonthBeforeUsd:
@@ -318,6 +329,17 @@ function marketCapProblem(market: CoinMarket, listing: CoinListing | null): stri
     : `DEX Screener shows a market cap of ${main} USD, ${wrong.name} ${wrong.usd} USD. One of them is wrong, so the score does not use it.`
 }
 
+/** Everybody who traded today held the token, so there cannot be fewer holders than traders. */
+function holderProblem(
+  security: CoinSecurity | null,
+  trading: CoinTrading | null,
+): string | undefined {
+  const holders = security?.holderCount ?? null
+  const traders = trading?.uniqueTraders24h ?? null
+  if (holders === null || traders === null || holders >= traders) return undefined
+  return `GoPlus shows only ${holders} holders, but GeckoTerminal ${traders} traders in 24 hours. The list of holders is not complete, so the score does not use it.`
+}
+
 /** Two independent sources must roughly agree, otherwise nobody knows what the coin is worth. */
 function contradicts(market: CoinMarket | null, otherPrice: number | null | undefined): boolean {
   const price = market?.priceUsd
@@ -443,20 +465,24 @@ export async function loadFigures(
       `${market.problem ?? 'No market figures.'} Only coins that trade on a DEX can be listed. Check chain and contractAddress, or try again if the source failed.`,
     )
   }
+  const currentSecurity = security.value ?? previous?.security ?? null
+  const currentTrading = trading.value ?? previous?.trading ?? null
   const capProblem = marketCapProblem(currentMarket, listing.value)
+  const ownerProblem = holderProblem(currentSecurity, currentTrading)
   return {
     names: market.names,
     figures: {
       market: currentMarket,
-      security: security.value ?? previous?.security ?? null,
+      security: currentSecurity,
       usage: usage.value ?? previous?.usage ?? null,
-      trading: trading.value ?? previous?.trading ?? null,
+      trading: currentTrading,
       development: development.value,
       hasPriceConflict,
       coinMarketCap: listing.value,
       hasMarketCapConflict: capProblem !== undefined,
+      hasHolderConflict: ownerProblem !== undefined,
       problems: [
-        ...(capProblem === undefined ? [] : [capProblem]),
+        ...[capProblem, ownerProblem].filter((problem) => problem !== undefined),
         ...[market, security, usage, trading, development, listing].flatMap(({ problem }) =>
           problem === undefined ? [] : [problem],
         ),

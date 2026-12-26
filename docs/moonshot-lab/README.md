@@ -17,6 +17,8 @@ Every 6 hours ─────────────────▶ schedule �
 - **All chains count together.** Grok names the same token on other chains. The server checks symbol and price before it adds liquidity and usage.
 - **Contradictions are not used.** A market cap above the value of all tokens makes that value unknown. A figure that DefiLlama could not load keeps its last value.
 - **Disputed market caps do not count.** If CoinMarketCap differs by more than a factor of 2, or another chain shows more than twice as much, the score uses no market cap. CoinMarketCap is asked once a day per coin, because its answers cost credits.
+- **Incomplete holder lists do not count.** If GoPlus knows fewer holders than GeckoTerminal saw traders in 24 hours, the score uses no holder figures.
+- **Money in a bridge is no usage**, because it shows only that tokens are parked there.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.
 - **A hidden coin stays away.** Grok cannot save it again, not under another address either.
 - **The score is calculated**, see below. No agent can give points.
@@ -43,6 +45,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `LITTLE_USAGE`        | Less than 10,000 USD fees in 30 days, less than 100,000 USD deposits and less than 500 users |
 | `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before        |
 | `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders    |
+| `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                                 |
 | `NO_SECURITY_CHECK`   | GoPlus has no result                                                                         |
 | `LITTLE_DATA`         | Less than 60 % of the points could be checked                                                |
 

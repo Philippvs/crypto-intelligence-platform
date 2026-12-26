@@ -167,13 +167,20 @@ it('names what speaks against a coin on the watchlist', () => {
   const coin = v.parse(moonshotCoinSchema, {
     ...stored,
     stage: 'WATCHLIST',
-    openPoints: ['MARKET_CAP_CONFLICT', 'LITTLE_USAGE', 'USAGE_COLLAPSED', 'CONCENTRATED'],
+    openPoints: [
+      'MARKET_CAP_CONFLICT',
+      'LITTLE_USAGE',
+      'USAGE_COLLAPSED',
+      'CONCENTRATED',
+      'HOLDER_CONFLICT',
+    ],
   })
   const html = renderToStaticMarkup(<CoinResearch coin={coin} />)
   expect(html).toContain('Two sources show very different market caps.')
   expect(html).toContain('Hardly anybody uses it yet')
   expect(html).toContain('less than a fifth')
   expect(html).toContain('own more than 80%')
+  expect(html).toContain('The figures about the holders contradict each other.')
 })
 
 it('lists what Grok left for the next search', () => {

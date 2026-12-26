@@ -46,6 +46,7 @@ const openPointSchema = v.picklist([
   'LITTLE_USAGE',
   'USAGE_COLLAPSED',
   'CONCENTRATED',
+  'HOLDER_CONFLICT',
   'NO_SECURITY_CHECK',
   'LITTLE_DATA',
 ])

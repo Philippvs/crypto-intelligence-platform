@@ -561,6 +561,46 @@ test('a market cap that another source contradicts is named and not scored', asy
   assert.match(busy.figures.problems.join(), /CoinMarketCap failed/)
 })
 
+test('money in a bridge is no usage', async (t) => {
+  const { save, tokens } = await setup(t)
+  const usage = { ...tokens[ACME].usage, fees: null, tvlUsd: 400_000 }
+  for (const category of ['Canonical Bridge', 'Bridge']) {
+    tokens[ACME].usage = { ...usage, category }
+    const { figures, openPoints } = (await save()).coin
+    assert.equal(figures.usage.tvlUsd, null)
+    assert.ok(openPoints.includes('NO_USAGE_FIGURE'))
+    assert.match(figures.problems.join(), /bridge/)
+  }
+  tokens[ACME].usage = { ...usage, category: 'Lending' }
+  assert.equal((await save()).coin.figures.usage.tvlUsd, 400_000)
+})
+
+test('fewer holders than traders of one day is a contradiction', async (t) => {
+  const { save, tokens } = await setup(t)
+  const [holder] = CLEAN_SECURITY.topHolders
+  const security = { ...CLEAN_SECURITY, topHolders: [{ ...holder, percent: 100 }] }
+  tokens[ACME].security = { ...security, holderCount: 179 }
+  const disputed = (await save()).coin
+  assert.deepEqual(disputed.openPoints, ['HOLDER_CONFLICT', 'LITTLE_DATA'])
+  assert.match(disputed.figures.problems.join(), /179 holders.*180 traders/)
+  tokens[ACME].security = { ...security, holderCount: 180 }
+  assert.deepEqual((await save()).coin.openPoints, ['CONCENTRATED'])
+})
+
+test('usage is found under the address of a chain outside of EVM', async (t) => {
+  const { save, tokens } = await setup(t)
+  const ton = 'EQBKMfjX_a_dsOLm-juxyVZytFP7_KKnzGv6J01kGc72gVBp'
+  const { usage } = tokens[ACME]
+  delete tokens[ACME].usage
+  tokens[ton] = {
+    ...tokens[ACME],
+    usage: { ...usage, symbol: 'ACME', tvlUsd: 3_900_000 },
+  }
+  const otherAddresses = [{ chain: 'ton', contractAddress: ton }]
+  const { figures } = (await save(coinInput({ otherAddresses }))).coin
+  assert.equal(figures.usage.tvlUsd, 3_900_000)
+})
+
 test('only a larger market cap on another chain is a contradiction', async (t) => {
   const { save, tokens } = await setup(t)
   tokens[OTHER].symbol = 'ACME'

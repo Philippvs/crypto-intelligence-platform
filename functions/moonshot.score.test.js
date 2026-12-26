@@ -131,6 +131,14 @@ test('a disputed market cap gives no points and is no data', () => {
   assert.deepEqual([score.total, score.dataPercent], [70, 70])
 })
 
+test('disputed holders are unknown, not bad', () => {
+  const figures = change('security', { unlockedTopHoldersPercent: 100 })
+  const score = scoreOf({ ...figures, hasHolderConflict: true }, NO_FACTS)
+  assert.equal(criterion(score, 'tokens', 'topHolders').value, null)
+  assert.equal(criterion(score, 'tokens', 'creator').value, null)
+  assert.deepEqual([score.total, score.dataPercent, score.isCapped], [87, 87, false])
+})
+
 test('each rule can exclude a coin alone', () => {
   for (const [part, values, reason] of [
     ['security', { critical: [{ check: 'x', meaning: 'x' }] }, 'CRITICAL_SECURITY'],

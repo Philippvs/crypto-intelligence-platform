@@ -161,7 +161,7 @@ function circulatingPercentOf(
 }
 
 function rateTokens(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
-  const { security } = figures
+  const security = figures.hasHolderConflict === true ? null : figures.security
   return [
     rate('topHolders', SCALES.tokens.topHolders, security?.unlockedTopHoldersPercent ?? null),
     rate('circulating', SCALES.tokens.circulating, circulatingPercentOf(figures, facts)),
@@ -204,6 +204,12 @@ function rateTrading(figures: CoinFigures): ScoreCriterion[] {
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
 
+export function hasFewOwners({ security, hasHolderConflict }: CoinFigures): boolean {
+  return (
+    hasHolderConflict !== true && (security?.unlockedTopHoldersPercent ?? 0) > MAX_HOLDERS_PERCENT
+  )
+}
+
 /** The same figures and facts always give the same score. No agent can send points. */
 export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
   const criteria: Record<ScorePart, ScoreCriterion[]> = {
@@ -219,7 +225,7 @@ export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
   )
   const exclusions = exclusionsOf(figures)
   const total = Math.round(sum(all.map(({ points }) => points)))
-  const isConcentrated = (figures.security?.unlockedTopHoldersPercent ?? 0) > MAX_HOLDERS_PERCENT
+  const isConcentrated = hasFewOwners(figures)
   const isCapped = exclusions.length === 0 && isConcentrated && total > CAPPED_TOTAL
   const partOf = (part: ScorePart) => ({
     points: round(sum(criteria[part].map(({ points }) => points))),

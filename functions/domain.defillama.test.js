@@ -77,6 +77,7 @@ test('versions of one project are added up', async () => {
       slug: 'aave',
       url: 'https://defillama.com/protocol/aave',
       symbol: 'AAVE',
+      address: AAVE,
       category: 'Lending',
       chains: ['Ethereum', 'Base'],
       tvlUsd: 400,
@@ -155,8 +156,8 @@ test('only an exact name matches; similar names are suggestions', async () => {
   assert.equal(vague.found, false)
   assert.equal(vague.protocol, null)
   assert.deepEqual(vague.otherMatches, [
-    { name: 'Aave', slug: 'aave' },
-    { name: 'Aavegotchi', slug: 'aavegotchi' },
+    { name: 'Aave', slug: 'aave', symbol: 'AAVE', address: AAVE },
+    { name: 'Aavegotchi', slug: 'aavegotchi', symbol: null, address: null },
   ])
 })
 

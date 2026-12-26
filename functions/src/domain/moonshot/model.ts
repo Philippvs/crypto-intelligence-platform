@@ -75,6 +75,7 @@ export type OpenPoint =
   | 'LITTLE_USAGE'
   | 'USAGE_COLLAPSED'
   | 'CONCENTRATED'
+  | 'HOLDER_CONFLICT'
   | 'NO_SECURITY_CHECK'
   | 'LITTLE_DATA'
 
@@ -123,6 +124,7 @@ export type CoinSecurity = {
 export type CoinUsage = {
   asOf: string
   url: string
+  /** Null for bridges, because money parked there shows no use of a product. */
   tvlUsd: number | null
   tvlChange7dPercent: number | null
   fees7dUsd: number | null
@@ -171,6 +173,8 @@ export type CoinFigures = {
   coinMarketCap?: CoinListing | null
   /** Nobody knows which market cap is right, so the score does not use it. */
   hasMarketCapConflict?: boolean
+  /** The holders of GoPlus cannot be complete, so the score does not use them. */
+  hasHolderConflict?: boolean
   /** What could not be loaded last time, in plain words. */
   problems: string[]
 }

@@ -29,6 +29,7 @@ export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
   LITTLE_USAGE: 'Hardly anybody uses it yet, going by fees, deposits and users.',
   USAGE_COLLAPSED: 'Fees fell to less than a fifth of the three months before.',
   CONCENTRATED: 'The largest holders own more than 80%, and nobody could say who they are.',
+  HOLDER_CONFLICT: 'The figures about the holders contradict each other.',
   NO_SECURITY_CHECK: 'The security check has no result.',
   LITTLE_DATA: 'Less than 60% of the points could be checked.',
 }

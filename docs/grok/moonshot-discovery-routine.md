@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.6.0-validation`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.6.1-validation`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -49,7 +49,7 @@ STEP 3: CHECK EACH CANDIDATE
 Copy the contract address from the official site or a block explorer. Many tokens copy the name of another one, and a copy can even show more liquidity.
 - get_dex_token_market: trades today, normally with at least 50,000 USD liquidity on all chains together and a market cap below 100 million USD. Many tokens trade on several chains: take the chain with the most liquidity as chain and contractAddress, and put the others into otherAddresses. Never judge liquidity or volume by one chain alone.
 - check_token_security: a critical finding means that the coin gets no score, so it cannot be validated. The same goes for a tax on selling above 10 percent and for less than 50,000 USD liquidity. A finding can be wrong for a well-known project: reject as CONFIRMED_SCAM only with proof. No finding does not mean safe: look at holderCount, topHolders and creatorPercent. unknownChecks did not pass.
-- get_defi_protocol: TVL, fees and revenue. Compare last30dUsd with averageMonthBeforeUsd, an average month within the 90 days before, and state the change in thesis. A good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
+- get_defi_protocol: TVL, fees and revenue. Look up the contract address first. If it is not found, look up the name and read otherMatches: DefiLlama often lists a project under a longer name and only with its address on another chain. If symbol and official site fit, put that chain and address into otherAddresses; otherwise the server cannot find the usage. Say "not listed" only after both. Money in a bridge is no usage. Compare last30dUsd with averageMonthBeforeUsd, an average month within the 90 days before, and state the change in thesis. A good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
 - get_token_profile: links to the official site, trust score and holders.
 - get_dex_price_history: only for coins you want to save. A price that already rose many times leaves less room to grow; a steady fall needs a reason.
 - GitHub: copy the link from the official site into links.github; the server then checks the code itself. Call get_github_activity if you doubt that the code is their own. No public code is unknown, not bad.

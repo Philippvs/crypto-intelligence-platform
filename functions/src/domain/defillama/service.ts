@@ -24,6 +24,8 @@ export type DefiProtocol = {
   slug: string
   url: string
   symbol: string | null
+  /** As DefiLlama writes it, mostly `chain:address`. Often of one chain only. */
+  address: string | null
   category: string | null
   chains: string[]
   tvlUsd: number | null
@@ -48,7 +50,7 @@ export type DefiProtocolResult = {
   found: boolean
   protocol: DefiProtocol | null
   /** Other projects with the same address, or with a similar name. */
-  otherMatches: { name: string; slug: string }[]
+  otherMatches: Pick<DefiProtocol, 'name' | 'slug' | 'symbol' | 'address'>[]
 }
 
 export type DefiLlamaService = {
@@ -111,6 +113,14 @@ function nameOf(project: Project): string {
     .join(' ')
 }
 
+function symbolAndAddressOf({ versions }: Project): Pick<DefiProtocol, 'symbol' | 'address'> {
+  const symbol = versions.at(0)?.symbol
+  return {
+    symbol: symbol && symbol !== '-' ? symbol : null,
+    address: versions.find(({ address }) => address)?.address ?? null,
+  }
+}
+
 function averageMonthBefore(chart: LlamaSummary['totalDataChart']): number | null {
   const days = [...(chart ?? [])].sort(([a], [b]) => a - b)
   const first = days.at(0)
@@ -154,7 +164,7 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
       name: nameOf(project),
       slug: project.slug,
       url: `https://defillama.com/protocol/${encodeURIComponent(project.slug)}`,
-      symbol: largest?.symbol && largest.symbol !== '-' ? largest.symbol : null,
+      ...symbolAndAddressOf(project),
       category: largest?.category ?? null,
       chains: [...new Set(project.versions.flatMap(({ chains }) => chains ?? []))],
       tvlUsd: tvlOf(project),
@@ -211,9 +221,11 @@ export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiL
         asOf: loadedAt.toISOString(),
         found: best !== undefined,
         protocol: best === undefined ? null : await describe(best),
-        otherMatches: [...others, ...similar]
-          .slice(0, MAX_LISTED)
-          .map((project) => ({ name: nameOf(project), slug: project.slug })),
+        otherMatches: [...others, ...similar].slice(0, MAX_LISTED).map((project) => ({
+          name: nameOf(project),
+          slug: project.slug,
+          ...symbolAndAddressOf(project),
+        })),
       }
     },
   }

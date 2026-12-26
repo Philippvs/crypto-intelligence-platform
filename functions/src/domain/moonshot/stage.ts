@@ -1,5 +1,5 @@
 import type { CoinFigures, CoinStage, MoonshotCoin, OpenPoint } from './model'
-import { MAX_HOLDERS_PERCENT } from './score'
+import { hasFewOwners } from './score'
 
 /** Below this share of checked points a score says more about the gaps than about the coin. */
 export const MIN_DATA_PERCENT = 60
@@ -65,7 +65,8 @@ export function stageOf(coin: Rated): { stage: CoinStage; openPoints: OpenPoint[
     ['NO_USAGE_FIGURE', !hasUsage(coin)],
     ['LITTLE_USAGE', hasUsage(coin) && !hasEnoughUsage(coin)],
     ['USAGE_COLLAPSED', hasCollapsed(coin)],
-    ['CONCENTRATED', (figures.security?.unlockedTopHoldersPercent ?? 0) > MAX_HOLDERS_PERCENT],
+    ['CONCENTRATED', hasFewOwners(figures)],
+    ['HOLDER_CONFLICT', figures.hasHolderConflict === true],
     ['NO_SECURITY_CHECK', figures.security === null],
     ['LITTLE_DATA', score.dataPercent < MIN_DATA_PERCENT],
   ]
