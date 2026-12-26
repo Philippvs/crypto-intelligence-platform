@@ -52,6 +52,16 @@ export type CoinMarketCapClient = {
   findIdsByAddress: (contractAddress: string) => Promise<number[]>
 }
 
+/** Unknown slugs and addresses give this error, even with skip_invalid. */
+function isUnknownCoin(httpStatus: number, body: unknown): boolean {
+  const parsed = v.safeParse(errorSchema, body)
+  return (
+    httpStatus === 400 &&
+    parsed.success &&
+    (parsed.output.status.error_message ?? '').startsWith('Invalid value for')
+  )
+}
+
 function describeFailure(httpStatus: number, body: unknown): string {
   const parsed = v.safeParse(errorSchema, body)
   const code = parsed.success ? Number(parsed.output.status.error_code) : null
@@ -78,11 +88,12 @@ export function createCoinMarketCapClient(
   // Pasted secrets often end with a line break, which is not allowed in a header.
   const key = apiKey.trim()
 
+  /** Null when CoinMarketCap does not know the coin. */
   async function get<Schema extends v.GenericSchema>(
     path: string,
     params: Record<string, string>,
     schema: Schema,
-  ): Promise<v.InferOutput<Schema>> {
+  ): Promise<v.InferOutput<Schema> | null> {
     if (key.length === 0) {
       throw new Error('CoinMarketCap is not configured. Set the secret COINMARKETCAP_API_KEY.')
     }
@@ -99,6 +110,7 @@ export function createCoinMarketCapClient(
     }
     // Broken JSON fails the schema check below.
     const body: unknown = await response.json().catch(() => undefined)
+    if (isUnknownCoin(response.status, body)) return null
     if (!response.ok) throw new Error(describeFailure(response.status, body))
     const parsed = v.safeParse(schema, body)
     if (!parsed.success) throw new Error('CoinMarketCap sent an unexpected answer')
@@ -108,12 +120,12 @@ export function createCoinMarketCapClient(
   return {
     async getQuotes({ by, value }) {
       const params = { [by]: value, convert: 'USD', skip_invalid: 'true' }
-      return (await get('/v3/cryptocurrency/quotes/latest', params, quotesSchema)).data
+      return (await get('/v3/cryptocurrency/quotes/latest', params, quotesSchema))?.data ?? []
     },
     async findIdsByAddress(address) {
       const params = { address, skip_invalid: 'true' }
-      const { data } = await get('/v2/cryptocurrency/info', params, infoSchema)
-      return Object.values(data).map((coin) => coin.id)
+      const info = await get('/v2/cryptocurrency/info', params, infoSchema)
+      return Object.values(info?.data ?? {}).map((coin) => coin.id)
     },
   }
 }

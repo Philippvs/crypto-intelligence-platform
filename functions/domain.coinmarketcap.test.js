@@ -128,6 +128,14 @@ test('an unknown address is an answer and costs no second request', async () => 
   assert.equal(requests.length, 1)
 })
 
+test('an unknown slug or address is not an error', async () => {
+  const unknown = failure(400, 400, "Invalid value for 'slug': 'null'")
+  for (const input of [{ slug: 'nope' }, { contractAddress: ADDRESS }]) {
+    const result = await setup([unknown]).service.getMarket(input)
+    assert.equal(result.found, false)
+  }
+})
+
 test('unverified zeros become null, but a volume of 0 stays 0', async () => {
   const body = {
     data: [
@@ -168,7 +176,7 @@ test('failures say what to do and never contain the key', async () => {
     [failure(401, 1001), /rejected the API key/],
     [failure(429, '1008'), /Wait one minute/],
     [failure(429, 1010), /credits of this plan are used up/],
-    [failure(400, 400, 'Invalid value for "slug"'), /status 400: Invalid value for "slug"/],
+    [failure(400, 400, '"convert" is wrong'), /status 400: "convert" is wrong/],
     [{ status: 502, body: '<html>' }, /answered with status 502$/],
     [{ body: '<html>' }, /unexpected answer/],
   ]
