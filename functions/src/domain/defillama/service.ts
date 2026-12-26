@@ -24,6 +24,8 @@ export type DefiMetric = {
   last1yUsd: number | null
   /** Average of 30 days within the 90 days before the last 30; null below 30 such days. */
   averageMonthBeforeUsd: number | null
+  /** Days with a figure above 0; null without daily figures. */
+  activeDays: number | null
 }
 
 export type DefiProtocol = {
@@ -104,10 +106,13 @@ function groupProjects(protocols: readonly LlamaProtocol[]): Project[] {
   return [...projects.values()].sort((a, b) => (tvlOf(b) ?? 0) - (tvlOf(a) ?? 0))
 }
 
-/** Drops a chain prefix like `base:` but keeps Move types like `0x1::coin::Coin`. */
+/**
+ * Drops a chain prefix like `base:` but keeps Move types like `0x1::coin::Coin`. Starknet addresses
+ * come with and without leading zeros.
+ */
 function comparableAddress(raw: string): string {
   const address = raw.trim().replace(/^[\w-]+:(?!:)/, '')
-  return /^0x/i.test(address) ? address.toLowerCase() : address
+  return /^0x/i.test(address) ? address.toLowerCase().replace(/^0x0+/, '0x') : address
 }
 
 function comparableName(raw: string): string {
@@ -150,6 +155,28 @@ function averageMonthBefore(chart: LlamaSummary['totalDataChart']): number | nul
   return Number(((total / length) * MONTH_DAYS).toFixed(2))
 }
 
+function activeDays(chart: LlamaSummary['totalDataChart']): number | null {
+  if (!chart || chart.length === 0) return null
+  return new Set(chart.flatMap(([time, usd]) => ((usd ?? 0) > 0 ? [time] : []))).size
+}
+
+/** Adds up versions; a total is null only when no version has it. */
+function sumOf(summaries: readonly LlamaSummary[]): LlamaSummary {
+  const total = (field: 'total24h' | 'total7d' | 'total30d' | 'total1y'): number | null => {
+    const known = summaries.flatMap((summary) => summary[field] ?? [])
+    return known.length === 0
+      ? null
+      : Number(known.reduce((sum, value) => sum + value, 0).toFixed(2))
+  }
+  return {
+    total24h: total('total24h'),
+    total7d: total('total7d'),
+    total30d: total('total30d'),
+    total1y: total('total1y'),
+    totalDataChart: summaries.flatMap(({ totalDataChart }) => totalDataChart ?? []),
+  }
+}
+
 function toMetric(summary: LlamaSummary | null): DefiMetric | null {
   if (summary === null) return null
   return {
@@ -158,15 +185,32 @@ function toMetric(summary: LlamaSummary | null): DefiMetric | null {
     last30dUsd: summary.total30d ?? null,
     last1yUsd: summary.total1y ?? null,
     averageMonthBeforeUsd: averageMonthBefore(summary.totalDataChart),
+    activeDays: activeDays(summary.totalDataChart),
   }
 }
 
 export function createDefiLlamaService(deps: { client: DefiLlamaClient }): DefiLlamaService {
+  /** Some groups have no figures of their own, only their versions do. */
+  async function loadSummary(
+    metric: LlamaMetric,
+    { slug, versions }: Project,
+  ): Promise<LlamaSummary | null> {
+    const own = await deps.client.getSummary(metric, slug)
+    const parts = versions.filter((version) => version.slug !== slug)
+    // A sum with gaps would be wrong, so very large groups stay unknown.
+    if (own !== null || parts.length === 0 || parts.length > MAX_LISTED) return own
+    const loaded = await Promise.all(
+      parts.map((version) => deps.client.getSummary(metric, version.slug)),
+    )
+    const known = loaded.filter((summary) => summary !== null)
+    return known.length === 0 ? null : sumOf(known)
+  }
+
   async function describe(project: Project): Promise<DefiProtocol> {
     const failedMetrics: LlamaMetric[] = []
     const load = async (metric: LlamaMetric): Promise<DefiMetric | null> => {
       try {
-        return toMetric(await deps.client.getSummary(metric, project.slug))
+        return toMetric(await loadSummary(metric, project))
       } catch {
         failedMetrics.push(metric)
         return null

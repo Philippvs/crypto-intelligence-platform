@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.7.0-growth`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.7.1-growth`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -57,8 +57,8 @@ Copy the contract address from the official site or a block explorer. Many token
 - get_cmc_market: circulating supply and total volume. Call it once per coin. If its market cap differs from DEX Screener by more than a factor of 2, look in the documentation for the circulating supply and say in thesis which figure is more likely.
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Then decide:
-- Save it if the valuation leaves room to grow and there is at least one positive sign: a working product, usage, or active development. The server alone decides between VALIDATED and WATCHLIST; it wants real usage, no collapse, no contradiction and no few unknown holders with almost everything. A coin on the watchlist is a good result.
-- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 50,000 USD liquidity on all chains together), TOO_LARGE (market cap above 100 million USD), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than 80 percent within months and did not recover).
+- Save it if the valuation leaves room to grow and there is at least one positive sign: a working product, usage, or active development. The server alone decides between VALIDATED and WATCHLIST; it wants real usage, fees on at least 30 days, no collapse, no contradiction and no few unknown holders with almost everything. A coin on the watchlist is a good result.
+- Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 50,000 USD liquidity on all chains together), TOO_LARGE (market cap of the circulating tokens above 100 million USD; if DEX Screener shows the same figure for market cap and FDV, it may count all tokens, so compare it with get_cmc_market or list_growing_protocols, and if they disagree do not use this code), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than 80 percent within months and did not recover).
 - No reason to reject: not listed on DefiLlama, no fees known, little revenue, no public code, a price that rose, few traders on one chain, many tokens in contracts. Write such points into mainRisk or thesis.
 - No decision yet, because time or a fact is missing? Put it into openCandidates in step 6. Never drop an interesting candidate silently.
 - Use the same measure for every coin, also for those you like.
@@ -67,6 +67,7 @@ STEP 4: SAVE
 Call save_moonshot_coin for each coin you decided to save, at most 15 new ones per run, the most promising first. Any others go into openCandidates.
 - chain and contractAddress, and otherAddresses for the same token on other chains.
 - productUrl: the page on which people use the product today, for example the app, the game or the download. Open it first. A home page counts only if the product runs on that page itself. null if you found none.
+- If figures.problems in the answer says that DefiLlama lists the project under another address, check that address on the official site, put it into otherAddresses and save again.
 - holderLabels: large holders that are no single seller, as kind STAKING, VESTING, EXCHANGE or POOL, with the source that names exactly this address. Look at figures.security.unexplainedHolders in the answer; for each with more than 10 percent, look for a page with contract or program addresses in the documentation, then save again. A documented vesting contract is VESTING, also when its tokens belong to the team or investors. Never label a treasury, a wallet of the team or a guess.
 - description: what it does, so that a person without technical knowledge understands it.
 - thesis: why it could grow a lot, with figures and the month they are from. Write what the project only claims as a claim.

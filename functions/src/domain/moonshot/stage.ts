@@ -7,6 +7,8 @@ export const MIN_DATA_PERCENT = 60
 const MIN_USAGE = { feesUsd: 10_000, tvlUsd: 100_000, users: 500 } as const
 /** Fees of the last month compared with an average month of the 90 days before. */
 const COLLAPSED_FEES_SHARE = 0.2
+/** A launch week says nothing about lasting use. */
+const MIN_FEE_DAYS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 const WATCHLIST_REVIEW_DAYS = 7
 
@@ -43,6 +45,11 @@ function hasCollapsed({ figures: { usage } }: Usage): boolean {
   return fees !== null && before !== null && fees < before * COLLAPSED_FEES_SHARE
 }
 
+function isTooNew({ figures: { usage } }: Usage): boolean {
+  const days = usage?.feeDays ?? null
+  return (usage?.fees30dUsd ?? 0) > 0 && days !== null && days < MIN_FEE_DAYS
+}
+
 /** Without any of these there is nothing to watch. */
 export function hasPositiveSign(coin: {
   figures: CoinFigures
@@ -64,6 +71,7 @@ export function stageOf(coin: Rated): { stage: CoinStage; openPoints: OpenPoint[
     ['NO_PRODUCT_PROOF', (coin.productUrl ?? null) === null],
     ['NO_USAGE_FIGURE', !hasUsage(coin)],
     ['LITTLE_USAGE', hasUsage(coin) && !hasEnoughUsage(coin)],
+    ['TOO_NEW', isTooNew(coin)],
     ['USAGE_COLLAPSED', hasCollapsed(coin)],
     ['CONCENTRATED', hasFewOwners(figures)],
     ['HOLDER_CONFLICT', figures.hasHolderConflict === true],

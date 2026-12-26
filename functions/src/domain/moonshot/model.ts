@@ -73,6 +73,7 @@ export type OpenPoint =
   | 'NO_PRODUCT_PROOF'
   | 'NO_USAGE_FIGURE'
   | 'LITTLE_USAGE'
+  | 'TOO_NEW'
   | 'USAGE_COLLAPSED'
   | 'CONCENTRATED'
   | 'HOLDER_CONFLICT'
@@ -131,6 +132,8 @@ export type CoinUsage = {
   fees30dUsd: number | null
   /** Average month within the 90 days before. Missing in older figures. */
   feesAverageMonthBeforeUsd?: number | null
+  /** Days on which users paid fees. Missing in older figures. */
+  feeDays?: number | null
   revenue30dUsd: number | null
 }
 

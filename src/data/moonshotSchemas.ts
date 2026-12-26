@@ -44,6 +44,7 @@ const openPointSchema = v.picklist([
   'NO_PRODUCT_PROOF',
   'NO_USAGE_FIGURE',
   'LITTLE_USAGE',
+  'TOO_NEW',
   'USAGE_COLLAPSED',
   'CONCENTRATED',
   'HOLDER_CONFLICT',
@@ -96,6 +97,8 @@ const usageSchema = v.object({
   tvlUsd: figure,
   tvlChange7dPercent: figure,
   fees30dUsd: figure,
+  // Missing in older figures.
+  feeDays: v.nullish(v.number()),
   revenue30dUsd: figure,
 })
 

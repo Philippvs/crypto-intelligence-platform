@@ -156,7 +156,7 @@ async function loadUsage(
   sources: FigureSources,
   token: Token,
   others: OtherChains,
-  symbol: string | undefined,
+  names: { name: string; symbol: string } | undefined,
   previous: CoinUsage | null,
 ): Promise<Loaded<CoinUsage>> {
   try {
@@ -165,10 +165,20 @@ async function loadUsage(
     for (const { contractAddress, isSame } of others.checked) {
       if (answer.protocol !== null) break
       const other = await sources.defiLlama.getProtocol({ contractAddress })
-      if (isSame ?? isSameSymbol(other.protocol?.symbol, symbol)) answer = other
+      if (isSame ?? isSameSymbol(other.protocol?.symbol, names?.symbol)) answer = other
     }
     const { asOf, protocol } = answer
-    if (protocol === null) return { value: null }
+    if (protocol === null) {
+      if (names === undefined) return { value: null }
+      // A name alone proves nothing, because many tokens copy one. So this is only a hint.
+      const { protocol: named } = await sources.defiLlama.getProtocol({ name: names.name })
+      return named?.address && isSameSymbol(named.symbol, names.symbol)
+        ? {
+            value: null,
+            problem: `DefiLlama lists a project with the same name and symbol under ${named.address}. Its usage is not counted. If the official site names that address too, it belongs into otherAddresses.`,
+          }
+        : { value: null }
+    }
     const last = previous?.url === protocol.url ? previous : null
     const failed = protocol.failedMetrics.filter(
       (metric) => metric === 'fees' || metric === 'revenue',
@@ -200,6 +210,7 @@ async function loadUsage(
           (hasFailed('fees')
             ? last?.feesAverageMonthBeforeUsd
             : protocol.fees?.averageMonthBeforeUsd) ?? null,
+        feeDays: (hasFailed('fees') ? last?.feeDays : protocol.fees?.activeDays) ?? null,
         revenue30dUsd:
           (hasFailed('revenue') ? last?.revenue30dUsd : protocol.revenue?.last30dUsd) ?? null,
       },
@@ -436,13 +447,7 @@ export async function loadFigures(
           loadedMarket: main,
           others: found,
           security: checked,
-          usage: await loadUsage(
-            sources,
-            token,
-            found,
-            main.names?.symbol,
-            previous?.usage ?? null,
-          ),
+          usage: await loadUsage(sources, token, found, main.names, previous?.usage ?? null),
         }
       }),
       loadTrading(sources, token),

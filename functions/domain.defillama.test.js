@@ -67,6 +67,7 @@ test('versions of one project are added up', async () => {
     last30dUsd: 30,
     last1yUsd: 365,
     averageMonthBeforeUsd: null,
+    activeDays: null,
   }
   assert.deepEqual(result, {
     source: 'DefiLlama',
@@ -104,6 +105,9 @@ test('versions of one project are added up', async () => {
       '/summary/fees/aave dailyRevenue',
       '/summary/fees/aave dailyHoldersRevenue',
       '/summary/dexs/aave null',
+      // Without a figure for the whole project its versions are asked.
+      '/summary/dexs/aave-v3 null',
+      '/summary/dexs/aave-v2 null',
     ],
   )
   assert.equal(urls[1].searchParams.get('excludeTotalDataChartBreakdown'), 'true')
@@ -134,6 +138,60 @@ test('an address with a chain prefix matches, and missing figures stay null', as
   assert.equal(protocol.tvlUsd, null)
   assert.equal(protocol.fees, null)
   assert.deepEqual(protocol.failedMetrics, [])
+})
+
+test('leading zeros do not make another address', async () => {
+  const { service } = setup()
+  LIST.push({ name: 'Ekubo', slug: 'ekubo', address: 'starknet:0x75afe64', tvl: 1 })
+  try {
+    const { protocol } = await service.getProtocol({ contractAddress: '0x00075AFE64' })
+    assert.equal(protocol.slug, 'ekubo')
+  } finally {
+    LIST.pop()
+  }
+})
+
+test('a group without own figures gets the sum of its versions', async () => {
+  const DAY = 86_400
+  const chart = (days) => days.map((day) => [1_790_000_000 + day * DAY, 5])
+  const range = (from, to) => Array.from({ length: to - from }, (_, index) => from + index)
+  const answers = {
+    '/summary/fees/aave-v3': { total30d: 30, total7d: 7, totalDataChart: chart(range(0, 90)) },
+    '/summary/fees/aave-v2': { total30d: 12, totalDataChart: chart(range(60, 90)) },
+  }
+  const { service } = setup(({ pathname, searchParams }) =>
+    answers[pathname] && searchParams.get('dataType') === 'dailyFees'
+      ? { body: answers[pathname] }
+      : NOT_FOUND,
+  )
+  const { protocol } = await service.getProtocol({ name: 'Aave' })
+  assert.deepEqual(protocol.fees, {
+    last24hUsd: null,
+    last7dUsd: 7,
+    last30dUsd: 42,
+    last1yUsd: null,
+    averageMonthBeforeUsd: 150,
+    activeDays: 90,
+  })
+  assert.equal(protocol.revenue, null)
+
+  // Half a sum would look like a collapse.
+  const partly = setup(({ pathname }) =>
+    pathname === '/summary/fees/aave-v2'
+      ? { status: 500, body: 'oops' }
+      : pathname === '/summary/fees/aave-v3'
+        ? { body: SUMMARY }
+        : NOT_FOUND,
+  )
+  const broken = (await partly.service.getProtocol({ name: 'Aave' })).protocol
+  assert.equal(broken.fees, null)
+  assert.ok(broken.failedMetrics.includes('fees'))
+})
+
+test('only days with a figure above 0 count as active', async () => {
+  const totalDataChart = [0, 3, null, 4].map((usd, day) => [1_790_000_000 + day * 86_400, usd])
+  const { service } = setup(() => ({ body: { ...SUMMARY, totalDataChart } }))
+  assert.equal((await service.getProtocol({ name: 'Aave' })).protocol.fees.activeDays, 2)
 })
 
 test('a metric that fails is named and does not hide the others', async () => {

@@ -108,8 +108,12 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
       },
     },
     defiLlama: {
-      async getProtocol({ contractAddress }) {
-        const usage = tokenOf('defiLlama', contractAddress)?.usage
+      async getProtocol({ contractAddress, name }) {
+        const token =
+          name === undefined
+            ? tokenOf('defiLlama', contractAddress)
+            : Object.values(tokens).find((other) => other.usage?.name === name)
+        const usage = token?.usage
         const base = { source: 'DefiLlama', asOf: asOf(), otherMatches: [] }
         return {
           ...base,

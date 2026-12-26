@@ -62,6 +62,7 @@ describe('requirementsOf', () => {
       product: 'unknown',
       usage: 'failed',
       feesTrend: 'met',
+      feeDays: 'unknown',
       holders: 'unknown',
       agreement: 'met',
       data: 'met',
@@ -72,12 +73,13 @@ describe('requirementsOf', () => {
   it('follows every open point of the server', () => {
     const failed = states(
       coinFixture({
-        openPoints: ['PRICE_CONFLICT', 'USAGE_COLLAPSED', 'CONCENTRATED', 'LITTLE_DATA'],
+        openPoints: ['PRICE_CONFLICT', 'TOO_NEW', 'USAGE_COLLAPSED', 'CONCENTRATED', 'LITTLE_DATA'],
       }),
     )
     expect(failed).toMatchObject({
       agreement: 'failed',
       feesTrend: 'failed',
+      feeDays: 'failed',
       holders: 'failed',
       data: 'failed',
     })

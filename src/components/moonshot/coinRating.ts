@@ -87,6 +87,7 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
     criteriaOf(coin).find((criterion) => criterion.id === id)?.value ?? null
   const holders = valueOf('topHolders')
   const trend = valueOf('feesTrend')
+  const feeDays = figures.usage?.feeDays ?? null
   const findings = security?.critical.length ?? 0
   const conflicts = [
     isOpen('PRICE_CONFLICT') ? 'price' : null,
@@ -132,6 +133,12 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
       label: 'Fees did not fall by more than 80%',
       value: formatCriterion('feesTrend', trend),
       state: stateOf(isOpen('USAGE_COLLAPSED'), trend === null),
+    },
+    {
+      id: 'feeDays',
+      label: 'Fees on at least 30 days',
+      value: feeDays === null ? 'No data' : `${formatCount(feeDays)} days`,
+      state: stateOf(isOpen('TOO_NEW'), feeDays === null),
     },
     {
       id: 'holders',

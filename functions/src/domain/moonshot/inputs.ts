@@ -96,7 +96,7 @@ export const finishSearchSchema = z.strictObject({
     )
     .max(60)
     .describe(
-      'Only candidates with a proven reason. Missing data is no reason: save such a coin, the server puts it on the watchlist',
+      'Only candidates with a proven reason. TOO_LARGE needs a market cap of circulating tokens above 100 million USD, not the value of all tokens. Missing data is no reason: save such a coin, the server puts it on the watchlist',
     ),
   sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
   openCandidates: z

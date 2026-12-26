@@ -522,6 +522,35 @@ test('little, collapsed or concentrated usage keeps a coin on the watchlist', as
   assert.deepEqual(await openPoints(), ['CONCENTRATED'])
 })
 
+test('fees on less than 30 days are too new to be validated', async (t) => {
+  const { save, tokens } = await setup(t)
+  const { usage } = tokens[ACME]
+  const saveWith = async (activeDays) => {
+    tokens[ACME].usage = { ...usage, fees: { ...usage.fees, activeDays } }
+    return (await save()).coin
+  }
+  const young = await saveWith(29)
+  assert.deepEqual([young.stage, young.openPoints], ['WATCHLIST', ['TOO_NEW']])
+  assert.equal(young.figures.usage.feeDays, 29)
+  assert.equal((await saveWith(30)).stage, 'VALIDATED')
+  // Unknown is not new.
+  assert.equal((await saveWith(null)).stage, 'VALIDATED')
+})
+
+test('usage under an address that nobody named is pointed out, not counted', async (t) => {
+  const { save, tokens } = await setup(t)
+  const { usage, name } = tokens[ACME]
+  const address = 'solana:7Zhxshgt7Ft6pHFYMrHE1epWdWre7sJ1Af1GhEUnitas'
+  delete tokens[ACME].usage
+  tokens.elsewhere = { usage: { ...usage, name, symbol: 'ACME', address } }
+  const { figures } = (await save()).coin
+  assert.equal(figures.usage, null)
+  assert.match(figures.problems.join(), /DefiLlama.*solana:7Zhx.*otherAddresses/)
+
+  tokens.elsewhere.usage.symbol = 'OTHR'
+  assert.doesNotMatch((await save()).coin.figures.problems.join(), /DefiLlama/)
+})
+
 test('users found by Grok can show usage', async (t) => {
   const { save, tokens } = await setup(t)
   delete tokens[ACME].usage

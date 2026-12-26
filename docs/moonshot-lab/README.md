@@ -43,6 +43,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `NO_PRODUCT_PROOF`    | No product page                                                                              |
 | `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                    |
 | `LITTLE_USAGE`        | Less than 10,000 USD fees in 30 days, less than 100,000 USD deposits and less than 500 users |
+| `TOO_NEW`             | DefiLlama shows fees on less than 30 days                                                    |
 | `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before        |
 | `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders    |
 | `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                                 |

@@ -138,7 +138,7 @@ test.describe('moonshot lab @smoke', () => {
       check.getByRole('listitem').filter({ hasText: 'No critical security finding' }),
     ).toContainText('Not met')
     await page.goto(`/moonshot/coins/${ids.HRBR}`)
-    await expect(check.getByText('9 of 9 requirements met')).toBeVisible()
+    await expect(check.getByText('10 of 10 requirements met')).toBeVisible()
     await expect(check.getByRole('list', { name: 'Speaks for it' })).toBeVisible()
   })
 

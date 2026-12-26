@@ -27,6 +27,7 @@ export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
   NO_PRODUCT_PROOF: 'No page of a working product was found.',
   NO_USAGE_FIGURE: 'No usage figure was found.',
   LITTLE_USAGE: 'Hardly anybody uses it yet, going by fees, deposits and users.',
+  TOO_NEW: 'Users have paid fees on less than 30 days so far.',
   USAGE_COLLAPSED: 'Fees fell to less than a fifth of the three months before.',
   CONCENTRATED: 'The largest holders own more than 80%, and nobody could say who they are.',
   HOLDER_CONFLICT: 'The figures about the holders contradict each other.',
