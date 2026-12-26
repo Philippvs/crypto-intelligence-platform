@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { requireAdmin } from '../domain/moonshot/context'
 import { createMoonshotContext } from '../domain/moonshot/createMoonshotContext'
 import { MoonshotError } from '../domain/moonshot/errors'
-import { figureKeys, figureSecrets } from '../secrets'
+import { FIGURE_MEMORY, figureKeys, figureSecrets } from '../secrets'
 import { chatGptConfigFromEnvironment } from './config'
 import { createFirestoreGrantStore } from './grants'
 import { handleChatGptRequest } from './http'
@@ -20,7 +20,7 @@ const createOAuthContext = (): OAuthContext => ({
 
 /** MCP server and OAuth endpoints for ChatGPT, reached through the rewrites in firebase.json. */
 export const chatgpt = onRequest(
-  { ...options, secrets: figureSecrets, invoker: 'public' },
+  { ...options, memory: FIGURE_MEMORY, secrets: figureSecrets, invoker: 'public' },
   (request, response) =>
     handleChatGptRequest(request, response, {
       oauth: createOAuthContext(),

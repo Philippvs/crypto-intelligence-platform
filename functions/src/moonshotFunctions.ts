@@ -7,7 +7,7 @@ import { requireAdmin, type MoonshotContext } from './domain/moonshot/context'
 import { createMoonshotContext } from './domain/moonshot/createMoonshotContext'
 import { MoonshotError, type MoonshotErrorCode } from './domain/moonshot/errors'
 import { coinIdSchema, markCoinSchema, saveNoteSchema } from './domain/moonshot/inputs'
-import { figureKeys, figureSecrets } from './secrets'
+import { FIGURE_MEMORY, figureKeys, figureSecrets } from './secrets'
 
 const options = {
   region: 'europe-west8',
@@ -61,13 +61,13 @@ export const saveMoonshotNote = onCall(options, (request) =>
   handleChange(request, saveNoteSchema, (ctx, input) => saveNote(ctx, 'app', input)),
 )
 
-export const refreshMoonshotCoin = onCall(options, (request) =>
+export const refreshMoonshotCoin = onCall({ ...options, memory: FIGURE_MEMORY }, (request) =>
   handleChange(request, coinIdSchema, (ctx, { coinId }) => refreshCoin(ctx, coinId)),
 )
 
 /** Keeps the figures in the list current, independent of Grok. */
 export const refreshMoonshotFigures = onSchedule(
-  { ...options, schedule: 'every 6 hours', timeoutSeconds: 1800 },
+  { ...options, memory: FIGURE_MEMORY, schedule: 'every 6 hours', timeoutSeconds: 1800 },
   async () => {
     const { refreshed, failed } = await refreshAllCoins(
       createMoonshotContext(figureKeys()),
