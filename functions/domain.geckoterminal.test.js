@@ -213,3 +213,33 @@ test('errors are readable', async () => {
     await assert.rejects(service.listPools({ list: 'new', chain: 'other:nope' }), message)
   }
 })
+
+test('trading figures come from pools that price the token itself', async () => {
+  const input = { chain: 'base', contractAddress: TOKEN }
+  const traders = (unique_traders) => ({ h24: { unique_traders } })
+  const { service, calls } = setup({
+    data: [
+      // Here the token is only the second one, so the market cap is that of another token.
+      pool({
+        network: 'base',
+        token: '0xother',
+        market_cap_usd: '1',
+        fdv_usd: '100',
+        transactions: traders(700),
+      }),
+      pool({
+        network: 'base',
+        market_cap_usd: '30',
+        fdv_usd: '100',
+        transactions: traders(400),
+      }),
+    ],
+  })
+  const { trading } = await service.getTokenTrading(input)
+  assert.deepEqual(trading, { uniqueTraders24h: 700, circulatingPercent: 30 })
+  assert.equal(calls.length, 1)
+
+  const unknown = await setup({ data: [pool({ network: 'base' })] }).service.getTokenTrading(input)
+  assert.equal(unknown.trading.circulatingPercent, null)
+  assert.equal((await setup(404).service.getTokenTrading(input)).trading, null)
+})

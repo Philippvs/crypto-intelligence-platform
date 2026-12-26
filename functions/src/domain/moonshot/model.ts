@@ -2,12 +2,53 @@
 export const COIN_MARKS = ['NONE', 'FAVORITE', 'HIDDEN'] as const
 export type CoinMark = (typeof COIN_MARKS)[number]
 
-/** Each part gives 0 to 20 points, so the total is out of 100. */
-export const SCORE_PARTS = ['product', 'adoption', 'team', 'tokenomics', 'upside'] as const
+export const SCORE_PARTS = ['usage', 'upside', 'tokens', 'development', 'trading'] as const
 export type ScorePart = (typeof SCORE_PARTS)[number]
-/** `points` is null when there is no evidence. It then adds nothing to the total. */
-export type ScoreRating = { points: number | null; reason: string }
-export type CoinScore = { total: number; parts: Record<ScorePart, ScoreRating> }
+export type CriterionId =
+  | 'fees'
+  | 'revenue'
+  | 'tvl'
+  | 'users'
+  | 'feesTrend'
+  | 'feeMultiple'
+  | 'size'
+  | 'topHolders'
+  | 'circulating'
+  | 'creator'
+  | 'commits'
+  | 'contributors'
+  | 'releaseAge'
+  | 'liquidityShare'
+  | 'traders'
+export type ScoreCriterion = {
+  id: CriterionId
+  /** Null when unknown. It then adds nothing to points and `dataPercent`. */
+  value: number | null
+  points: number
+  maxPoints: number
+  /** The value counts half, because nobody but an agent or the project itself confirms it. */
+  isHalf: boolean
+}
+/** Reasons why a coin gets no score at all. */
+export type Exclusion = 'CRITICAL_SECURITY' | 'LOW_LIQUIDITY' | 'HIGH_SELL_TAX'
+/** Calculated in `score.ts`, never given by an agent. */
+export type CoinScore = {
+  formula: number
+  /** 0 to 100; null for an excluded coin. */
+  total: number | null
+  /** How much of the 100 points could be checked. The total is never higher. */
+  dataPercent: number
+  exclusions: Exclusion[]
+  parts: Record<ScorePart, { points: number; maxPoints: number; criteria: ScoreCriterion[] }>
+}
+
+/** A figure that Grok found. It only counts where the server has no figure of its own. */
+export type ResearchedFact = { value: number; source: string }
+export type CoinFacts = {
+  fees30dUsd: ResearchedFact | null
+  revenue30dUsd: ResearchedFact | null
+  activeUsers30d: ResearchedFact | null
+}
 
 /** Figures are null when the source does not know them, never 0. */
 export type CoinMarket = {
@@ -33,6 +74,8 @@ export type CoinSecurity = {
   sellTaxPercent: number | null
   holderCount: number | null
   topHoldersPercent: number | null
+  /** The same without locked and burned tokens. */
+  unlockedTopHoldersPercent: number | null
   creatorPercent: number | null
 }
 
@@ -41,8 +84,31 @@ export type CoinUsage = {
   url: string
   tvlUsd: number | null
   tvlChange7dPercent: number | null
+  fees7dUsd: number | null
   fees30dUsd: number | null
   revenue30dUsd: number | null
+}
+
+export type CoinTrading = {
+  asOf: string
+  /** Of the busiest pool. */
+  uniqueTraders24h: number | null
+  /** Market cap compared with the value of all tokens. */
+  circulatingPercent: number | null
+}
+
+export type CoinDevelopment = {
+  asOf: string
+  url: string
+  /** What the check was made for; other links need a new one. */
+  checkedFor: string
+  /** GitHub names the website or X account of the coin, so the code really belongs to it. */
+  isConfirmed: boolean
+  isFork: boolean
+  /** Both stop at 100. */
+  commits90d: number | null
+  contributors: number | null
+  latestReleaseAt: string | null
 }
 
 /** Loaded by the server itself, never taken from an agent. */
@@ -50,6 +116,9 @@ export type CoinFigures = {
   market: CoinMarket
   security: CoinSecurity | null
   usage: CoinUsage | null
+  trading: CoinTrading | null
+  /** Null without a GitHub link. */
+  development: CoinDevelopment | null
   /** What could not be loaded last time, in plain words. */
   problems: string[]
 }
@@ -72,6 +141,7 @@ export type MoonshotCoin = {
   mainRisk: string
   links: CoinLinks
   sources: { title: string; url: string }[]
+  facts: CoinFacts
   score: CoinScore
   figures: CoinFigures
   mark: CoinMark
@@ -84,6 +154,16 @@ export type MoonshotCoin = {
 
 /** Id: `<coinId>_<version>`. Never changed after it was written. */
 export type StoredNote = CoinNote & { id: string; coinId: string }
+
+/** One per coin and day. Shows later whether coins with a high score really did better. */
+export type StoredScore = {
+  id: string
+  coinId: string
+  savedAt: string
+  priceUsd: number | null
+  marketCapUsd: number | null
+  score: CoinScore
+}
 
 export type RejectedCandidate = { name: string; reason: string; url?: string }
 /** Result of one search by Grok. */

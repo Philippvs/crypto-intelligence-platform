@@ -49,6 +49,9 @@ describe('selectCoins', () => {
     ]
     expect(names(selectCoins(coins, 'all', 'score'))).toEqual(['Old', 'New'])
     expect(names(selectCoins(coins, 'all', 'newest'))).toEqual(['New', 'Old'])
+    const excluded = coinFixture({ name: 'Excluded', score: { ...score, total: null } })
+    const worst = coinFixture({ name: 'Worst', score: { ...score, total: 0 } })
+    expect(names(selectCoins([excluded, worst], 'all', 'score'))).toEqual(['Worst', 'Excluded'])
   })
 })
 

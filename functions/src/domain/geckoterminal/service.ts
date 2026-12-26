@@ -83,6 +83,14 @@ export type PriceHistory = {
   candles: PriceCandle[]
 }
 
+/** Null figures are unknown. */
+export type TokenTrading = {
+  /** Of the busiest pool. */
+  uniqueTraders24h: number | null
+  /** Null when GeckoTerminal does not know the circulating supply. */
+  circulatingPercent: number | null
+}
+
 type TokenInput = { chain: string; contractAddress: string }
 export type GeckoTerminalService = {
   listPools: (input: {
@@ -94,6 +102,7 @@ export type GeckoTerminalService = {
   getTokenProfile: (
     input: TokenInput,
   ) => Promise<GeckoResult & { found: boolean; token: TokenProfile | null }>
+  getTokenTrading: (input: TokenInput) => Promise<GeckoResult & { trading: TokenTrading | null }>
   getPriceHistory: (
     input: TokenInput & { interval?: 'hour' | 'day'; limit?: number },
   ) => Promise<GeckoResult & { found: boolean; history: PriceHistory | null }>
@@ -206,6 +215,35 @@ export function createGeckoTerminalService(deps: {
           top10HoldersPercent: rest !== null && rest < 0 ? null : top10,
           developerPercent: toNumber(info.developer_holding_percentage),
           holdersAsOf: info.holders?.last_updated ?? null,
+        },
+      }
+    },
+
+    async getTokenTrading(input) {
+      const { network, address } = tokenOf(input)
+      const pools = await deps.client.getTokenPools(network, address)
+      if (pools.length === 0) return { ...base(), trading: null }
+      const traders = pools.flatMap(({ attributes }) => {
+        const count = attributes.transactions?.h24?.unique_traders
+        return typeof count === 'number' ? [count] : []
+      })
+      // Market cap and FDV of a pool belong to its first token, which can be another one.
+      const own = pools.find(
+        ({ attributes, relationships }) =>
+          relationships.base_token.data.id === `${network}_${address}` &&
+          toNumber(attributes.market_cap_usd) !== null &&
+          (toNumber(attributes.fdv_usd) ?? 0) > 0,
+      )
+      const marketCap = toNumber(own?.attributes.market_cap_usd)
+      const fdv = toNumber(own?.attributes.fdv_usd)
+      return {
+        ...base(),
+        trading: {
+          uniqueTraders24h: traders.length === 0 ? null : Math.max(...traders),
+          circulatingPercent:
+            marketCap === null || fdv === null
+              ? null
+              : Number(Math.min(100, (marketCap / fdv) * 100).toFixed(2)),
         },
       }
     },

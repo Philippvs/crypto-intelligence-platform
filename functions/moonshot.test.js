@@ -6,6 +6,7 @@ import { markCoin, refreshAllCoins, saveNote } from './lib/domain/moonshot/coins
 import { MOONSHOT_TOOLS as TOOL } from './lib/mcp/constants.js'
 import {
   ACME,
+  ACME_CODE,
   coinInput,
   connectMcp,
   createTestContext,
@@ -23,15 +24,16 @@ async function setup(t) {
   return { ...environment, mcp, save: (input = coinInput()) => mcp.call(TOOL.saveCoin, input) }
 }
 
-test('a coin gets name, figures and total from the server', async (t) => {
+test('a coin gets name, figures and score from the server', async (t) => {
   const { save, ctx } = await setup(t)
   const { persisted, created, coin } = await save()
   assert.equal(persisted, true)
   assert.equal(created, true)
   assert.equal(coin.name, 'Acme Proofs')
   assert.equal(coin.symbol, 'ACME')
-  // A part without evidence adds nothing.
-  assert.equal(coin.score.total, 16 + 12 + 14 + 15)
+  assert.ok(coin.score.total > 0 && coin.score.total <= coin.score.dataPercent)
+  // Locked tokens cannot be sold.
+  assert.equal(coin.figures.security.unlockedTopHoldersPercent, 30)
   assert.equal(coin.figures.market.marketCapUsd, 21_950_000)
   assert.equal(coin.figures.security.holderCount, 2059)
   assert.equal(coin.figures.usage.fees30dUsd, 14_200)
@@ -46,7 +48,9 @@ test('Grok cannot send figures, a total, a mark or a note', async (t) => {
     { priceUsd: 1 },
     { mark: 'FAVORITE' },
     { note: 'x' },
-    { score: { ...coinInput().score, total: 100 } },
+    { score: { total: 100 } },
+    { facts: { ...coinInput().facts, tvlUsd: { value: 1, source: 'https://a.example' } } },
+    { facts: { ...coinInput().facts, fees30dUsd: { value: 1 } } },
   ]) {
     assert.match(await mcp.callError(TOOL.saveCoin, coinInput(extra)), /validation error/i)
   }
@@ -74,10 +78,11 @@ test('missing security and usage figures are named, not hidden', async (t) => {
   assert.deepEqual(unknown.figures.problems, ['GoPlus does not know this token.'])
   assert.equal(unknown.figures.market.marketCapUsd, null)
 
-  sources.failing.add('goPlus').add('defiLlama')
+  sources.failing.add('goPlus').add('defiLlama').add('geckoTerminal')
   const { figures } = (await save()).coin
   assert.equal(figures.security, null)
-  assert.equal(figures.problems.length, 2)
+  assert.equal(figures.trading, null)
+  assert.equal(figures.problems.length, 3)
 })
 
 test('saving again updates the research and keeps mark, note and first date', async (t) => {
@@ -228,6 +233,81 @@ test('one coin that cannot be saved does not stop the refresh', async (t) => {
   ctx.store.changeCoin = (coinId, ...rest) =>
     coinId === id ? Promise.reject(new Error('unavailable')) : changeCoin(coinId, ...rest)
   assert.deepEqual(await refreshAllCoins(ctx), { refreshed: 1, failed: 1 })
+})
+
+test('the score follows the figures, not the research', async (t) => {
+  const { save, ctx, tokens, advance } = await setup(t)
+  const first = (await save()).coin
+  const again = (await save(coinInput({ thesis: 'The best coin ever, 100 of 100 points!' }))).coin
+  assert.deepEqual(again.score, first.score)
+
+  tokens[ACME].market.priceUsd = 0.6
+  tokens[ACME].usage.fees = { last7dUsd: 200_000, last30dUsd: 800_000 }
+  advance(DAY)
+  await refreshAllCoins(ctx)
+  const better = await ctx.store.getCoin(first.id)
+  assert.ok(better.score.total > first.score.total)
+  assert.equal(better.reviewedAt, again.reviewedAt)
+
+  tokens[ACME].security = { ...tokens[ACME].security, sellTaxPercent: 25 }
+  advance(DAY)
+  await refreshAllCoins(ctx)
+  const excluded = await ctx.store.getCoin(first.id)
+  assert.equal(excluded.score.total, null)
+  assert.deepEqual(excluded.score.exclusions, ['HIGH_SELL_TAX'])
+
+  // One entry per day, with the price of that day.
+  assert.deepEqual(
+    ctx.store
+      .scores()
+      .map(({ savedAt, priceUsd, score }) => [savedAt.slice(0, 10), priceUsd, score.total]),
+    [
+      ['2026-12-26', 0.51, first.score.total],
+      ['2026-12-27', 0.6, better.score.total],
+      ['2026-12-28', 0.6, null],
+    ],
+  )
+})
+
+test('code counts fully only when GitHub names the project', async (t) => {
+  const { save, sources } = await setup(t)
+  const links = { ...coinInput().links, github: ACME_CODE }
+  const own = (await save(coinInput({ links }))).coin
+  assert.equal(own.figures.development.isConfirmed, true)
+  assert.equal(own.score.parts.development.points, 15)
+  // The same link on the page of another project.
+  const foreign = (
+    await save(otherCoinInput({ links: { website: 'https://other.example', github: ACME_CODE } }))
+  ).coin
+  assert.equal(foreign.figures.development.isConfirmed, false)
+  assert.equal(foreign.score.parts.development.points, 7.5)
+  assert.equal(sources.gitHub.calls.length, 2)
+})
+
+test('GitHub is asked every 3 days, and at once for a new link', async (t) => {
+  const { save, ctx, sources, advance } = await setup(t)
+  const links = { ...coinInput().links, github: ACME_CODE }
+  const { id } = (await save(coinInput({ links }))).coin
+  await save(coinInput({ links }))
+  advance(DAY)
+  await refreshAllCoins(ctx)
+  assert.equal(sources.gitHub.calls.length, 1)
+
+  // A used-up limit keeps the old figures.
+  sources.failing.add('gitHub')
+  advance(3 * DAY)
+  await refreshAllCoins(ctx)
+  assert.equal(sources.gitHub.calls.length, 2)
+  const { figures } = await ctx.store.getCoin(id)
+  assert.equal(figures.development.commits90d, 100)
+  assert.match(figures.problems[0], /GitHub failed: limit/)
+  sources.failing.clear()
+
+  // The figures of the old link must not count for the new one.
+  const secret = { ...links, github: 'https://github.com/nobody/secret' }
+  const moved = (await save(coinInput({ links: secret }))).coin
+  assert.equal(moved.figures.development, null)
+  assert.match(moved.figures.problems[0], /no public code/)
 })
 
 test('the routine names only tools and fields that exist', async (t) => {

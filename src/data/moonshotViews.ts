@@ -29,7 +29,8 @@ export function selectCoins(
   order: CoinOrder,
 ): MoonshotCoin[] {
   const compare = {
-    score: (a, b) => b.score.total - a.score.total,
+    // Coins without a score last.
+    score: (a, b) => (b.score.total ?? -1) - (a.score.total ?? -1),
     newest: (a, b) => b.foundAt.localeCompare(a.foundAt),
     // Smallest first; unknown values last.
     marketCap: (a, b) => (valuationOf(a).usd ?? Infinity) - (valuationOf(b).usd ?? Infinity) || 0,

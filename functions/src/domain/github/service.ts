@@ -9,6 +9,8 @@ import type {
 const RECENT_DAYS = 90
 const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_OTHER_REPOSITORIES = 5
+/** Besides the best known one. Each costs one call. */
+const CHECKED_LATEST = 2
 
 export type RepositorySummary = {
   name: string
@@ -113,11 +115,10 @@ export function createGitHubService(deps: {
 
   async function loadActivity(
     repository: GitHubRepository,
-    since: Date,
+    commits: GitHubCommit[] | null,
   ): Promise<RepositoryActivity> {
     const name = repository.full_name
-    const [commits, contributors, release] = await Promise.all([
-      client.listCommitsSince(name, since),
+    const [contributors, release] = await Promise.all([
       client.listContributors(name),
       client.getLatestRelease(name),
     ])
@@ -134,6 +135,23 @@ export function createGitHubService(deps: {
           ? null
           : { name: release.tag_name, publishedAt: release.published_at ?? null },
     }
+  }
+
+  /** The best known repository is often finished, while the team works on a newer one. */
+  async function findBusiest(
+    candidates: readonly GitHubRepository[],
+    since: Date,
+  ): Promise<{ repository: GitHubRepository; commits: GitHubCommit[] | null } | null> {
+    const checked = await Promise.all(
+      candidates.map(async (repository) => ({
+        repository,
+        commits: await client.listCommitsSince(repository.full_name, since),
+      })),
+    )
+    // The first one wins a tie.
+    return (
+      checked.sort((a, b) => (b.commits?.length ?? -1) - (a.commits?.length ?? -1)).at(0) ?? null
+    )
   }
 
   function describeAccount(account: GitHubAccount, pushed: number | null) {
@@ -159,26 +177,31 @@ export function createGitHubService(deps: {
 
       // One after the other, so that an expired key is noticed by the first call.
       const account = await client.getAccount(owner)
-      let main: GitHubRepository | null = null
-      let others: GitHubRepository[] = []
+      let candidates: GitHubRepository[] = []
+      let ranked: GitHubRepository[] = []
       let pushed: number | null = null
       if (account !== null && name !== null) {
-        main = await client.getRepository(owner, name)
+        const repository = await client.getRepository(owner, name)
+        candidates = repository === null ? [] : [repository]
       } else if (account !== null) {
         const all = (await client.listRepositories(owner)) ?? []
         pushed = all.filter(isRecent).length
         // Own and living work says more than an old or copied repository with many stars.
-        const ranked = [...all].sort(
+        ranked = [...all].sort(
           (a, b) =>
             Number(a.fork) - Number(b.fork) ||
             Number(isRecent(b)) - Number(isRecent(a)) ||
             b.stargazers_count - a.stargazers_count,
         )
-        main = ranked.at(0) ?? null
-        others = ranked.slice(1, 1 + MAX_OTHER_REPOSITORIES)
+        const best = ranked.slice(0, 1)
+        const latest = all.filter(
+          (other) => !other.fork && isRecent(other) && !best.includes(other),
+        )
+        candidates = [...best, ...latest.slice(0, CHECKED_LATEST)]
       }
 
-      const repository = main === null ? null : await loadActivity(main, since)
+      const main = await findBusiest(candidates, since)
+      const repository = main === null ? null : await loadActivity(main.repository, main.commits)
       return {
         source: 'GitHub',
         asOf: at.toISOString(),
@@ -186,7 +209,10 @@ export function createGitHubService(deps: {
         found: name === null ? account !== null : repository !== null,
         account: account === null ? null : describeAccount(account, pushed),
         repository,
-        otherRepositories: others.map(summarize),
+        otherRepositories: ranked
+          .filter((other) => other !== main?.repository)
+          .slice(0, MAX_OTHER_REPOSITORIES)
+          .map(summarize),
       }
     },
   }

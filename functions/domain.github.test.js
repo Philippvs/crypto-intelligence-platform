@@ -109,7 +109,7 @@ test('a repository shows people without bots, its origin and no mail addresses',
   assert.ok(calls.every(({ headers }) => headers.Authorization === undefined))
 })
 
-test('an account shows its most relevant repository', async () => {
+test('an account shows the repository the team works on', async () => {
   const { service } = setup(
     routes({
       '/users/acme/repos': [
@@ -123,9 +123,25 @@ test('an account shows its most relevant repository', async () => {
   const result = await service.getActivity({ url: 'https://github.com/acme' })
   assert.equal(result.repository.name, 'acme/core')
   assert.equal(result.account.repositoriesPushed90d, 3)
+  assert.equal(result.repository.commits90d, 5)
   assert.deepEqual(
     result.otherRepositories.map(({ name }) => name),
     ['acme/small', 'acme/old', 'acme/copy'],
+  )
+})
+
+test('a finished repository with many stars does not hide the current work', async () => {
+  const { service } = setup(
+    routes({
+      '/users/acme/repos': [repo('core'), repo('famous', { stargazers_count: 900 })],
+      '/repos/acme/famous/commits': [],
+    }),
+  )
+  const result = await service.getActivity({ url: 'acme' })
+  assert.equal(result.repository.name, 'acme/core')
+  assert.deepEqual(
+    result.otherRepositories.map(({ name }) => name),
+    ['acme/famous'],
   )
 })
 

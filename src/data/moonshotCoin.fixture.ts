@@ -14,14 +14,34 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
     mainRisk: 'One customer pays most fees',
     links: { website: 'https://acme.example' },
     sources: [{ title: 'Docs', url: 'https://docs.acme.example' }],
+    facts: {
+      fees30dUsd: null,
+      revenue30dUsd: null,
+      activeUsers30d: { value: 4100, source: 'https://stats.acme.example' },
+    },
     score: {
       total: 57,
+      dataPercent: 78,
+      exclusions: [],
       parts: {
-        product: { points: 16, reason: 'Live.' },
-        adoption: { points: 12, reason: 'Fees.' },
-        team: { points: 14, reason: 'Known.' },
-        tokenomics: { points: null, reason: 'No schedule found.' },
-        upside: { points: 15, reason: 'Small.' },
+        usage: {
+          points: 11.1,
+          maxPoints: 30,
+          criteria: [
+            { id: 'fees', value: 120_000, points: 6.5, maxPoints: 12, isHalf: false },
+            { id: 'revenue', value: null, points: 0, maxPoints: 8, isHalf: false },
+            { id: 'users', value: 4100, points: 1.1, maxPoints: 5, isHalf: true },
+            { id: 'feesTrend', value: 12.4, points: 3.5, maxPoints: 5, isHalf: false },
+          ],
+        },
+        upside: {
+          points: 14.8,
+          maxPoints: 25,
+          criteria: [{ id: 'feeMultiple', value: 15.2, points: 9.4, maxPoints: 15, isHalf: false }],
+        },
+        tokens: { points: 13, maxPoints: 20, criteria: [] },
+        development: { points: 11, maxPoints: 15, criteria: [] },
+        trading: { points: 7.1, maxPoints: 10, criteria: [] },
       },
     },
     figures: {
@@ -37,6 +57,7 @@ export function coinFixture(overrides: Partial<MoonshotCoin> = {}): MoonshotCoin
       },
       security: null,
       usage: null,
+      development: null,
       problems: [],
     },
     mark: 'NONE',

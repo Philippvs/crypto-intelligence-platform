@@ -1,9 +1,15 @@
 import { getFirestore } from 'firebase-admin/firestore'
 
 import { stripUndefinedDeep } from '../analyses/repository'
-import type { MoonshotCoin, MoonshotSearch, StoredNote } from './model'
+import type { MoonshotCoin, MoonshotSearch, StoredNote, StoredScore } from './model'
 
-export type CoinChange<Result> = { coin?: MoonshotCoin; note?: StoredNote; result: Result }
+export type CoinChange<Result> = {
+  coin?: MoonshotCoin
+  note?: StoredNote
+  /** Replaces the score of the same day. */
+  score?: StoredScore
+  result: Result
+}
 
 export type MoonshotStore = {
   /** Server-controlled `users/{uid}.role`. */
@@ -30,6 +36,7 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
   const db = getFirestore()
   const coins = db.collection('moonshotCoins')
   const notes = db.collection('moonshotNotes')
+  const scores = db.collection('moonshotScoreHistory')
   const searches = db.collection('moonshotSearches')
 
   return {
@@ -55,12 +62,13 @@ export function createFirestoreMoonshotStore(): MoonshotStore {
             : (
                 await tx.get(coins.where('projectKeys', 'array-contains-any', [...projectKeys]))
               ).docs.map((doc) => doc.data() as MoonshotCoin)
-        const { coin, note, result } = change(
+        const { coin, note, score, result } = change(
           current.exists ? (current.data() as MoonshotCoin) : null,
           related.filter((other) => other.id !== id),
         )
         if (coin !== undefined) tx.set(coins.doc(id), stripUndefinedDeep(coin))
         if (note !== undefined) tx.create(notes.doc(note.id), stripUndefinedDeep(note))
+        if (score !== undefined) tx.set(scores.doc(score.id), stripUndefinedDeep(score))
         return result
       })
     },

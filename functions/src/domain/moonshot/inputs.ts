@@ -5,19 +5,14 @@ import { COIN_MARKS } from './model'
 const line = (max: number) => z.string().trim().min(1).max(max)
 const url = line(500).describe('Full address, starting with https://')
 
-const rating = (question: string) =>
+const fact = (meaning: string) =>
   z
     .strictObject({
-      points: z
-        .number()
-        .int()
-        .min(0)
-        .max(20)
-        .nullable()
-        .describe('0 to 20, or null without evidence'),
-      reason: line(400),
+      value: z.number().min(0).max(1e12),
+      source: url.describe('Page that shows exactly this figure'),
     })
-    .describe(question)
+    .nullable()
+    .describe(`${meaning}. null when no page shows it; never estimate`)
 
 export const noInputSchema = z.strictObject({})
 
@@ -42,13 +37,13 @@ export const saveCoinSchema = z.strictObject({
     .min(1)
     .max(15)
     .describe('Pages you opened and used'),
-  score: z.strictObject({
-    product: rating('Does a working product exist, and is it better than others?'),
-    adoption: rating('Real usage: users, fees, volume. Paid or rewarded activity does not count'),
-    team: rating('Known people with a track record, serious investors'),
-    tokenomics: rating('Supply, unlocks, holder concentration, use of the token'),
-    upside: rating('Room to grow from the current valuation'),
-  }),
+  facts: z
+    .strictObject({
+      fees30dUsd: fact('Fees that users paid in the last 30 days, in USD'),
+      revenue30dUsd: fact('Part of the fees that the project or its holders kept, last 30 days'),
+      activeUsers30d: fact('Real users in the last 30 days, without rewarded or automated ones'),
+    })
+    .describe('Used only where the server finds no figure of its own, and counted half'),
 })
 
 export const finishSearchSchema = z.strictObject({

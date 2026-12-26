@@ -1,17 +1,33 @@
 import type { DefiLlamaService } from '../defillama/service'
 import type { DexScreenerService } from '../dexscreener/service'
-import type { GoPlusService } from '../goplus/service'
+import type { GeckoTerminalService } from '../geckoterminal/service'
+import type { GitHubActivity, GitHubService } from '../github/service'
+import type { GoPlusService, TokenHolder } from '../goplus/service'
 import { MoonshotError } from './errors'
-import type { CoinFigures, CoinMarket, CoinSecurity, CoinUsage } from './model'
+import { identityKeyOfUrl } from './identity'
+import type {
+  CoinDevelopment,
+  CoinFigures,
+  CoinMarket,
+  CoinSecurity,
+  CoinTrading,
+  CoinUsage,
+} from './model'
 
 export type FigureSources = {
   dexScreener: Pick<DexScreenerService, 'getTokenMarket'>
   goPlus: Pick<GoPlusService, 'checkToken'>
   defiLlama: Pick<DefiLlamaService, 'getProtocol'>
+  geckoTerminal: Pick<GeckoTerminalService, 'getTokenTrading'>
+  gitHub: Pick<GitHubService, 'getActivity'>
 }
 
 type Token = { chain: string; contractAddress: string }
+type Project = Token & { github: string | undefined; projectKeys: readonly string[] }
 type Loaded<Value> = { value: Value | null; problem?: string }
+
+/** Code changes slowly, and GitHub allows only few calls without a key. */
+const DEVELOPMENT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 
 function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : 'unknown error'
@@ -44,6 +60,13 @@ async function loadMarket(
   }
 }
 
+function unlockedPercentOf(holders: readonly TokenHolder[]): number | null {
+  const known = holders.flatMap(({ percent, isLocked }) =>
+    percent === null ? [] : [isLocked === true ? 0 : percent],
+  )
+  return known.length === 0 ? null : Number(known.reduce((a, b) => a + b, 0).toFixed(2))
+}
+
 async function loadSecurity(sources: FigureSources, token: Token): Promise<Loaded<CoinSecurity>> {
   try {
     const { asOf, isPartial, token: result } = await sources.goPlus.checkToken(token)
@@ -58,6 +81,7 @@ async function loadSecurity(sources: FigureSources, token: Token): Promise<Loade
         sellTaxPercent: result.sellTaxPercent,
         holderCount: result.holderCount,
         topHoldersPercent: result.topHoldersPercent,
+        unlockedTopHoldersPercent: unlockedPercentOf(result.topHolders),
         creatorPercent: result.creatorPercent,
       },
       ...(isPartial ? { problem: 'GoPlus has not finished its check yet.' } : {}),
@@ -80,6 +104,7 @@ async function loadUsage(sources: FigureSources, token: Token): Promise<Loaded<C
         url: protocol.url,
         tvlUsd: protocol.tvlUsd,
         tvlChange7dPercent: protocol.tvlChange7dPercent,
+        fees7dUsd: protocol.fees?.last7dUsd ?? null,
         fees30dUsd: protocol.fees?.last30dUsd ?? null,
         revenue30dUsd: protocol.revenue?.last30dUsd ?? null,
       },
@@ -89,19 +114,89 @@ async function loadUsage(sources: FigureSources, token: Token): Promise<Loaded<C
   }
 }
 
+async function loadTrading(sources: FigureSources, token: Token): Promise<Loaded<CoinTrading>> {
+  try {
+    const { asOf, trading } = await sources.geckoTerminal.getTokenTrading(token)
+    return { value: trading === null ? null : { asOf, ...trading } }
+  } catch (error) {
+    return { value: null, problem: `GeckoTerminal failed: ${reasonOf(error)}` }
+  }
+}
+
+function isOneOf(projectKeys: readonly string[], link: string | null | undefined): boolean {
+  if (!link) return false
+  try {
+    // The website field of GitHub is free text, often without https://.
+    const url = /^https?:\/\//i.test(link) ? link : `https://${link}`
+    return projectKeys.includes(identityKeyOfUrl(url))
+  } catch {
+    return false
+  }
+}
+
+function toDevelopment(
+  { asOf, account, repository }: GitHubActivity,
+  { projectKeys }: Project,
+  checkedFor: string,
+): CoinDevelopment | null {
+  if (repository === null) return null
+  return {
+    asOf,
+    url: repository.url,
+    checkedFor,
+    isConfirmed: [account?.website, account?.x, repository.website].some((link) =>
+      isOneOf(projectKeys, link),
+    ),
+    isFork: repository.isFork,
+    commits90d: repository.commits90d,
+    contributors: repository.contributors,
+    latestReleaseAt: repository.latestRelease?.publishedAt ?? null,
+  }
+}
+
+async function loadDevelopment(
+  sources: FigureSources,
+  project: Project,
+  previous: CoinDevelopment | null,
+  now: Date,
+): Promise<Loaded<CoinDevelopment>> {
+  if (project.github === undefined) return { value: null }
+  const checkedFor = [project.github, ...project.projectKeys].join(' ')
+  // Figures of another link say nothing about this one.
+  const known = previous?.checkedFor === checkedFor ? previous : null
+  if (known !== null && now.getTime() - Date.parse(known.asOf) < DEVELOPMENT_MAX_AGE_MS) {
+    return { value: known }
+  }
+  try {
+    const value = toDevelopment(
+      await sources.gitHub.getActivity({ url: project.github }),
+      project,
+      checkedFor,
+    )
+    return value === null
+      ? { value: known, problem: 'GitHub shows no public code under this link.' }
+      : { value }
+  } catch (error) {
+    return { value: known, problem: `GitHub failed: ${reasonOf(error)}` }
+  }
+}
+
 /**
  * Loads all figures of a token. What cannot be loaded keeps its last value and its own `asOf`.
  * Without any market figure there is nothing to buy on-chain, so that is an error.
  */
 export async function loadFigures(
   sources: FigureSources,
-  token: Token,
+  token: Project,
   previous: CoinFigures | null,
+  now: Date,
 ): Promise<{ figures: CoinFigures; names?: { name: string; symbol: string } }> {
-  const [market, security, usage] = await Promise.all([
+  const [market, security, usage, trading, development] = await Promise.all([
     loadMarket(sources, token),
     loadSecurity(sources, token),
     loadUsage(sources, token),
+    loadTrading(sources, token),
+    loadDevelopment(sources, token, previous?.development ?? null, now),
   ])
   const currentMarket = market.value ?? previous?.market
   if (currentMarket === undefined) {
@@ -116,8 +211,10 @@ export async function loadFigures(
       market: currentMarket,
       security: security.value ?? previous?.security ?? null,
       usage: usage.value ?? previous?.usage ?? null,
-      problems: [market.problem, security.problem, usage.problem].filter(
-        (problem): problem is string => problem !== undefined,
+      trading: trading.value ?? previous?.trading ?? null,
+      development: development.value,
+      problems: [market, security, usage, trading, development].flatMap(({ problem }) =>
+        problem === undefined ? [] : [problem],
       ),
     },
   }

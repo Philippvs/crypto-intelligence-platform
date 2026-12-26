@@ -5,14 +5,21 @@ import { CLEAN_SECURITY, createFakeSources } from './moonshot.testkit.js'
 const address = (digit) => `0x${digit.repeat(40)}`
 const hoursAgo = (hours) => new Date(Date.now() - hours * 3_600_000)
 
-const parts = (...points) =>
-  Object.fromEntries(
-    ['product', 'adoption', 'team', 'tokenomics', 'upside'].map((part, index) => [
-      part,
-      points[index],
-    ]),
-  )
-const rate = (points, reason) => ({ points, reason })
+const NO_FACTS = { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null }
+const HARBOR_CODE = 'https://github.com/harbor-yield/pools'
+const REPOSITORIES = {
+  [HARBOR_CODE]: {
+    account: { website: 'https://harbor-yield.example', x: null },
+    repository: {
+      url: HARBOR_CODE,
+      website: null,
+      isFork: false,
+      commits90d: 64,
+      contributors: 9,
+      latestRelease: { name: 'v3.1', publishedAt: hoursAgo(24 * 40).toISOString() },
+    },
+  },
+}
 
 const COINS = [
   {
@@ -34,21 +41,17 @@ const COINS = [
         url: 'https://defillama.com',
         tvlUsd: 59_200_000,
         tvlChange7dPercent: 4.2,
-        fees: { last30dUsd: 3_700_000 },
+        fees: { last7dUsd: 700_000, last30dUsd: 3_700_000 },
         revenue: { last30dUsd: 296_000 },
       },
+      trading: { uniqueTraders24h: 620, circulatingPercent: 32 },
     },
     description: 'Lending pools that pay a part of their fees to token holders.',
     thesis:
       'Users pay 3.7 million USD fees in 30 days while the coin is valued at 13 million. A part of the revenue goes to holders, which few projects of this size do.',
     mainRisk: 'Fees fell by 59 % in one month',
-    score: parts(
-      rate(16, 'Live since 2025 with two audits.'),
-      rate(17, 'High fees, but falling.'),
-      rate(15, 'The founder built a known exchange before.'),
-      rate(9, '37 % for team and investors, still locked.'),
-      rate(12, 'Low valuation compared to its fees.'),
-    ),
+    facts: NO_FACTS,
+    github: HARBOR_CODE,
     note: '2026-12-26: Fees come mostly from one Bitcoin pool.\nSource: https://defillama.com\n\nOpen question: What happens when the reward program ends in March?',
     mark: 'FAVORITE',
   },
@@ -73,17 +76,15 @@ const COINS = [
         warnings: [{ check: 'is_mintable', meaning: 'New tokens can be created.' }],
       },
       usage: undefined,
+      trading: { uniqueTraders24h: 140, circulatingPercent: 70.2 },
     },
     description: 'Encrypted messages between wallets, paid per message.',
     thesis: 'Paid messages doubled in two months and the team ships every week.',
     mainRisk: 'Everything depends on a single developer',
-    score: parts(
-      rate(15, 'The app works on Base mainnet.'),
-      rate(11, '4,100 paying wallets in the last 30 days.'),
-      rate(8, 'One known developer.'),
-      rate(null, 'No official supply schedule found.'),
-      rate(16, 'Very small valuation in a large market.'),
-    ),
+    facts: {
+      ...NO_FACTS,
+      activeUsers30d: { value: 4100, source: 'https://quietmail.example/stats' },
+    },
   },
   {
     hours: 80,
@@ -111,13 +112,7 @@ const COINS = [
     description: 'Rents out unused charging stations and settles the payments on-chain.',
     thesis: 'First paying cities, but the contract needs an explanation by the team.',
     mainRisk: 'A hidden owner can control the contract',
-    score: parts(
-      rate(12, 'Two pilot cities.'),
-      rate(6, 'Little volume so far.'),
-      rate(12, 'Team from the energy sector.'),
-      rate(4, 'Ten wallets hold 88 %.'),
-      rate(10, 'Already expensive for its usage.'),
-    ),
+    facts: NO_FACTS,
   },
   {
     hours: 120,
@@ -139,13 +134,7 @@ const COINS = [
     description: 'A meme coin without a product.',
     thesis: 'Short wave of attention on social media.',
     mainRisk: 'No product and hardly any liquidity',
-    score: parts(
-      rate(0, 'No product.'),
-      rate(4, 'Only trading.'),
-      rate(null, 'The team is unknown.'),
-      rate(8, 'Fixed supply.'),
-      rate(8, 'Small, but without a reason to grow.'),
-    ),
+    facts: NO_FACTS,
     mark: 'HIDDEN',
   },
 ]
@@ -156,13 +145,17 @@ export async function seedMoonshotDemo(store) {
     COINS.map(({ contractAddress, token }) => [contractAddress, token]),
   )
   const ids = {}
-  for (const { hours, token, note, mark, ...research } of COINS) {
+  for (const { hours, token, note, mark, github, ...research } of COINS) {
     const now = () => hoursAgo(hours)
-    const ctx = { store, now, sources: createFakeSources(tokens) }
+    const ctx = { store, now, sources: createFakeSources(tokens, now, REPOSITORIES) }
     const site = `https://${token.name.toLowerCase().replace(' ', '-')}.example`
     const { coin } = await saveCoin(ctx, {
       ...research,
-      links: { website: site, x: `https://x.com/${token.symbol.toLowerCase()}_demo` },
+      links: {
+        website: site,
+        x: `https://x.com/${token.symbol.toLowerCase()}_demo`,
+        ...(github === undefined ? {} : { github }),
+      },
       sources: [{ title: `${token.name} documentation`, url: `${site}/docs` }],
     })
     ids[token.symbol] = coin.id

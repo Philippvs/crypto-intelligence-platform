@@ -2,8 +2,6 @@ import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
 import { createCoinMarketCapClient } from '../domain/coinmarketcap/client'
 import { createCoinMarketCapService } from '../domain/coinmarketcap/service'
-import { createGeckoTerminalClient } from '../domain/geckoterminal/client'
-import { createGeckoTerminalService } from '../domain/geckoterminal/service'
 import { createGitHubClient } from '../domain/github/client'
 import { createGitHubService } from '../domain/github/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
@@ -87,7 +85,7 @@ export function createMcpServerDeps(
     defiLlamaService: onchainSources.defiLlama,
     goPlusService: onchainSources.goPlus,
     dexScreenerService: onchainSources.dexScreener,
-    geckoTerminalService: createGeckoTerminalService({ client: createGeckoTerminalClient() }),
+    geckoTerminalService: onchainSources.geckoTerminal,
     gitHubService: createGitHubService({ client: createGitHubClient(apiKeys.github) }),
     coinMarketCapService: createCoinMarketCapService({
       client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
@@ -96,6 +94,6 @@ export function createMcpServerDeps(
     marketService,
     telegramService,
     tradeSetupService,
-    moonshot: createMoonshotContext(),
+    moonshot: createMoonshotContext(apiKeys.github),
   }
 }

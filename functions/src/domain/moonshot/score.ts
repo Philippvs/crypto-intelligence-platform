@@ -1,0 +1,215 @@
+import {
+  SCORE_PARTS,
+  type CoinFacts,
+  type CoinFigures,
+  type CoinScore,
+  type CriterionId,
+  type Exclusion,
+  type ScoreCriterion,
+  type ScorePart,
+} from './model'
+
+/**
+ * Increase this with every change of weights or scales, so that stored scores stay comparable.
+ * The next refresh calculates all coins again.
+ */
+export const SCORE_FORMULA = 1
+
+export const MIN_LIQUIDITY_USD = 50_000
+export const MAX_SELL_TAX_PERCENT = 10
+/** Figures that an agent found, and code that cannot be assigned safely, count half. */
+const HALF = 0.5
+const MAX_FEE_MULTIPLE = 10_000
+const DAYS_PER_YEAR = 365
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** `zero` gives no points and `full` all of them; `zero` may be the larger one. */
+type Scale = { max: number; zero: number; full: number; steps: 'linear' | 'log' }
+
+/** All weights. They add up to 100. */
+export const SCALES = {
+  usage: {
+    fees: { max: 12, zero: 10_000, full: 1_000_000, steps: 'log' },
+    revenue: { max: 8, zero: 5_000, full: 500_000, steps: 'log' },
+    tvl: { max: 5, zero: 100_000, full: 50_000_000, steps: 'log' },
+    feesTrend: { max: 5, zero: -30, full: 30, steps: 'linear' },
+  },
+  upside: {
+    feeMultiple: { max: 15, zero: 100, full: 5, steps: 'log' },
+    size: { max: 10, zero: 100_000_000, full: 5_000_000, steps: 'log' },
+  },
+  tokens: {
+    topHolders: { max: 10, zero: 70, full: 20, steps: 'linear' },
+    circulating: { max: 7, zero: 30, full: 90, steps: 'linear' },
+    creator: { max: 3, zero: 10, full: 0, steps: 'linear' },
+  },
+  development: {
+    commits: { max: 6, zero: 1, full: 100, steps: 'log' },
+    contributors: { max: 6, zero: 1, full: 10, steps: 'log' },
+    releaseAge: { max: 3, zero: 365, full: 60, steps: 'linear' },
+  },
+  trading: {
+    liquidityShare: { max: 5, zero: 1, full: 10, steps: 'log' },
+    traders: { max: 5, zero: 20, full: 500, steps: 'log' },
+  },
+} as const satisfies Record<ScorePart, Partial<Record<CriterionId, Scale>>>
+
+/** Takes the place of deposits for products that hold no money. */
+const USERS: Scale = { max: SCALES.usage.tvl.max, zero: 500, full: 50_000, steps: 'log' }
+
+function round(value: number, digits = 1): number {
+  return Number(value.toFixed(digits))
+}
+
+function shareOf({ zero, full, steps }: Scale, value: number): number {
+  const position =
+    steps === 'linear'
+      ? (value - zero) / (full - zero)
+      : value <= 0
+        ? full > zero
+          ? 0
+          : 1
+        : Math.log(value / zero) / Math.log(full / zero)
+  return Math.min(1, Math.max(0, position))
+}
+
+function rate(id: CriterionId, scale: Scale, value: number | null, isHalf = false): ScoreCriterion {
+  const points = value === null ? 0 : scale.max * shareOf(scale, value) * (isHalf ? HALF : 1)
+  return {
+    id,
+    value: value === null ? null : round(value, 2),
+    points: round(points),
+    maxPoints: scale.max,
+    isHalf: value !== null && isHalf,
+  }
+}
+
+function percentOf(part: number | null, whole: number | null): number | null {
+  return part === null || whole === null || whole <= 0 ? null : (part / whole) * 100
+}
+
+function exclusionsOf({ market, security }: CoinFigures): Exclusion[] {
+  const exclusions: Exclusion[] = []
+  if ((security?.critical.length ?? 0) > 0) exclusions.push('CRITICAL_SECURITY')
+  if (market.liquidityUsd !== null && market.liquidityUsd < MIN_LIQUIDITY_USD) {
+    exclusions.push('LOW_LIQUIDITY')
+  }
+  if ((security?.sellTaxPercent ?? 0) > MAX_SELL_TAX_PERCENT) exclusions.push('HIGH_SELL_TAX')
+  return exclusions
+}
+
+function rateUsage({ usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+  const scales = SCALES.usage
+  const fees = usage?.fees30dUsd ?? null
+  const revenue = usage?.revenue30dUsd ?? null
+  const week = usage?.fees7dUsd ?? null
+  const trend =
+    fees === null || fees <= 0 || week === null ? null : (week / 7 / (fees / 30) - 1) * 100
+  const tvl = rate('tvl', scales.tvl, usage?.tvlUsd ?? null)
+  const users = rate('users', USERS, facts.activeUsers30d?.value ?? null, true)
+  const useUsers = users.value !== null && (tvl.value === null || users.points > tvl.points)
+  return [
+    rate('fees', scales.fees, fees ?? facts.fees30dUsd?.value ?? null, fees === null),
+    rate(
+      'revenue',
+      scales.revenue,
+      revenue ?? facts.revenue30dUsd?.value ?? null,
+      revenue === null,
+    ),
+    useUsers ? users : tvl,
+    rate('feesTrend', scales.feesTrend, trend),
+  ]
+}
+
+function rateUpside({ market, usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+  const valuation = market.marketCapUsd ?? market.fdvUsd
+  const loaded = usage?.fees30dUsd ?? null
+  const fees = loaded ?? facts.fees30dUsd?.value ?? null
+  const yearly = fees === null ? null : (fees / 30) * DAYS_PER_YEAR
+  const multiple =
+    valuation === null || yearly === null
+      ? null
+      : yearly <= 0
+        ? MAX_FEE_MULTIPLE
+        : Math.min(MAX_FEE_MULTIPLE, valuation / yearly)
+  return [
+    rate('feeMultiple', SCALES.upside.feeMultiple, multiple, loaded === null),
+    rate('size', SCALES.upside.size, valuation),
+  ]
+}
+
+function rateTokens({ security, trading }: CoinFigures): ScoreCriterion[] {
+  return [
+    rate('topHolders', SCALES.tokens.topHolders, security?.unlockedTopHoldersPercent ?? null),
+    rate('circulating', SCALES.tokens.circulating, trading?.circulatingPercent ?? null),
+    rate('creator', SCALES.tokens.creator, security?.creatorPercent ?? null),
+  ]
+}
+
+function rateDevelopment({ development }: CoinFigures): ScoreCriterion[] {
+  const scales = SCALES.development
+  const isHalf = development !== null && (!development.isConfirmed || development.isFork)
+  const release = development?.latestReleaseAt ?? null
+  // Measured from the time of loading, so that the same data always gives the same score.
+  const releaseAge =
+    development === null || release === null
+      ? null
+      : Math.max(0, (Date.parse(development.asOf) - Date.parse(release)) / DAY_MS)
+  const commits = development?.commits90d ?? null
+  const contributors = development?.contributors ?? null
+  return [
+    rate('commits', scales.commits, commits, isHalf),
+    // People who left long ago do not help a project that nobody works on any more.
+    rate(
+      'contributors',
+      scales.contributors,
+      commits === 0 && contributors !== null ? 0 : contributors,
+      isHalf,
+    ),
+    rate('releaseAge', scales.releaseAge, releaseAge, isHalf),
+  ]
+}
+
+function rateTrading({ market, trading }: CoinFigures): ScoreCriterion[] {
+  const liquidityShare = percentOf(market.liquidityUsd, market.marketCapUsd ?? market.fdvUsd)
+  return [
+    rate('liquidityShare', SCALES.trading.liquidityShare, liquidityShare),
+    rate('traders', SCALES.trading.traders, trading?.uniqueTraders24h ?? null),
+  ]
+}
+
+const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0)
+
+/** The same figures and facts always give the same score. No agent can send points. */
+export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
+  const criteria: Record<ScorePart, ScoreCriterion[]> = {
+    usage: rateUsage(figures, facts),
+    upside: rateUpside(figures, facts),
+    tokens: rateTokens(figures),
+    development: rateDevelopment(figures),
+    trading: rateTrading(figures),
+  }
+  const all = SCORE_PARTS.flatMap((part) => criteria[part])
+  const known = all.map(({ value, maxPoints, isHalf }) =>
+    value === null ? 0 : maxPoints * (isHalf ? HALF : 1),
+  )
+  const exclusions = exclusionsOf(figures)
+  const partOf = (part: ScorePart) => ({
+    points: round(sum(criteria[part].map(({ points }) => points))),
+    maxPoints: sum(criteria[part].map(({ maxPoints }) => maxPoints)),
+    criteria: criteria[part],
+  })
+  return {
+    formula: SCORE_FORMULA,
+    total: exclusions.length > 0 ? null : Math.round(sum(all.map(({ points }) => points))),
+    dataPercent: Math.round(sum(known)),
+    exclusions,
+    parts: {
+      usage: partOf('usage'),
+      upside: partOf('upside'),
+      tokens: partOf('tokens'),
+      development: partOf('development'),
+      trading: partOf('trading'),
+    },
+  }
+}

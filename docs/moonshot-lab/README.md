@@ -6,7 +6,8 @@ Grok searches for coins every day and puts them into a list. You mark or hide th
 Grok routine ── bearer token ──▶ function `mcp` ─────┐
 ChatGPT ── OAuth, role admin ──▶ function `chatgpt` ─┼─▶ domain/moonshot ──▶ Firestore ──▶ app
 App ── sign-in, role admin ────▶ callables ──────────┤        │
-Every 6 hours ─────────────────▶ schedule ───────────┘        └─ DEX Screener, GoPlus, DefiLlama
+Every 6 hours ─────────────────▶ schedule ───────────┘        └─ DEX Screener, GoPlus, DefiLlama,
+                                                               GeckoTerminal, GitHub
 ```
 
 ## Rules
@@ -14,9 +15,40 @@ Every 6 hours ─────────────────▶ schedule �
 - **The server loads all figures itself.** Agents send only research. A figure that cannot be loaded keeps its last value and date, and `figures.problems` says why.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.
 - **A hidden coin stays away.** Grok cannot save it again, not under another address either.
-- **The score** is the sum of five parts with 0 to 20 points each, given by Grok. A part without evidence adds nothing. It shows how interesting a coin is, not a chance of profit.
+- **The score is calculated**, see below. No agent can give points.
 - **Notes are never lost.** Every version stays stored. Saving fails when somebody else changed the note in the meantime.
 - **Grok does not see your notes** and cannot set marks.
+
+## Score
+
+`functions/src/domain/moonshot/score.ts` turns figures into 0 to 100 points. The same data always gives the same score.
+
+**No score at all:** a critical security finding, less than 50,000 USD liquidity, or more than 10 % tax on selling.
+
+| Part         | Points | Criterion                               | Points | No points at | All points at |
+| ------------ | -----: | --------------------------------------- | -----: | ------------ | ------------- |
+| Usage        |     30 | Fees in 30 days                         |     12 | 10,000 USD   | 1 million USD |
+|              |        | Revenue in 30 days                      |      8 | 5,000 USD    | 500,000 USD   |
+|              |        | Money deposited                         |      5 | 100,000 USD  | 50 million    |
+|              |        | or active users in 30 days              |      5 | 500          | 50,000        |
+|              |        | Fees of the last week against the month |      5 | -30 %        | +30 %         |
+| Room to grow |     25 | Market cap compared with yearly fees    |     15 | 100 times    | 5 times       |
+|              |        | Market cap                              |     10 | 100 million  | 5 million     |
+| Token owners |     20 | Largest holders, without locked tokens  |     10 | 70 %         | 20 %          |
+|              |        | Tokens already in circulation           |      7 | 30 %         | 90 %          |
+|              |        | Share of the creator                    |      3 | 10 %         | 0 %           |
+| Development  |     15 | Code changes in 90 days                 |      6 | 1            | 100           |
+|              |        | Developers, if the code still changes   |      6 | 1            | 10            |
+|              |        | Age of the latest release               |      3 | 365 days     | 60 days       |
+| Trading      |     10 | Liquidity compared with market cap      |      5 | 1 %          | 10 %          |
+|              |        | Traders in 24 hours, busiest pool       |      5 | 20           | 500           |
+
+- Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
+- **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.
+- **Half points** for figures that Grok found itself (each needs a source) and for code that is a fork or whose GitHub page does not name the website or X account of the coin.
+- The weights are assumptions. `moonshotScoreHistory` keeps one score per coin and day with all values and the price, to check them after some months. After a change of the formula, increase `SCORE_FORMULA`; the next refresh calculates all coins again.
+- The largest holders can include exchanges and trading pools, because no source names them all. Such coins get fewer points than they deserve.
+- GitHub is checked at most every 3 days per coin, because only about 8 checks per hour are possible without a key.
 
 ## Who can do what
 
@@ -33,11 +65,12 @@ New accounts cannot be created in production, because sign-up is disabled in Fir
 
 ## Data
 
-| Collection         | Content                                                             |
-| ------------------ | ------------------------------------------------------------------- |
-| `moonshotCoins`    | One document per token: research, score, figures, mark, newest note |
-| `moonshotNotes`    | Every version of every note                                         |
-| `moonshotSearches` | Report and rejected candidates of each search                       |
+| Collection             | Content                                                                    |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `moonshotCoins`        | One document per token: research, facts, score, figures, mark, newest note |
+| `moonshotNotes`        | Every version of every note                                                |
+| `moonshotScoreHistory` | Score, values and price per coin and day; only the server reads it         |
+| `moonshotSearches`     | Report and rejected candidates of each search                              |
 
 Types: `functions/src/domain/moonshot/model.ts`. Clients read through the security rules; only the server writes.
 

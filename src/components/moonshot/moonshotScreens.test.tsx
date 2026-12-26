@@ -35,7 +35,15 @@ function figuresOf(coin: MoonshotCoin): string {
 describe('CoinTable', () => {
   it('shows score, value and risk', () => {
     const html = table(coinFixture())
-    for (const text of ['Acme Proofs', 'ACME on Base', '57', '$21.9M', '$3.6M', 'One customer']) {
+    for (const text of [
+      'Acme Proofs',
+      'ACME on Base',
+      '57',
+      '78% data',
+      '$21.9M',
+      '$3.6M',
+      'One customer',
+    ]) {
       expect(html).toContain(text)
     }
     expect(html).not.toContain('Critical security finding')
@@ -65,6 +73,15 @@ describe('CoinTable', () => {
     expect(html).toContain('Critical security finding')
   })
 
+  it('shows an excluded coin without a score', () => {
+    const { score } = coinFixture()
+    const html = table(
+      coinFixture({ score: { ...score, total: null, exclusions: ['LOW_LIQUIDITY'] } }),
+    )
+    expect(html).toContain('excluded')
+    expect(html).not.toContain('<strong>57</strong>')
+  })
+
   it('offers no buttons without the role admin', () => {
     expect(table(coinFixture())).toContain('Hide Acme Proofs')
     expect(table(coinFixture(), false)).not.toContain('Hide Acme Proofs')
@@ -80,6 +97,28 @@ describe('coin page', () => {
     expect(html).toContain('This coin could not be checked.')
     expect(html).toContain('GoPlus does not know this token.')
     expect(html).not.toContain('Fees in 30 days')
+  })
+
+  it('explains every point of the score', () => {
+    const html = renderToStaticMarkup(<CoinResearch coin={coinFixture()} />)
+    for (const text of [
+      'Score: 57 of 100',
+      '78% of the points',
+      '$120K',
+      '15.2 times',
+      '4,100',
+      'Counts half: found by Grok',
+      'href="https://stats.acme.example"',
+    ]) {
+      expect(html).toContain(text)
+    }
+    const { score } = coinFixture()
+    const excluded = coinFixture({
+      score: { ...score, total: null, exclusions: ['HIGH_SELL_TAX'] },
+    })
+    const excludedHtml = renderToStaticMarkup(<CoinResearch coin={excluded} />)
+    expect(excludedHtml).toContain('No score')
+    expect(excludedHtml).toContain('More than 10% tax on selling.')
   })
 
   it('says who wrote the note and links its sources', () => {

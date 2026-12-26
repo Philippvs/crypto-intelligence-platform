@@ -6,29 +6,53 @@ import { MoonshotError } from './errors'
 import { loadFigures } from './figures'
 import { coinIdOf, contentId, identityKeyOfUrl, normalizeUrl } from './identity'
 import type { finishSearchSchema, saveCoinSchema } from './inputs'
-import {
-  SCORE_PARTS,
-  type CoinLinks,
-  type CoinMark,
-  type CoinScore,
-  type MoonshotCoin,
-  type MoonshotSearch,
-  type NoteAuthor,
-  type StoredNote,
+import type {
+  CoinFacts,
+  CoinLinks,
+  CoinMark,
+  MoonshotCoin,
+  MoonshotSearch,
+  NoteAuthor,
+  ResearchedFact,
+  StoredNote,
+  StoredScore,
 } from './model'
+import { scoreOf } from './score'
 
 /** Enough for about two weeks of daily searches. */
 const REMEMBERED_SEARCHES = 14
-const PARALLEL_REFRESHES = 3
 
 function notFound(coinId: string): MoonshotError {
   return new MoonshotError('NOT_FOUND', `No coin has the id "${coinId}".`)
 }
 
-function scoreOf(parts: CoinScore['parts']): CoinScore {
+/** Calculates the score and remembers it together with the price of that day. */
+function withScore(
+  coin: Omit<MoonshotCoin, 'score'>,
+  now: Date,
+): { coin: MoonshotCoin; score: StoredScore } {
+  const score = scoreOf(coin.figures, coin.facts)
+  const savedAt = now.toISOString()
   return {
-    parts,
-    total: SCORE_PARTS.reduce((sum, part) => sum + (parts[part].points ?? 0), 0),
+    coin: { ...coin, score },
+    score: {
+      id: `${coin.id}_${savedAt.slice(0, 10)}`,
+      coinId: coin.id,
+      savedAt,
+      priceUsd: coin.figures.market.priceUsd,
+      marketCapUsd: coin.figures.market.marketCapUsd,
+      score,
+    },
+  }
+}
+
+function normalizeFacts(facts: CoinFacts): CoinFacts {
+  const normalize = (fact: ResearchedFact | null): ResearchedFact | null =>
+    fact === null ? null : { value: fact.value, source: normalizeUrl(fact.source) }
+  return {
+    fees30dUsd: normalize(facts.fees30dUsd),
+    revenue30dUsd: normalize(facts.revenue30dUsd),
+    activeUsers30d: normalize(facts.activeUsers30d),
   }
 }
 
@@ -81,6 +105,8 @@ export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
         website: links.website ?? links.x,
         mark,
         score: score.total,
+        dataPercent: score.dataPercent,
+        exclusions: score.exclusions,
         reviewedAt,
       })),
     lastSearches: searches,
@@ -111,14 +137,16 @@ export async function saveCoin(
   const links = normalizeLinks(input.links)
   const projectKeys = projectKeysOf(links)
   const sources = input.sources.map(({ title, url }) => ({ title, url: normalizeUrl(url) }))
+  const facts = normalizeFacts(input.facts)
   const id = coinIdOf(chain, contractAddress)
 
   const known = await ctx.store.getCoin(id)
   if (known?.mark === 'HIDDEN') throw hiddenByUser(known.name)
   const { figures, names } = await loadFigures(
     ctx.sources,
-    { chain, contractAddress },
+    { chain, contractAddress, github: links.github, projectKeys },
     known?.figures ?? null,
+    ctx.now(),
   )
   const now = ctx.now().toISOString()
 
@@ -132,7 +160,7 @@ export async function saveCoin(
         `${other.name} (${other.id}) already uses this website or X account. Update that coin on ${other.chain} instead, or correct the links.`,
       )
     }
-    const coin: MoonshotCoin = {
+    const unrated: Omit<MoonshotCoin, 'score'> = {
       id,
       chain,
       contractAddress,
@@ -144,14 +172,15 @@ export async function saveCoin(
       mainRisk: input.mainRisk,
       links,
       sources,
-      score: scoreOf(input.score),
+      facts,
       figures,
       mark: current?.mark ?? 'NONE',
       note: current?.note ?? null,
       foundAt: current?.foundAt ?? now,
       reviewedAt: now,
     }
-    return { coin, result: { created: current === null, coin: withoutNote(coin) } }
+    const { coin, score } = withScore(unrated, ctx.now())
+    return { coin, score, result: { created: current === null, coin: withoutNote(coin) } }
   })
 }
 
@@ -226,34 +255,40 @@ export async function getCoinWithNotes(
 
 export async function refreshCoin(ctx: MoonshotContext, coinId: string): Promise<MoonshotCoin> {
   const known = await getCoin(ctx, coinId)
-  const { figures } = await loadFigures(ctx.sources, known, known.figures)
+  const { figures } = await loadFigures(
+    ctx.sources,
+    { ...known, github: known.links.github },
+    known.figures,
+    ctx.now(),
+  )
   return ctx.store.changeCoin(coinId, [], (current) => {
     if (current === null) throw notFound(coinId)
-    const coin = { ...current, figures }
-    return { coin, result: coin }
+    const { coin, score } = withScore({ ...current, figures }, ctx.now())
+    return { coin, score, result: coin }
   })
 }
 
-/** One coin that fails must not stop the others. */
+/**
+ * One coin that fails must not stop the others. `pauseMs` between two coins keeps the refresh
+ * within the limit of GeckoTerminal.
+ */
 export async function refreshAllCoins(
   ctx: MoonshotContext,
+  pauseMs = 0,
 ): Promise<{ refreshed: number; failed: number }> {
-  const waiting = (await ctx.store.listCoins()).filter((coin) => coin.mark !== 'HIDDEN')
-  const total = waiting.length
+  const coins = (await ctx.store.listCoins()).filter((coin) => coin.mark !== 'HIDDEN')
   let failed = 0
-  const worker = async (): Promise<void> => {
-    for (let coin = waiting.pop(); coin !== undefined; coin = waiting.pop()) {
-      try {
-        await refreshCoin(ctx, coin.id)
-      } catch (error) {
-        failed += 1
-        console.error(
-          `[moonshot] refresh of ${coin.id} failed`,
-          error instanceof Error ? error.message : 'unknown',
-        )
-      }
+  for (const [index, coin] of coins.entries()) {
+    if (index > 0 && pauseMs > 0) await new Promise((resolve) => setTimeout(resolve, pauseMs))
+    try {
+      await refreshCoin(ctx, coin.id)
+    } catch (error) {
+      failed += 1
+      console.error(
+        `[moonshot] refresh of ${coin.id} failed`,
+        error instanceof Error ? error.message : 'unknown',
+      )
     }
   }
-  await Promise.all(Array.from({ length: PARALLEL_REFRESHES }, worker))
-  return { refreshed: total - failed, failed }
+  return { refreshed: coins.length - failed, failed }
 }

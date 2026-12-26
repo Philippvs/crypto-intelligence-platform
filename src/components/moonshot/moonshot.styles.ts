@@ -10,7 +10,7 @@ export const Panel = styled('section')(({ theme }) => ({
   overflowWrap: 'anywhere',
 }))
 
-const COLUMNS = 'minmax(0, 2fr) 3.5rem 6rem 6rem minmax(0, 1.6fr) 5.5rem'
+const COLUMNS = 'minmax(0, 2fr) 4.5rem 6rem 6rem minmax(0, 1.6fr) 5.5rem'
 
 export const CoinColumns = styled('div')(({ theme }) => ({
   display: 'grid',
@@ -121,12 +121,29 @@ export const CoinLayout = styled(Box)(({ theme }) => ({
 export const ScoreRow = styled('li')(({ theme }) => ({
   listStyle: 'none',
   display: 'grid',
-  gridTemplateColumns: '7rem minmax(0, 1fr) 4rem',
+  gridTemplateColumns: '7rem minmax(0, 1fr) 4.5rem',
   gap: `${theme.spacing(0.25)} ${theme.spacing(1.5)}`,
   alignItems: 'center',
   padding: `${theme.spacing(1)} 0`,
   '& > .points': { fontFamily: mono, fontSize: '0.9rem', textAlign: 'right' },
-  '& > .reason': { gridColumn: '1 / -1' },
+}))
+
+/** Criterion, its value and its points. */
+export const CriterionList = styled('ul')(({ theme }) => ({
+  gridColumn: '1 / -1',
+  listStyle: 'none',
+  margin: 0,
+  padding: 0,
+  fontSize: '0.875rem',
+  color: theme.palette.text.secondary,
+  '& > li': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto 4.5rem',
+    gap: `0 ${theme.spacing(1.5)}`,
+    padding: `${theme.spacing(0.25)} 0`,
+  },
+  '& .value': { fontFamily: mono, fontSize: '0.85rem', textAlign: 'right' },
+  '& small': { gridColumn: '1 / -1' },
 }))
 
 export const NoteText = styled('div')({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' })

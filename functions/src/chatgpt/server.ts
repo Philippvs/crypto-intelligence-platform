@@ -9,7 +9,7 @@ import { CHATGPT_SCOPE } from './config'
 
 const INSTRUCTIONS = `This server gives you the coins that the AI agent Grok found for the user's app "Tenor", section Moonshot Lab. You research them together with the user and keep the note of each coin.
 
-Researching: start with list_coins, then read get_coin for every coin you discuss. Check Grok's work instead of repeating it: is the usage real, who holds the tokens, when do more tokens unlock, what is missing? Use web search for facts that matter. figures were loaded by the server at the times in asOf; call refresh_coin when the user needs current ones. null means unknown, not 0. No security finding does not mean safe. The score shows how interesting a coin is, not a chance of profit. Name weak points openly, and say so when no coin is convincing.
+Researching: start with list_coins, then read get_coin for every coin you discuss. Check Grok's work instead of repeating it: is the usage real, who holds the tokens, when do more tokens unlock, what is missing? Use web search for facts that matter. figures were loaded by the server at the times in asOf; call refresh_coin when the user needs current ones. null means unknown, not 0. No security finding does not mean safe. The server calculates the score from figures with a fixed formula; nobody can change it, and it is not a chance of profit. dataPercent says how much could be checked: a low score with little data means unknown, not bad. total null means excluded, for the reasons in exclusions. Name weak points openly, and say so when no coin is convincing.
 
 Notes: each coin has one note, shared with the user. When you found out something worth keeping, or the user asks, write it with save_note. Read get_coin first, keep what the user wrote, and send the complete new text with baseVersion. Write plain text without Markdown: short lines, newest findings first, each with its date and the full address of its source. Say what is a fact and what is your opinion. On CONFLICT load the coin again and merge.
 
@@ -28,7 +28,7 @@ type ToolSpec<Schema extends z.ZodObject> = {
 /** Tools for ChatGPT, on behalf of one signed-in user whose role was already checked. */
 export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   const server = new McpServer(
-    { name: 'tenor-moonshot-lab', version: '2.0.0' },
+    { name: 'tenor-moonshot-lab', version: '2.1.0' },
     { instructions: INSTRUCTIONS },
   )
 
@@ -76,7 +76,7 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
         now: ctx.now().toISOString(),
         lastSearch: searches.at(0) ?? null,
         coins: coins
-          .sort((a, b) => b.score.total - a.score.total)
+          .sort((a, b) => (b.score.total ?? -1) - (a.score.total ?? -1))
           .map((coin) => ({
             id: coin.id,
             name: coin.name,
@@ -85,6 +85,8 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
             description: coin.description,
             mark: coin.mark,
             score: coin.score.total,
+            dataPercent: coin.score.dataPercent,
+            exclusions: coin.score.exclusions,
             mainRisk: coin.mainRisk,
             marketCapUsd: coin.figures.market.marketCapUsd,
             liquidityUsd: coin.figures.market.liquidityUsd,
@@ -101,7 +103,7 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   register('get_coin', {
     title: 'Get a coin with its note',
     description:
-      'Use this before you judge a coin or write its note. Returns the research by Grok with sources, the score with its reasons, all figures, the current note with its version, and older versions of the note.',
+      'Use this before you judge a coin or write its note. Returns the research by Grok with sources, the score with value and points of every criterion (isHalf: counted half, because only Grok or the project itself says so), all figures, the current note with its version, and older versions of the note.',
     schema: inputs.coinIdSchema,
     writes: false,
     run: ({ coinId }) => getCoinWithNotes(ctx, coinId),
@@ -110,13 +112,13 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   register('refresh_coin', {
     title: 'Load current figures',
     description:
-      'Use this when current figures matter. Loads price, market cap, liquidity, security and usage of one coin again and stores them. figures.problems says what could not be loaded; those figures keep their old asOf.',
+      'Use this when current figures matter. Loads the figures of one coin again, calculates its score and stores both. GitHub is checked at most every 3 days. figures.problems says what could not be loaded; those figures keep their old asOf.',
     schema: inputs.coinIdSchema,
     writes: true,
     openWorld: true,
     run: async ({ coinId }) => {
-      const { id, name, figures } = await refreshCoin(ctx, coinId)
-      return { id, name, figures }
+      const { id, name, figures, score } = await refreshCoin(ctx, coinId)
+      return { id, name, figures, score }
     },
   })
 

@@ -1,11 +1,17 @@
-import type { ScorePart } from '../../data/moonshotSchemas'
+import type { Exclusion, ScoreCriterion, ScorePart } from '../../data/moonshotSchemas'
 
 export const scorePartLabels: Readonly<Record<ScorePart, string>> = {
-  product: 'Product',
-  adoption: 'Usage',
-  team: 'Team',
-  tokenomics: 'Token supply',
+  usage: 'Usage',
   upside: 'Room to grow',
+  tokens: 'Token owners',
+  development: 'Development',
+  trading: 'Trading',
+}
+
+export const exclusionLabels: Readonly<Record<Exclusion, string>> = {
+  CRITICAL_SECURITY: 'The security check has a critical finding.',
+  LOW_LIQUIDITY: 'Less than $50,000 liquidity.',
+  HIGH_SELL_TAX: 'More than 10% tax on selling.',
 }
 
 const CHAIN_NAMES: Readonly<Record<string, string>> = {
@@ -49,4 +55,45 @@ export function formatPercent(value: number | null): string {
   return value === null
     ? NO_DATA
     : `${value.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
+}
+
+/** Counted at most up to this number. */
+const MAX_COUNTED = 100
+
+function formatLimitedCount(value: number | null): string {
+  return value !== null && value >= MAX_COUNTED ? `${MAX_COUNTED} or more` : formatCount(value)
+}
+
+const criteria: Readonly<
+  Record<ScoreCriterion['id'], { label: string; format: (value: number | null) => string }>
+> = {
+  fees: { label: 'Fees in 30 days', format: formatUsd },
+  revenue: { label: 'Revenue in 30 days', format: formatUsd },
+  tvl: { label: 'Money deposited', format: formatUsd },
+  users: { label: 'Active users in 30 days', format: formatCount },
+  feesTrend: { label: 'Fees, last week against the month', format: formatPercent },
+  feeMultiple: {
+    label: 'Market cap compared with yearly fees',
+    format: (value) =>
+      value === null
+        ? NO_DATA
+        : `${value.toLocaleString('en-US', { maximumFractionDigits: 1 })} times`,
+  },
+  size: { label: 'Market cap', format: formatUsd },
+  topHolders: { label: 'Largest holders, without locked tokens', format: formatPercent },
+  circulating: { label: 'Tokens already in circulation', format: formatPercent },
+  creator: { label: 'Creator owns', format: formatPercent },
+  commits: { label: 'Code changes in 90 days', format: formatLimitedCount },
+  contributors: { label: 'Developers', format: formatLimitedCount },
+  releaseAge: {
+    label: 'Age of the latest release',
+    format: (value) => (value === null ? NO_DATA : `${Math.round(value)} days`),
+  },
+  liquidityShare: { label: 'Liquidity compared with market cap', format: formatPercent },
+  traders: { label: 'Traders in 24 hours', format: formatCount },
+}
+
+export function describeCriterion({ id, value }: ScoreCriterion): { label: string; value: string } {
+  const { label, format } = criteria[id]
+  return { label, value: format(value) }
 }

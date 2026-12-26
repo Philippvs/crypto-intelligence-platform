@@ -1,5 +1,5 @@
 export const MCP_SERVER_NAME = 'crypto-intelligence-platform' as const
-export const MCP_SERVER_VERSION = '1.2.0-github' as const
+export const MCP_SERVER_VERSION = '1.3.0-score' as const
 
 export const MCP_TOOL_GET_APP_INFO = 'get_app_info' as const
 export const MCP_TOOL_FETCH_ANALYST_VIDEOS = 'fetch_analyst_videos' as const

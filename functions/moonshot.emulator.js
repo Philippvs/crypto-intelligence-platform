@@ -63,6 +63,11 @@ test('coin, note and search are stored in Firestore', async () => {
   assert.equal(notes.length, 1)
   assert.equal(notes[0].text, stored.note.text)
   assert.equal((await ctx.store.listSearches(5)).length, 1)
+  const history = await getFirestore().collection('moonshotScoreHistory').get()
+  assert.deepEqual(
+    history.docs.map((doc) => [doc.id, doc.data().score.total]),
+    [[`${coin.id}_2026-12-26`, coin.score.total]],
+  )
 })
 
 test('two calls at the same time cannot list one project twice', async () => {

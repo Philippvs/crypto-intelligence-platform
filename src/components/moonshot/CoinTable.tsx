@@ -55,7 +55,10 @@ export const CoinTable: React.FunctionComponent<CoinTableProps> = ({
             </Box>
             <RowFigure sx={{ gridArea: 'score' }}>
               <small className="label">Score</small>
-              <strong>{coin.score.total}</strong>
+              <strong>{coin.score.total ?? 'None'}</strong>
+              <small>
+                {coin.score.total === null ? 'excluded' : `${coin.score.dataPercent}% data`}
+              </small>
             </RowFigure>
             <RowFigure sx={{ gridArea: 'cap' }}>
               <small className="label">Market cap</small>

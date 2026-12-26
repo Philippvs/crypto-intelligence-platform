@@ -6,12 +6,43 @@ export const coinMarks = ['NONE', 'FAVORITE', 'HIDDEN'] as const
 const coinMarkSchema = v.picklist(coinMarks)
 export type CoinMark = v.InferOutput<typeof coinMarkSchema>
 
-export const scoreParts = ['product', 'adoption', 'team', 'tokenomics', 'upside'] as const
+export const scoreParts = ['usage', 'upside', 'tokens', 'development', 'trading'] as const
 export type ScorePart = (typeof scoreParts)[number]
 
 const text = v.string()
 const figure = v.nullable(v.number())
-const ratingSchema = v.object({ points: figure, reason: text })
+const criterionSchema = v.object({
+  id: v.picklist([
+    'fees',
+    'revenue',
+    'tvl',
+    'users',
+    'feesTrend',
+    'feeMultiple',
+    'size',
+    'topHolders',
+    'circulating',
+    'creator',
+    'commits',
+    'contributors',
+    'releaseAge',
+    'liquidityShare',
+    'traders',
+  ]),
+  value: figure,
+  points: v.number(),
+  maxPoints: v.number(),
+  isHalf: v.boolean(),
+})
+export type ScoreCriterion = v.InferOutput<typeof criterionSchema>
+const exclusionSchema = v.picklist(['CRITICAL_SECURITY', 'LOW_LIQUIDITY', 'HIGH_SELL_TAX'])
+export type Exclusion = v.InferOutput<typeof exclusionSchema>
+const partSchema = v.object({
+  points: v.number(),
+  maxPoints: v.number(),
+  criteria: v.array(criterionSchema),
+})
+const factSchema = v.nullable(v.object({ value: v.number(), source: text }))
 const findingSchema = v.object({ check: text, meaning: text })
 const noteFields = {
   version: v.number(),
@@ -69,20 +100,28 @@ export const moonshotCoinSchema = v.object({
     docs: v.optional(text),
   }),
   sources: v.array(v.object({ title: text, url: text })),
+  facts: v.object({
+    fees30dUsd: factSchema,
+    revenue30dUsd: factSchema,
+    activeUsers30d: factSchema,
+  }),
   score: v.object({
-    total: v.number(),
+    total: figure,
+    dataPercent: v.number(),
+    exclusions: v.array(exclusionSchema),
     parts: v.object({
-      product: ratingSchema,
-      adoption: ratingSchema,
-      team: ratingSchema,
-      tokenomics: ratingSchema,
-      upside: ratingSchema,
+      usage: partSchema,
+      upside: partSchema,
+      tokens: partSchema,
+      development: partSchema,
+      trading: partSchema,
     }),
   }),
   figures: v.object({
     market: marketSchema,
     security: v.nullable(securitySchema),
     usage: v.nullable(usageSchema),
+    development: v.nullable(v.object({ url: text, isConfirmed: v.boolean(), isFork: v.boolean() })),
     problems: v.array(text),
   }),
   mark: coinMarkSchema,

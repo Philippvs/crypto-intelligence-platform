@@ -10,6 +10,7 @@ import {
 } from './domain/paperTrading/createPaperTradingStack'
 import { createMcpServerDeps } from './mcp/createServices'
 import { handleMcpHttpRequest } from './mcp/handler'
+import { githubToken } from './secrets'
 
 initializeApp()
 
@@ -29,8 +30,6 @@ export {
 const mcpBearerToken = defineSecret('MCP_BEARER_TOKEN')
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY')
 const coinMarketCapApiKey = defineSecret('COINMARKETCAP_API_KEY')
-/** Holds "none" while there is no key; deploying needs the secret to exist. */
-const githubToken = defineSecret('GITHUB_TOKEN')
 const telegramApiId = defineSecret('TELEGRAM_API_ID')
 const telegramApiHash = defineSecret('TELEGRAM_API_HASH')
 const telegramSession = defineSecret('TELEGRAM_SESSION')
