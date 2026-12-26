@@ -10,6 +10,8 @@ const MIN_WEEK_SHARE = 0.7
 const DEFAULTS = {
   minFees30dUsd: 10_000,
   minGrowthPercent: 25,
+  /** Null: an unknown market cap is fine too. */
+  minMarketCapUsd: null,
   maxMarketCapUsd: 100_000_000,
   limit: 50,
 } as const
@@ -125,7 +127,10 @@ export function addUpFees(
 
 /** Small projects with a token whose users pay clearly more than a month ago. */
 export function findGrowing(projects: readonly ProjectFees[], input: GrowthInput): Growth {
-  const { minFees30dUsd, minGrowthPercent, maxMarketCapUsd, limit } = { ...DEFAULTS, ...input }
+  const { minFees30dUsd, minGrowthPercent, minMarketCapUsd, maxMarketCapUsd, limit } = {
+    ...DEFAULTS,
+    ...input,
+  }
   const found: GrowingProject[] = []
   let withoutToken = 0
   for (const { hasToken, ...project } of projects) {
@@ -135,6 +140,7 @@ export function findGrowing(projects: readonly ProjectFees[], input: GrowthInput
     if (!isNew && month < before * (1 + minGrowthPercent / 100)) continue
     if (week / 7 < (month / 30) * MIN_WEEK_SHARE) continue
     if (marketCapUsd !== null && marketCapUsd > maxMarketCapUsd) continue
+    if (minMarketCapUsd !== null && (marketCapUsd ?? 0) < minMarketCapUsd) continue
     if (!hasToken) {
       withoutToken += 1
       continue

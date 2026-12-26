@@ -3,11 +3,13 @@ import {
   type CoinFacts,
   type CoinFigures,
   type CoinScore,
+  type CoinSegment,
   type CriterionId,
   type Exclusion,
   type ScoreCriterion,
   type ScorePart,
 } from './model'
+import { SEGMENT_RULES } from './segments'
 
 /**
  * Increase this with every change of weights or scales, so that stored scores stay comparable.
@@ -15,7 +17,6 @@ import {
  */
 export const SCORE_FORMULA = 3
 
-export const MIN_LIQUIDITY_USD = 50_000
 export const MAX_SELL_TAX_PERCENT = 10
 /** Above this share a few sellers can crash the price, so the total is limited. */
 export const MAX_HOLDERS_PERCENT = 80
@@ -29,8 +30,10 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** `zero` gives no points and `full` all of them; `zero` may be the larger one. */
 type Scale = { max: number; zero: number; full: number; steps: 'linear' | 'log' }
 
-/** All weights. They add up to 100. */
-export const SCALES = {
+type Scales = Record<ScorePart, Partial<Record<CriterionId, Scale>>>
+
+/** All weights of a group add up to 100. `users` takes the place of `tvl`, see `USER_SCALES`. */
+const SMALL_CAP_SCALES = {
   usage: {
     fees: { max: 12, zero: 10_000, full: 1_000_000, steps: 'log' },
     revenue: { max: 8, zero: 5_000, full: 500_000, steps: 'log' },
@@ -55,10 +58,35 @@ export const SCALES = {
     liquidityShare: { max: 5, zero: 1, full: 10, steps: 'log' },
     traders: { max: 5, zero: 20, full: 500, steps: 'log' },
   },
-} as const satisfies Record<ScorePart, Partial<Record<CriterionId, Scale>>>
+} as const satisfies Scales
+
+/** Same weights, but larger projects have to show more. Percentages mean the same in both groups. */
+const MID_CAP_SCALES = {
+  ...SMALL_CAP_SCALES,
+  usage: {
+    ...SMALL_CAP_SCALES.usage,
+    fees: { max: 12, zero: 100_000, full: 10_000_000, steps: 'log' },
+    revenue: { max: 8, zero: 50_000, full: 5_000_000, steps: 'log' },
+    tvl: { max: 5, zero: 5_000_000, full: 500_000_000, steps: 'log' },
+  },
+  upside: {
+    ...SMALL_CAP_SCALES.upside,
+    size: { max: 10, zero: 1_000_000_000, full: 100_000_000, steps: 'log' },
+  },
+  trading: {
+    // Larger coins trade mostly on exchanges, so less of their value lies in pools.
+    liquidityShare: { max: 5, zero: 0.2, full: 2, steps: 'log' },
+    traders: { max: 5, zero: 100, full: 2_000, steps: 'log' },
+  },
+} as const satisfies Scales
+
+export const SCALES = { SMALL_CAP: SMALL_CAP_SCALES, MID_CAP: MID_CAP_SCALES } as const
 
 /** Takes the place of deposits for products that hold no money. */
-const USERS: Scale = { max: SCALES.usage.tvl.max, zero: 500, full: 50_000, steps: 'log' }
+export const USER_SCALES: Readonly<Record<CoinSegment, Scale>> = {
+  SMALL_CAP: { max: SMALL_CAP_SCALES.usage.tvl.max, zero: 500, full: 50_000, steps: 'log' },
+  MID_CAP: { max: MID_CAP_SCALES.usage.tvl.max, zero: 5_000, full: 500_000, steps: 'log' },
+}
 
 function round(value: number, digits = 1): number {
   return Number(value.toFixed(digits))
@@ -91,24 +119,29 @@ function percentOf(part: number | null, whole: number | null): number | null {
   return part === null || whole === null || whole <= 0 ? null : (part / whole) * 100
 }
 
-function exclusionsOf({ market, security }: CoinFigures): Exclusion[] {
+function exclusionsOf({ market, security }: CoinFigures, segment: CoinSegment): Exclusion[] {
+  const { minLiquidityUsd } = SEGMENT_RULES[segment]
   const exclusions: Exclusion[] = []
   if ((security?.critical.length ?? 0) > 0) exclusions.push('CRITICAL_SECURITY')
-  if (market.liquidityUsd !== null && market.liquidityUsd < MIN_LIQUIDITY_USD) {
+  if (market.liquidityUsd !== null && market.liquidityUsd < minLiquidityUsd) {
     exclusions.push('LOW_LIQUIDITY')
   }
   if ((security?.sellTaxPercent ?? 0) > MAX_SELL_TAX_PERCENT) exclusions.push('HIGH_SELL_TAX')
   return exclusions
 }
 
-function rateUsage({ usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
-  const scales = SCALES.usage
+function rateUsage(
+  { usage }: CoinFigures,
+  facts: CoinFacts,
+  segment: CoinSegment,
+): ScoreCriterion[] {
+  const scales = SCALES[segment].usage
   const fees = usage?.fees30dUsd ?? null
   const revenue = usage?.revenue30dUsd ?? null
   const before = usage?.feesAverageMonthBeforeUsd ?? null
   const trend = fees === null || !before ? null : (fees / before - 1) * 100
   const tvl = rate('tvl', scales.tvl, usage?.tvlUsd ?? null)
-  const users = rate('users', USERS, facts.activeUsers30d?.value ?? null, true)
+  const users = rate('users', USER_SCALES[segment], facts.activeUsers30d?.value ?? null, true)
   const useUsers = users.value !== null && (tvl.value === null || users.points > tvl.points)
   return [
     rate('fees', scales.fees, fees ?? facts.fees30dUsd?.value ?? null, fees === null),
@@ -127,7 +160,12 @@ function valuationOf({ market, hasMarketCapConflict }: CoinFigures): number | nu
   return hasMarketCapConflict === true ? null : (market.marketCapUsd ?? market.fdvUsd)
 }
 
-function rateUpside(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+function rateUpside(
+  figures: CoinFigures,
+  facts: CoinFacts,
+  segment: CoinSegment,
+): ScoreCriterion[] {
+  const scales = SCALES[segment].upside
   const { usage } = figures
   const valuation = valuationOf(figures)
   const loaded = usage?.fees30dUsd ?? null
@@ -140,8 +178,8 @@ function rateUpside(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
         ? MAX_FEE_MULTIPLE
         : Math.min(MAX_FEE_MULTIPLE, valuation / yearly)
   return [
-    rate('feeMultiple', SCALES.upside.feeMultiple, multiple, loaded === null),
-    rate('size', SCALES.upside.size, valuation),
+    rate('feeMultiple', scales.feeMultiple, multiple, loaded === null),
+    rate('size', scales.size, valuation),
   ]
 }
 
@@ -160,17 +198,22 @@ function circulatingPercentOf(
   return Math.min(known, percentOf(market.marketCapUsd / market.priceUsd, maxSupply) ?? known)
 }
 
-function rateTokens(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+function rateTokens(
+  figures: CoinFigures,
+  facts: CoinFacts,
+  segment: CoinSegment,
+): ScoreCriterion[] {
+  const scales = SCALES[segment].tokens
   const security = figures.hasHolderConflict === true ? null : figures.security
   return [
-    rate('topHolders', SCALES.tokens.topHolders, security?.unlockedTopHoldersPercent ?? null),
-    rate('circulating', SCALES.tokens.circulating, circulatingPercentOf(figures, facts)),
-    rate('creator', SCALES.tokens.creator, security?.creatorPercent ?? null),
+    rate('topHolders', scales.topHolders, security?.unlockedTopHoldersPercent ?? null),
+    rate('circulating', scales.circulating, circulatingPercentOf(figures, facts)),
+    rate('creator', scales.creator, security?.creatorPercent ?? null),
   ]
 }
 
-function rateDevelopment({ development }: CoinFigures): ScoreCriterion[] {
-  const scales = SCALES.development
+function rateDevelopment({ development }: CoinFigures, segment: CoinSegment): ScoreCriterion[] {
+  const scales = SCALES[segment].development
   const isHalf = development !== null && (!development.isConfirmed || development.isFork)
   const release = development?.latestReleaseAt ?? null
   // Measured from the time of loading, so that the same data always gives the same score.
@@ -193,12 +236,13 @@ function rateDevelopment({ development }: CoinFigures): ScoreCriterion[] {
   ]
 }
 
-function rateTrading(figures: CoinFigures): ScoreCriterion[] {
+function rateTrading(figures: CoinFigures, segment: CoinSegment): ScoreCriterion[] {
+  const scales = SCALES[segment].trading
   const { market, trading } = figures
   const liquidityShare = percentOf(market.liquidityUsd, valuationOf(figures))
   return [
-    rate('liquidityShare', SCALES.trading.liquidityShare, liquidityShare),
-    rate('traders', SCALES.trading.traders, trading?.uniqueTraders24h ?? null),
+    rate('liquidityShare', scales.liquidityShare, liquidityShare),
+    rate('traders', scales.traders, trading?.uniqueTraders24h ?? null),
   ]
 }
 
@@ -210,20 +254,20 @@ export function hasFewOwners({ security, hasHolderConflict }: CoinFigures): bool
   )
 }
 
-/** The same figures and facts always give the same score. No agent can send points. */
-export function scoreOf(figures: CoinFigures, facts: CoinFacts): CoinScore {
+/** The same figures and facts always give the same score in a group. No agent can send points. */
+export function scoreOf(figures: CoinFigures, facts: CoinFacts, segment: CoinSegment): CoinScore {
   const criteria: Record<ScorePart, ScoreCriterion[]> = {
-    usage: rateUsage(figures, facts),
-    upside: rateUpside(figures, facts),
-    tokens: rateTokens(figures, facts),
-    development: rateDevelopment(figures),
-    trading: rateTrading(figures),
+    usage: rateUsage(figures, facts, segment),
+    upside: rateUpside(figures, facts, segment),
+    tokens: rateTokens(figures, facts, segment),
+    development: rateDevelopment(figures, segment),
+    trading: rateTrading(figures, segment),
   }
   const all = SCORE_PARTS.flatMap((part) => criteria[part])
   const known = all.map(({ value, maxPoints, isHalf }) =>
     value === null ? 0 : maxPoints * (isHalf ? HALF : 1),
   )
-  const exclusions = exclusionsOf(figures)
+  const exclusions = exclusionsOf(figures, segment)
   const total = Math.round(sum(all.map(({ points }) => points)))
   const isConcentrated = hasFewOwners(figures)
   const isCapped = exclusions.length === 0 && isConcentrated && total > CAPPED_TOTAL

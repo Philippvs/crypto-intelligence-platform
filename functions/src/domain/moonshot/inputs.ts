@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
-import { COIN_MARKS, HOLDER_KINDS, REJECT_CODES } from './model'
+import { COIN_MARKS, COIN_SEGMENTS, HOLDER_KINDS, REJECT_CODES } from './model'
+import { DEFAULT_SEGMENT } from './segments'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 const url = line(500).describe('Full address, starting with https://')
@@ -18,6 +19,15 @@ const fact = (meaning: string) =>
 
 export const noInputSchema = z.strictObject({})
 
+const segment = z
+  .enum(COIN_SEGMENTS)
+  .default(DEFAULT_SEGMENT)
+  .describe(
+    'Group of your search. SMALL_CAP: new coins with a market cap below 100 million USD. MID_CAP: from 100 million to below 1 billion USD. Use the same one in every call',
+  )
+
+export const listCoinsSchema = z.strictObject({ segment })
+
 export const coinIdSchema = z.strictObject({
   coinId: line(120).describe('Id from a list of coins; never invent one'),
 })
@@ -28,6 +38,7 @@ const tokenAddress = {
 }
 
 export const saveCoinSchema = z.strictObject({
+  segment,
   ...tokenAddress,
   otherAddresses: z
     .array(z.strictObject(tokenAddress))
@@ -81,6 +92,7 @@ export const saveCoinSchema = z.strictObject({
 })
 
 export const finishSearchSchema = z.strictObject({
+  segment,
   summary: line(3000).describe('What you searched, what you found and what stood out'),
   rejected: z
     .array(
@@ -96,7 +108,7 @@ export const finishSearchSchema = z.strictObject({
     )
     .max(60)
     .describe(
-      'Only candidates with a proven reason. TOO_LARGE needs a market cap of circulating tokens above 100 million USD, not the value of all tokens. Missing data is no reason: save such a coin, the server puts it on the watchlist',
+      'Only candidates with a proven reason. TOO_LARGE needs a market cap of circulating tokens above the range of your group (100 million USD for SMALL_CAP, 1 billion USD for MID_CAP), not the value of all tokens. TOO_SMALL is only for MID_CAP: below 100 million USD. Missing data is no reason: save such a coin, the server puts it on the watchlist',
     ),
   sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
   openCandidates: z

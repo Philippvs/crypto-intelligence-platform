@@ -412,10 +412,12 @@ test('from the list to a note that the app shows', async (t) => {
   await grok.call(MOONSHOT_TOOLS.saveCoin, coinInput())
   await grok.call(MOONSHOT_TOOLS.finishSearch, searchInput())
 
-  const { coins, lastSearch } = await chat.call('list_coins')
+  const { coins, lastSearches } = await chat.call('list_coins')
   assert.equal(coins[0].name, 'Acme Proofs')
   assert.equal(coins[0].hasNote, false)
-  assert.equal(lastSearch.rejected.length, 1)
+  assert.equal(coins[0].segment, 'SMALL_CAP')
+  assert.equal(lastSearches.SMALL_CAP.rejected.length, 1)
+  assert.equal(lastSearches.MID_CAP, null)
 
   const coinId = coins[0].id
   const saved = await chat.call('save_note', { coinId, text: 'Fees are real.', baseVersion: 0 })

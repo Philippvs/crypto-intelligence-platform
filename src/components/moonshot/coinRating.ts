@@ -1,10 +1,17 @@
 import {
   scoreParts,
+  type CoinSegment,
   type MoonshotCoin,
   type OpenPoint,
   type ScoreCriterion,
 } from '../../data/moonshotSchemas'
-import { formatCount, formatCriterion, formatPercent, formatUsd } from './moonshotLabels'
+import {
+  formatCount,
+  formatCriterion,
+  formatPercent,
+  formatUsd,
+  SEGMENT_MINIMUMS,
+} from './moonshotLabels'
 
 type CriterionId = ScoreCriterion['id']
 export type Rating = 'good' | 'fair' | 'weak' | 'unknown'
@@ -13,7 +20,8 @@ export type Rating = 'good' | 'fair' | 'weak' | 'unknown'
  * Round numbers near two thirds and one third of the points in functions/…/moonshot/score.ts; a test
  * compares both. Where `good` is the smaller number, less is better.
  */
-export const RATING_LIMITS: Readonly<Record<CriterionId, { good: number; weak: number }>> = {
+type Limits = Readonly<Record<CriterionId, { good: number; weak: number }>>
+const SMALL_CAP_LIMITS: Limits = {
   fees: { good: 200_000, weak: 50_000 },
   revenue: { good: 100_000, weak: 25_000 },
   tvl: { good: 6_000_000, weak: 800_000 },
@@ -30,16 +38,29 @@ export const RATING_LIMITS: Readonly<Record<CriterionId, { good: number; weak: n
   liquidityShare: { good: 5, weak: 2 },
   traders: { good: 175, weak: 60 },
 }
+export const RATING_LIMITS: Readonly<Record<CoinSegment, Limits>> = {
+  SMALL_CAP: SMALL_CAP_LIMITS,
+  MID_CAP: {
+    ...SMALL_CAP_LIMITS,
+    fees: { good: 2_000_000, weak: 500_000 },
+    revenue: { good: 1_000_000, weak: 250_000 },
+    tvl: { good: 100_000_000, weak: 25_000_000 },
+    users: { good: 100_000, weak: 25_000 },
+    size: { good: 200_000_000, weak: 450_000_000 },
+    liquidityShare: { good: 1, weak: 0.4 },
+    traders: { good: 750, weak: 275 },
+  },
+}
 
-export function rateValue(id: CriterionId, value: number | null): Rating {
+export function rateValue(id: CriterionId, value: number | null, segment: CoinSegment): Rating {
   if (value === null) return 'unknown'
-  const { good, weak } = RATING_LIMITS[id]
+  const { good, weak } = RATING_LIMITS[segment][id]
   if (good > weak) return value >= good ? 'good' : value < weak ? 'weak' : 'fair'
   return value <= good ? 'good' : value > weak ? 'weak' : 'fair'
 }
 
-export function describeLimits(id: CriterionId): string {
-  const { good, weak } = RATING_LIMITS[id]
+export function describeLimits(id: CriterionId, segment: CoinSegment): string {
+  const { good, weak } = RATING_LIMITS[segment][id]
   const isMoreBetter = good > weak
   return `Good ${isMoreBetter ? 'from' : 'up to'} ${formatCriterion(id, good)}, weak ${isMoreBetter ? 'below' : 'above'} ${formatCriterion(id, weak)}`
 }
@@ -50,7 +71,7 @@ const criteriaOf = ({ score }: MoonshotCoin): ScoreCriterion[] =>
 export function ratedCriteria(coin: MoonshotCoin): Record<Rating, ScoreCriterion[]> {
   const groups: Record<Rating, ScoreCriterion[]> = { good: [], fair: [], weak: [], unknown: [] }
   for (const criterion of criteriaOf(coin)) {
-    groups[rateValue(criterion.id, criterion.value)].push(criterion)
+    groups[rateValue(criterion.id, criterion.value, coin.segment)].push(criterion)
   }
   return groups
 }
@@ -80,6 +101,7 @@ function usageText({ figures: { usage }, facts }: MoonshotCoin): string {
 export function requirementsOf(coin: MoonshotCoin): Requirement[] {
   const { score, figures, openPoints } = coin
   const { market, security } = figures
+  const minimum = SEGMENT_MINIMUMS[coin.segment]
   const isOpen = (point: OpenPoint): boolean => openPoints.includes(point)
   const stateOf = (isFailed: boolean, isUnknown: boolean): Requirement['state'] =>
     isFailed ? 'failed' : isUnknown ? 'unknown' : 'met'
@@ -103,7 +125,7 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
     },
     {
       id: 'liquidity',
-      label: 'At least $50,000 liquidity',
+      label: `At least $${formatCount(minimum.liquidityUsd)} liquidity`,
       value: formatUsd(market.liquidityUsd),
       state: stateOf(score.exclusions.includes('LOW_LIQUIDITY'), market.liquidityUsd === null),
     },
@@ -124,7 +146,7 @@ export function requirementsOf(coin: MoonshotCoin): Requirement[] {
     },
     {
       id: 'usage',
-      label: '$10,000 fees in 30 days, $100,000 deposits or 500 users',
+      label: `$${formatCount(minimum.feesUsd)} fees in 30 days, $${formatCount(minimum.tvlUsd)} deposits or ${formatCount(minimum.users)} users`,
       value: usageText(coin),
       state: stateOf(isOpen('LITTLE_USAGE'), isOpen('NO_USAGE_FIGURE')),
     },

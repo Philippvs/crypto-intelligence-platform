@@ -2,6 +2,7 @@ import { comparableAddress } from '../defillama/address'
 import type { FeeTotal } from '../defillama/growth'
 import type { DataCheck, DataWarning, MoonshotCoin, ScoreCriterion } from './model'
 import { SCORE_PARTS } from './model'
+import { DEFAULT_SEGMENT } from './segments'
 
 /** Smaller amounts are not worth a warning. */
 const MIN_FEES_USD = 10_000
@@ -60,6 +61,8 @@ function jumpWarning(before: MoonshotCoin | undefined, after: MoonshotCoin): Fou
   const from = before?.score.total ?? null
   const to = after.score.total
   if (before === undefined || before.score.formula !== after.score.formula) return []
+  // Another group has another scale, so the points are meant to change.
+  if ((before.segment ?? DEFAULT_SEGMENT) !== (after.segment ?? DEFAULT_SEGMENT)) return []
   if (from === null || to === null || Math.abs(to - from) < MIN_SCORE_JUMP) return []
   const old = new Map(criteriaOf(before).map((criterion) => [criterion.id, criterion]))
   const [largest] = criteriaOf(after)

@@ -2,6 +2,10 @@
 export const COIN_MARKS = ['NONE', 'FAVORITE', 'HIDDEN'] as const
 export type CoinMark = (typeof COIN_MARKS)[number]
 
+/** Groups with their own search and rules, see `segments.ts`. */
+export const COIN_SEGMENTS = ['SMALL_CAP', 'MID_CAP'] as const
+export type CoinSegment = (typeof COIN_SEGMENTS)[number]
+
 export const SCORE_PARTS = ['usage', 'upside', 'tokens', 'development', 'trading'] as const
 export type ScorePart = (typeof SCORE_PARTS)[number]
 export type CriterionId =
@@ -223,6 +227,8 @@ export type MoonshotCoin = {
   /** The same token on other chains. */
   otherAddresses?: TokenAddress[]
   holderLabels?: HolderLabel[]
+  /** Decided by the server. Missing in coins from before there were groups: small caps. */
+  segment?: CoinSegment
   stage?: CoinStage
   openPoints?: OpenPoint[]
   score: CoinScore
@@ -245,6 +251,8 @@ export type StoredScore = {
   savedAt: string
   priceUsd: number | null
   marketCapUsd: number | null
+  /** Each group has its own scale. Missing in older entries: small caps. */
+  segment?: CoinSegment
   score: CoinScore
 }
 
@@ -254,6 +262,7 @@ export const REJECT_CODES = [
   'NO_PRODUCT',
   'NOT_TRADABLE',
   'TOO_LARGE',
+  'TOO_SMALL',
   'COPY_OR_WRAPPED',
   'USAGE_COLLAPSED',
 ] as const
@@ -274,6 +283,8 @@ export type OpenCandidate = TokenAddress & { name: string; reason: string }
 /** Result of one search by Grok. */
 export type MoonshotSearch = {
   id: string
+  /** Missing in older reports: small caps. */
+  segment?: CoinSegment
   finishedAt: string
   summary: string
   rejected: (RejectedCandidate | OldRejectedCandidate)[]

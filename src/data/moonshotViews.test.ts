@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { coinFixture } from './moonshotCoin.fixture'
-import { isNewCoin, selectCoins, splitLinks, valuationOf } from './moonshotViews'
+import { isNewCoin, selectCoins, selectSegment, splitLinks, valuationOf } from './moonshotViews'
 
 const market = coinFixture().figures.market
 const withCap = (name: string, marketCapUsd: number | null, fdvUsd: number | null) =>
@@ -66,6 +66,42 @@ describe('selectCoins', () => {
     const worst = coinFixture({ name: 'Worst', score: { ...score, total: 0 } })
     expect(names(selectCoins([excluded, worst], 'all', 'score'))).toEqual(['Worst', 'Excluded'])
   })
+})
+
+it('keeps coins, reports and warnings of both groups apart', () => {
+  const search = (segment: 'SMALL_CAP' | 'MID_CAP', summary: string) => ({
+    segment,
+    summary,
+    finishedAt: '2026-12-26T09:00:00Z',
+    rejected: [],
+    sourcesFailed: [],
+    openCandidates: [],
+  })
+  const warning = (coinId: string | null) => ({
+    coinId,
+    coinName: coinId,
+    detail: 'x',
+    firstSeenAt: '2026-12-26T09:00:00Z',
+  })
+  const overview = {
+    coins: [
+      coinFixture({ id: 'small' }),
+      coinFixture({ id: 'mid', segment: 'MID_CAP' }),
+      coinFixture({ id: 'gone', segment: 'MID_CAP', mark: 'HIDDEN' }),
+    ],
+    searches: [search('SMALL_CAP', 'newest'), search('MID_CAP', 'mid'), search('MID_CAP', 'old')],
+    dataCheck: {
+      checkedAt: '2026-12-26T09:00:00Z',
+      coins: 2,
+      warnings: [warning('small'), warning('mid'), warning(null)],
+    },
+  }
+  const mid = selectSegment(overview, 'MID_CAP')
+  expect(mid.coins.map(({ id }) => id)).toEqual(['mid', 'gone'])
+  expect(mid.lastSearch?.summary).toBe('mid')
+  expect(mid.dataCheck?.coins).toBe(1)
+  expect(mid.dataCheck?.warnings.map(({ coinId }) => coinId)).toEqual(['mid', null])
+  expect(selectSegment({ ...overview, searches: [] }, 'SMALL_CAP').lastSearch).toBeNull()
 })
 
 it('says when the valuation counts all tokens', () => {

@@ -756,20 +756,19 @@ test('old rejections without an address do not block anything', async (t) => {
   assert.equal(lastSearches[0].rejected, undefined)
 })
 
-test('the routine names only tools and fields that exist', async (t) => {
-  const { mcp } = await setup(t)
-  const { tools } = await mcp.client.listTools()
-  const names = new Set(tools.map((tool) => tool.name))
-  const routine = await readFile(
-    new URL('../docs/grok/moonshot-discovery-routine.md', import.meta.url),
-    'utf8',
-  )
-  const prompt = routine.split('```text')[1].split('```')[0]
-  const mentioned = prompt.match(/\b(?:get|list|save|search|check|finish)_[a-z_]+\b/g)
-  for (const name of mentioned) assert.ok(names.has(name), `unknown tool ${name}`)
-  for (const name of Object.values(TOOL)) assert.ok(prompt.includes(name), `${name} is missing`)
-  for (const name of [TOOL.saveCoin, TOOL.finishSearch]) {
-    const { required } = tools.find((tool) => tool.name === name).inputSchema
-    for (const field of required) assert.match(prompt, new RegExp(`\\b${field}\\b`), field)
-  }
-})
+for (const file of ['moonshot-discovery-routine.md', 'moonshot-mid-cap-routine.md']) {
+  test(`${file} names only tools and fields that exist`, async (t) => {
+    const { mcp } = await setup(t)
+    const { tools } = await mcp.client.listTools()
+    const names = new Set(tools.map((tool) => tool.name))
+    const routine = await readFile(new URL(`../docs/grok/${file}`, import.meta.url), 'utf8')
+    const prompt = routine.split('```text')[1].split('```')[0]
+    const mentioned = prompt.match(/\b(?:get|list|save|search|check|finish)_[a-z_]+\b/g)
+    for (const name of mentioned) assert.ok(names.has(name), `unknown tool ${name}`)
+    for (const name of Object.values(TOOL)) assert.ok(prompt.includes(name), `${name} is missing`)
+    for (const name of [TOOL.saveCoin, TOOL.finishSearch]) {
+      const { required } = tools.find((tool) => tool.name === name).inputSchema
+      for (const field of required) assert.match(prompt, new RegExp(`\\b${field}\\b`), field)
+    }
+  })
+}

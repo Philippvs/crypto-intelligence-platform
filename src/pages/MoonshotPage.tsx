@@ -5,12 +5,15 @@ import { CoinTable } from '../components/moonshot/CoinTable'
 import { DataCheckNote } from '../components/moonshot/DataCheckNote'
 import { LastSearch } from '../components/moonshot/LastSearch'
 import { MoonshotFrame } from '../components/moonshot/MoonshotFrame'
+import { SegmentSwitch } from '../components/moonshot/SegmentSwitch'
 import { DeskTitle } from '../components/setups/setups.styles'
+import type { CoinSegment } from '../data/moonshotSchemas'
 import {
   coinLists,
   coinOrders,
   isInList,
   selectCoins,
+  selectSegment,
   type CoinList,
   type CoinOrder,
 } from '../data/moonshotViews'
@@ -40,8 +43,10 @@ const emptyTexts: Readonly<Record<CoinList, string>> = {
 
 export type MoonshotPageProps = {
   userId: string | null
+  segment: CoinSegment
   list: CoinList
   order: CoinOrder
+  onSegmentChange: (segment: CoinSegment) => void
   onListChange: (list: CoinList) => void
   onOrderChange: (order: CoinOrder) => void
   onCoinOpen: (coinId: string) => void
@@ -50,8 +55,10 @@ export type MoonshotPageProps = {
 
 export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
   userId,
+  segment,
   list,
   order,
+  onSegmentChange,
   onListChange,
   onOrderChange,
   onCoinOpen,
@@ -60,9 +67,11 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
   const overview = useMoonshotOverview(userId !== null)
   const canEdit = useCanEditMoonshot(userId)
   const change = useChangeMoonshotCoin()
-  const coins = overview.data?.coins ?? []
+  const { coins, lastSearch, dataCheck } = selectSegment(
+    overview.data ?? { coins: [], searches: [], dataCheck: null },
+    segment,
+  )
   const visible = selectCoins(coins, list, order)
-  const dataCheck = overview.data?.dataCheck ?? null
   const unreadable = overview.data?.unreadable ?? 0
 
   return (
@@ -76,7 +85,8 @@ export const MoonshotPage: React.FunctionComponent<MoonshotPageProps> = ({
         <DeskTitle variant="h1" sx={{ mb: 1 }}>
           Moonshot Lab
         </DeskTitle>
-        <LastSearch search={overview.data?.lastSearch ?? null} />
+        <SegmentSwitch segment={segment} onChange={onSegmentChange} />
+        <LastSearch search={lastSearch} />
         {dataCheck === null ? null : <DataCheckNote check={dataCheck} onCoinOpen={onCoinOpen} />}
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between' }}>

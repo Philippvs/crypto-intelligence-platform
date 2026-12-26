@@ -65,10 +65,10 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.listCoins, {
     title: 'List Moonshot coins',
     description:
-      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). openCandidates are tokens that earlier searches left without a decision: check them first. dataWarnings names coins whose figures contradict a source: check them again too. stage VALIDATED means checked well enough; WATCHLIST means interesting, but openPoints names what is missing, contradicts itself or speaks against it. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
-    schema: inputs.noInputSchema,
+      'Call this first in every search, with the segment of your search: small caps and mid caps have separate lists, reports and candidates. Returns the coins of this segment, longest unreviewed first, coinsOfOtherSegments (another search keeps them up to date, so skip them), the reports of the last 14 searches of this segment, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). openCandidates are tokens that earlier searches left without a decision: check them first. dataWarnings names coins whose figures contradict a source: check them again too. stage VALIDATED means checked well enough; WATCHLIST means interesting, but openPoints names what is missing, contradicts itself or speaks against it. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
+    schema: inputs.listCoinsSchema,
     writes: false,
-    run: () => listCoinsForGrok(ctx),
+    run: (input) => listCoinsForGrok(ctx, input),
   })
 
   register(TOOL.getCoin, {
@@ -83,7 +83,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.saveCoin, {
     title: 'Save a Moonshot coin',
     description:
-      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. It also decides the stage: WATCHLIST with openPoints is a good result for an early project, so never leave a coin out because data is missing. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD, HIGH_SELL_TAX above 10 percent), score.isCapped means at most 50 points because the largest holders own more than 80 percent, score.dataPercent says how much could be checked, figures.problems what could not be loaded or contradicts itself, and figures.security.unexplainedHolders which large holders have no holderLabels yet. Errors: VALIDATION if the token has no DEX pool or a new coin has no positive sign, CONFLICT if the project is listed under another token, FORBIDDEN if the user hid the coin.',
+      'Adds a coin, or replaces the research of a coin with the same chain and contractAddress. The user sees it at once; no approval is needed. segment is the group of your search: the market cap of a new coin must fit it, and a coin of another segment is refused. The server moves a listed coin to the other segment when its market cap changes clearly. The server loads market, security, usage, trading and GitHub figures itself and calculates the score with a fixed formula, so you cannot send points. It also decides the stage: WATCHLIST with openPoints is a good result for an early project, so never leave a coin out because data is missing. Check the answer: score.exclusions means that the coin gets no score (CRITICAL_SECURITY, LOW_LIQUIDITY below 50,000 USD for small caps and 500,000 USD for mid caps, HIGH_SELL_TAX above 10 percent), score.isCapped means at most 50 points because the largest holders own more than 80 percent, score.dataPercent says how much could be checked, figures.problems what could not be loaded or contradicts itself, and figures.security.unexplainedHolders which large holders have no holderLabels yet. Errors: VALIDATION if the token has no DEX pool, or a new coin has no positive sign or a market cap outside of the segment, CONFLICT if the project is listed under another token or belongs to another segment, FORBIDDEN if the user hid the coin.',
     schema: inputs.saveCoinSchema,
     writes: true,
     run: (input) => saveCoin(ctx, input),
@@ -92,7 +92,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.finishSearch, {
     title: 'Finish a Moonshot search',
     description:
-      'Call this once at the end of every search, also when you found nothing. Stores a short report for the user and the rejected tokens, so that you do not check them again too early, and openCandidates, which the next search gets back. Each rejection needs a code and a page that proves it. Missing data is no reason to reject: save such a coin with save_moonshot_coin instead.',
+      'Call this once at the end of every search, also when you found nothing. Send the segment of your search. Stores a short report for the user and the rejected tokens, so that you do not check them again too early, and openCandidates, which the next search gets back. Each rejection needs a code and a page that proves it. Missing data is no reason to reject: save such a coin with save_moonshot_coin instead.',
     schema: inputs.finishSearchSchema,
     writes: true,
     run: (input) => finishSearch(ctx, input),

@@ -25,6 +25,24 @@ Every 6 hours ─────────────────▶ schedule �
 - **Notes are never lost.** Every version stays stored. Saving fails when somebody else changed the note in the meantime.
 - **Grok does not see your notes** and cannot set marks.
 
+## Small caps and mid caps
+
+Each group has its own Grok routine and its own list in the app. The rules are in `functions/src/domain/moonshot/segments.ts`.
+
+| Rule                                   | Small caps            | Mid caps                           |
+| -------------------------------------- | --------------------- | ---------------------------------- |
+| Market cap of new coins                | below 100 million USD | 100 million to below 1 billion USD |
+| A listed coin moves to the other group | from 120 million USD  | below 80 million USD               |
+| Liquidity, or the coin gets no score   | 50,000 USD            | 500,000 USD                        |
+| Validated: fees in 30 days             | 10,000 USD            | 100,000 USD                        |
+| or deposits                            | 100,000 USD           | 5 million USD                      |
+| or users                               | 500                   | 5,000                              |
+
+- **Every refresh checks the group.** A disputed or unknown market cap moves nothing. Mark, note and research stay when a coin moves.
+- **The searches do not disturb each other.** Coins, reports, rejections and open candidates belong to one group. Only confirmed scams, copies and coins that you hid count for both.
+- **Scores of both groups cannot be compared**, because each group has its own scale.
+- Coins, reports and tool calls without a group are small caps.
+
 ## Watchlist and rejections
 
 The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with every new figure again. No agent can set it.
@@ -35,20 +53,20 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | Watchlist | At least one positive sign (product, usage or code changes), but something is open. `openPoints` names it. Grok checks again after 7 days |
 | Rejected  | Never stored as a coin, only in the report of the search, with a code, a proof, and chain and contract address                            |
 
-| Open point            | Why the coin is not validated                                                                |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| `EXCLUDED`            | It gets no score, see below                                                                  |
-| `PRICE_CONFLICT`      | DEX Screener and GeckoTerminal differ by more than a factor of 2                             |
-| `MARKET_CAP_CONFLICT` | The market cap is disputed, see above                                                        |
-| `NO_PRODUCT_PROOF`    | No product page                                                                              |
-| `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                    |
-| `LITTLE_USAGE`        | Less than 10,000 USD fees in 30 days, less than 100,000 USD deposits and less than 500 users |
-| `TOO_NEW`             | DefiLlama shows fees on less than 30 days                                                    |
-| `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before        |
-| `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders    |
-| `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                                 |
-| `NO_SECURITY_CHECK`   | GoPlus has no result                                                                         |
-| `LITTLE_DATA`         | Less than 60 % of the points could be checked                                                |
+| Open point            | Why the coin is not validated                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `EXCLUDED`            | It gets no score, see below                                                               |
+| `PRICE_CONFLICT`      | DEX Screener and GeckoTerminal differ by more than a factor of 2                          |
+| `MARKET_CAP_CONFLICT` | The market cap is disputed, see above                                                     |
+| `NO_PRODUCT_PROOF`    | No product page                                                                           |
+| `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                 |
+| `LITTLE_USAGE`        | Less usage than the group needs, see above                                                |
+| `TOO_NEW`             | DefiLlama shows fees on less than 30 days                                                 |
+| `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before     |
+| `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders |
+| `HOLDER_CONFLICT`     | The list of holders is incomplete, see above                                              |
+| `NO_SECURITY_CHECK`   | GoPlus has no result                                                                      |
+| `LITTLE_DATA`         | Less than 60 % of the points could be checked                                             |
 
 | Code              | Checked again after |
 | ----------------- | ------------------- |
@@ -57,12 +75,13 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `NOT_TRADABLE`    | 14 days             |
 | `NO_PRODUCT`      | 30 days             |
 | `TOO_LARGE`       | 30 days             |
+| `TOO_SMALL`       | 30 days             |
 | `USAGE_COLLAPSED` | 30 days             |
 
 - **There is no code for missing data.** Such a coin belongs on the watchlist.
-- **Search for growth:** `list_growing_protocols` goes through all projects on DefiLlama. It lists those with a token, at least 10,000 USD fees in 30 days, 25 % more than in the 30 days before, a last week that kept 70 % of that pace, and a market cap below 100 million USD or unknown. It only finds candidates; the rules above decide.
+- **Search for growth:** `list_growing_protocols` goes through all projects on DefiLlama. It lists those with a token, at least 10,000 USD fees in 30 days, 25 % more than in the 30 days before, a last week that kept 70 % of that pace, and a market cap below 100 million USD or unknown. The routine for mid caps asks for another range. It only finds candidates; the rules above decide.
 - **Candidates without a decision** are stored with the report (`openCandidates`). Grok gets them back for 14 days, until it saves or rejects them.
-- Only the last 90 searches are read, so "never" lasts about three months with one search per day.
+- Only the last 180 searches are read, so "never" lasts about three months with two searches per day.
 - Rejections from before the watchlist name no address and block nothing.
 - Coins from before the watchlist stay on it until Grok saves them with a product page.
 
@@ -70,7 +89,9 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 
 `functions/src/domain/moonshot/score.ts` turns figures into 0 to 100 points. The same data always gives the same score.
 
-**No score at all:** a critical security finding, less than 50,000 USD liquidity, or more than 10 % tax on selling.
+**No score at all:** a critical security finding, less liquidity than the group needs, or more than 10 % tax on selling.
+
+The limits for small caps:
 
 | Part         | Points | Criterion                                        | Points | No points at | All points at |
 | ------------ | -----: | ------------------------------------------------ | -----: | ------------ | ------------- |
@@ -89,6 +110,18 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 |              |        | Age of the latest release                        |      3 | 365 days     | 60 days       |
 | Trading      |     10 | Liquidity compared with market cap               |      5 | 1 %          | 10 %          |
 |              |        | Traders in 24 hours, busiest pool                |      5 | 20           | 500           |
+
+Mid caps have the same criteria and points, but these limits:
+
+| Criterion                          | No points at  | All points at |
+| ---------------------------------- | ------------- | ------------- |
+| Fees in 30 days                    | 100,000 USD   | 10 million    |
+| Revenue in 30 days                 | 50,000 USD    | 5 million     |
+| Money deposited                    | 5 million USD | 500 million   |
+| or active users in 30 days         | 5,000         | 500,000       |
+| Market cap                         | 1 billion     | 100 million   |
+| Liquidity compared with market cap | 0.2 %         | 2 %           |
+| Traders in 24 hours, busiest pool  | 100           | 2,000         |
 
 - Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
 - **At most 50 points** when the largest holders own more than 80 %, without locked tokens and known trading pools: a few sellers could crash the price.
@@ -134,7 +167,7 @@ Types: `functions/src/domain/moonshot/model.ts`. Clients read through the securi
 
 ## Tools
 
-- Grok: `list_moonshot_coins`, `get_moonshot_coin`, `save_moonshot_coin`, `finish_moonshot_search`, plus the market tools in [phase2-market.md](../phase2-market.md). Prompt: [moonshot-discovery-routine.md](../grok/moonshot-discovery-routine.md).
+- Grok: `list_moonshot_coins`, `get_moonshot_coin`, `save_moonshot_coin`, `finish_moonshot_search`, plus the market tools in [phase2-market.md](../phase2-market.md). Prompts: [small caps](../grok/moonshot-discovery-routine.md) and [mid caps](../grok/moonshot-mid-cap-routine.md).
 - ChatGPT: `list_coins`, `get_coin`, `refresh_coin`, `save_note`, `mark_coin`.
 
 ## Connect ChatGPT

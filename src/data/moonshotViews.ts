@@ -1,10 +1,43 @@
-import type { MoonshotCoin } from './moonshotSchemas'
+import type { CoinSegment, DataCheck, MoonshotCoin, MoonshotSearch } from './moonshotSchemas'
 
 export const coinLists = ['all', 'validated', 'watchlist', 'favorites', 'hidden'] as const
 export type CoinList = (typeof coinLists)[number]
 
 export const coinOrders = ['score', 'newest', 'marketCap'] as const
 export type CoinOrder = (typeof coinOrders)[number]
+
+export type SegmentView = {
+  coins: MoonshotCoin[]
+  /** Null before the first search. */
+  lastSearch: MoonshotSearch | null
+  dataCheck: DataCheck | null
+}
+
+/** Everything that belongs to one group. Warnings about a source belong to all of them. */
+export function selectSegment(
+  overview: {
+    coins: readonly MoonshotCoin[]
+    searches: readonly MoonshotSearch[]
+    dataCheck: DataCheck | null
+  },
+  segment: CoinSegment,
+): SegmentView {
+  const coins = overview.coins.filter((coin) => coin.segment === segment)
+  const ids = new Set(coins.map(({ id }) => id))
+  const { dataCheck } = overview
+  return {
+    coins,
+    lastSearch: overview.searches.find((search) => search.segment === segment) ?? null,
+    dataCheck:
+      dataCheck === null
+        ? null
+        : {
+            ...dataCheck,
+            coins: coins.filter(({ mark }) => mark !== 'HIDDEN').length,
+            warnings: dataCheck.warnings.filter(({ coinId }) => coinId === null || ids.has(coinId)),
+          },
+  }
+}
 
 const NEW_FOR_MS = 48 * 60 * 60 * 1000
 

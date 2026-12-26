@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { SCALES } from '../../../functions/src/domain/moonshot/score'
+import { SCALES, USER_SCALES } from '../../../functions/src/domain/moonshot/score'
+import { SEGMENT_RULES } from '../../../functions/src/domain/moonshot/segments'
 import { coinFixture } from '../../data/moonshotCoin.fixture'
-import { RATING_LIMITS, rateValue, requirementsOf } from './coinRating'
+import { coinSegments } from '../../data/moonshotSchemas'
+import { RATING_LIMITS, rateValue as rateIn, requirementsOf } from './coinRating'
+import { SEGMENT_MINIMUMS } from './moonshotLabels'
+
+const rateValue = (id: Parameters<typeof rateIn>[0], value: number | null) =>
+  rateIn(id, value, 'SMALL_CAP')
 
 const states = (coin: Parameters<typeof requirementsOf>[0]) =>
   Object.fromEntries(requirementsOf(coin).map(({ id, state }) => [id, state]))
@@ -26,15 +32,15 @@ describe('rateValue', () => {
     expect(rateValue('releaseAge', null)).toBe('unknown')
   })
 
-  it('has limits near one and two thirds of the points of the server', () => {
-    const scales = Object.assign({}, ...Object.values(SCALES)) as Record<
+  it.each(coinSegments)('has limits near one and two thirds of the points: %s', (segment) => {
+    const scales = Object.assign({}, ...Object.values(SCALES[segment])) as Record<
       string,
       { zero: number; full: number; steps: 'linear' | 'log' }
     >
     // The server keeps the scale for users apart, because it replaces the one for deposits.
-    scales.users = { zero: 500, full: 50_000, steps: 'log' }
-    expect(Object.keys(RATING_LIMITS).sort()).toEqual(Object.keys(scales).sort())
-    for (const [id, { good, weak }] of Object.entries(RATING_LIMITS)) {
+    scales.users = USER_SCALES[segment]
+    expect(Object.keys(RATING_LIMITS[segment]).sort()).toEqual(Object.keys(scales).sort())
+    for (const [id, { good, weak }] of Object.entries(RATING_LIMITS[segment])) {
       const { zero, full, steps } = scales[id]
       const share = (value: number) =>
         steps === 'log'
@@ -47,6 +53,16 @@ describe('rateValue', () => {
 })
 
 describe('requirementsOf', () => {
+  it('names the minimums of the server for each group', () => {
+    for (const segment of coinSegments) {
+      const { minLiquidityUsd, minUsage } = SEGMENT_RULES[segment]
+      expect(SEGMENT_MINIMUMS[segment]).toEqual({ liquidityUsd: minLiquidityUsd, ...minUsage })
+    }
+    const labels = requirementsOf(coinFixture({ segment: 'MID_CAP' })).map(({ label }) => label)
+    expect(labels).toContain('At least $500,000 liquidity')
+    expect(labels).toContain('$100,000 fees in 30 days, $5,000,000 deposits or 5,000 users')
+  })
+
   it('tells apart met, not met and unknown', () => {
     const { score, figures } = coinFixture()
     const coin = coinFixture({

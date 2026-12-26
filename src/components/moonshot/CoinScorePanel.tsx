@@ -3,7 +3,7 @@ import { Alert, LinearProgress, Link, Typography } from '@mui/material'
 
 import { scoreParts, type MoonshotCoin, type ScoreCriterion } from '../../data/moonshotSchemas'
 import { CriterionList, Panel, PlainList, ScoreRow } from './moonshot.styles'
-import { describeCriterion, exclusionLabels, scorePartLabels } from './moonshotLabels'
+import { describeCriterion, describeExclusion, scorePartLabels } from './moonshotLabels'
 
 const CODE_CRITERIA: readonly ScoreCriterion['id'][] = ['commits', 'contributors', 'releaseAge']
 
@@ -49,7 +49,7 @@ export const CoinScorePanel: React.FunctionComponent<{ coin: MoonshotCoin }> = (
         <Alert severity="error" sx={{ my: 1 }}>
           <PlainList>
             {exclusions.map((exclusion) => (
-              <li key={exclusion}>{exclusionLabels[exclusion]}</li>
+              <li key={exclusion}>{describeExclusion(exclusion, coin.segment)}</li>
             ))}
           </PlainList>
         </Alert>

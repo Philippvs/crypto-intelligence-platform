@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { SCALES, scoreOf } from './lib/domain/moonshot/score.js'
+import { SCALES, scoreOf as scoreIn } from './lib/domain/moonshot/score.js'
 
 const NO_FACTS = { fees30dUsd: null, revenue30dUsd: null, activeUsers30d: null }
 const at = '2026-12-26T00:00:00.000Z'
 const fact = (value) => ({ value, source: 'https://stats.example' })
+
+const scoreOf = (figures, facts, segment = 'SMALL_CAP') => scoreIn(figures, facts, segment)
 
 /** Every figure at its best. */
 function best() {
@@ -54,10 +56,12 @@ const criterion = (score, part, id) =>
   score.parts[part].criteria.find((candidate) => candidate.id === id)
 
 test('the weights are 30, 25, 20, 15 and 10', () => {
-  const weights = Object.values(SCALES).map((scales) =>
-    Object.values(scales).reduce((sum, { max }) => sum + max, 0),
-  )
-  assert.deepEqual(weights, [30, 25, 20, 15, 10])
+  for (const parts of Object.values(SCALES)) {
+    const weights = Object.values(parts).map((scales) =>
+      Object.values(scales).reduce((sum, { max }) => sum + max, 0),
+    )
+    assert.deepEqual(weights, [30, 25, 20, 15, 10])
+  }
 })
 
 test('best figures give 100, unknown ones 0 without data', () => {
@@ -210,4 +214,21 @@ test('code of others counts half', () => {
     assert.equal(score.parts.development.points, 7.5)
     assert.equal(score.dataPercent, 93)
   }
+})
+
+test('a mid cap is measured by mid caps', () => {
+  // The best small cap is an average project among larger ones.
+  const small = best()
+  assert.equal(scoreOf(small, NO_FACTS).total, 100)
+  const asMid = scoreOf(small, NO_FACTS, 'MID_CAP')
+  assert.equal(criterion(asMid, 'usage', 'fees').points, 6)
+  assert.equal(criterion(asMid, 'usage', 'tvl').points, 2.5)
+
+  const large = change('market', { marketCapUsd: 300_000_000, liquidityUsd: 499_999 })
+  assert.deepEqual(scoreOf(large, NO_FACTS, 'MID_CAP').exclusions, ['LOW_LIQUIDITY'])
+  large.market.liquidityUsd = 500_000
+  const { exclusions, parts } = scoreOf(large, NO_FACTS, 'MID_CAP')
+  assert.deepEqual(exclusions, [])
+  assert.equal(parts.upside.criteria[1].points, 5.2)
+  assert.equal(criterion(scoreOf(large, NO_FACTS), 'upside', 'size').points, 0)
 })

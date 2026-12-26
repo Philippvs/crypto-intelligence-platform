@@ -6,6 +6,12 @@ export const coinMarks = ['NONE', 'FAVORITE', 'HIDDEN'] as const
 const coinMarkSchema = v.picklist(coinMarks)
 export type CoinMark = v.InferOutput<typeof coinMarkSchema>
 
+/** Groups with their own search and rules, see functions/src/domain/moonshot/segments.ts. */
+export const coinSegments = ['SMALL_CAP', 'MID_CAP'] as const
+export type CoinSegment = (typeof coinSegments)[number]
+/** Coins and reports from before there were groups are small caps. */
+const segmentSchema = v.optional(v.picklist(coinSegments), 'SMALL_CAP')
+
 export const scoreParts = ['usage', 'upside', 'tokens', 'development', 'trading'] as const
 export type ScorePart = (typeof scoreParts)[number]
 
@@ -124,6 +130,7 @@ export const moonshotCoinSchema = v.object({
     activeUsers30d: factSchema,
     maxSupply: v.optional(factSchema),
   }),
+  segment: segmentSchema,
   // Coins from before the watchlist stay on it until Grok checks them again.
   stage: v.optional(v.picklist(['VALIDATED', 'WATCHLIST']), 'WATCHLIST'),
   openPoints: v.optional(v.array(openPointSchema), []),
@@ -162,6 +169,7 @@ const rejectCodeSchema = v.picklist([
   'NO_PRODUCT',
   'NOT_TRADABLE',
   'TOO_LARGE',
+  'TOO_SMALL',
   'COPY_OR_WRAPPED',
   'USAGE_COLLAPSED',
 ])
@@ -177,6 +185,7 @@ const rejectionSchema = v.object({
 const oldRejectionSchema = v.object({ name: text, reason: text, url: v.optional(text) })
 
 export const moonshotSearchSchema = v.object({
+  segment: segmentSchema,
   finishedAt: text,
   summary: text,
   rejected: v.array(v.union([rejectionSchema, oldRejectionSchema])),

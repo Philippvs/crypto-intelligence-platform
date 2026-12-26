@@ -21,7 +21,7 @@ const coinNames = (page: Page) =>
     .getByRole('list', { name: 'Coins' })
     .getByRole('listitem')
     .getByRole('button', {
-      name: /^(Harbor Yield|Quietmail|Gridlane|Copy Paws)$/,
+      name: /^(Harbor Yield|Quietmail|Gridlane|Copy Paws|Meridian Rail)$/,
     })
 
 async function callFunction(
@@ -78,6 +78,31 @@ test.describe('moonshot lab @smoke', () => {
     await row(page, 'Copy Paws').getByRole('button', { name: 'Copy Paws', exact: true }).click()
     await page.getByRole('button', { name: '← All coins' }).click()
     await expect(page).toHaveURL(/list=hidden/)
+  })
+
+  test('small caps and mid caps are separate lists', async ({ page }) => {
+    await signInAsDemo(page)
+    await page.goto('/moonshot')
+    await expect(page.getByRole('button', { name: 'Small caps' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await expect(row(page, 'Meridian Rail')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Mid caps' }).click()
+    await expect(page).toHaveURL(/segment=MID_CAP/)
+    await expect(coinNames(page)).toHaveText(['Meridian Rail'])
+    await expect(page.getByText('Meridian Rail is new.')).toBeVisible()
+    await expect(page.getByText('Quietmail is new.')).toHaveCount(0)
+    await expect(page.getByText('1 coin, nothing unusual')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Validated (1)' }).click()
+    await row(page, 'Meridian Rail')
+      .getByRole('button', { name: 'Meridian Rail', exact: true })
+      .click()
+    await expect(page.getByText('At least $500,000 liquidity')).toBeVisible()
+    await page.getByRole('button', { name: '← All coins' }).click()
+    await expect(page).toHaveURL(/segment=MID_CAP/)
+    await expect(page).toHaveURL(/list=validated/)
   })
 
   test('favorites and hidden coins', async ({ page }) => {

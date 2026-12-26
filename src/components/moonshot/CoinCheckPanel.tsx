@@ -58,7 +58,7 @@ export const CoinCheckPanel: React.FunctionComponent<{ coin: MoonshotCoin }> = (
                     <li key={criterion.id} data-tone={rating}>
                       <span>{label}</span>
                       <span className="value">{value}</span>
-                      <small>{describeLimits(criterion.id)}</small>
+                      <small>{describeLimits(criterion.id, coin.segment)}</small>
                     </li>
                   )
                 })}

@@ -7,7 +7,7 @@ import { CoinMarkButtons } from '../components/moonshot/CoinMarkButtons'
 import { CoinNotePanel } from '../components/moonshot/CoinNotePanel'
 import { CoinResearch } from '../components/moonshot/CoinResearch'
 import { CoinLayout } from '../components/moonshot/moonshot.styles'
-import { chainLabel } from '../components/moonshot/moonshotLabels'
+import { chainLabel, segmentLabels } from '../components/moonshot/moonshotLabels'
 import { MoonshotFrame } from '../components/moonshot/MoonshotFrame'
 import { DeskTitle } from '../components/setups/setups.styles'
 import { useCanEditMoonshot } from '../hooks/useCanEditMoonshot'
@@ -67,6 +67,7 @@ export const MoonshotCoinPage: React.FunctionComponent<MoonshotCoinPageProps> = 
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
               {coin.symbol} on {chainLabel(coin.chain)}: <code>{coin.contractAddress}</code>
             </Typography>
+            <Typography variant="body2">Group: {segmentLabels[coin.segment]}</Typography>
             <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 2 }}>
               {LINK_KEYS.map((key) => {
                 const href = coin.links[key]

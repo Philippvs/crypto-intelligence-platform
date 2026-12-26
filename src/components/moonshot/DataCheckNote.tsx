@@ -18,7 +18,8 @@ export const DataCheckNote: React.FunctionComponent<DataCheckNoteProps> = ({
   if (warnings.length === 0) {
     return (
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-        Data check on {formatDateTime(checkedAt)}: {coins} coins, nothing unusual.
+        Data check on {formatDateTime(checkedAt)}: {coins === 1 ? '1 coin' : `${coins} coins`},
+        nothing unusual.
       </Typography>
     )
   }

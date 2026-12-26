@@ -1,4 +1,5 @@
 import type {
+  CoinSegment,
   Exclusion,
   OpenPoint,
   RejectCode,
@@ -14,10 +15,32 @@ export const scorePartLabels: Readonly<Record<ScorePart, string>> = {
   trading: 'Trading',
 }
 
-export const exclusionLabels: Readonly<Record<Exclusion, string>> = {
-  CRITICAL_SECURITY: 'The security check has a critical finding.',
-  LOW_LIQUIDITY: 'Less than $50,000 liquidity.',
-  HIGH_SELL_TAX: 'More than 10% tax on selling.',
+export const segmentLabels: Readonly<Record<CoinSegment, string>> = {
+  SMALL_CAP: 'Small caps',
+  MID_CAP: 'Mid caps',
+}
+export const segmentRanges: Readonly<Record<CoinSegment, string>> = {
+  SMALL_CAP: 'New coins with a market cap below $100M. High risk of a total loss.',
+  MID_CAP: 'New coins with a market cap from $100M to $1B. Larger projects with stricter rules.',
+}
+
+/** Limits of the server in functions/src/domain/moonshot/segments.ts; a test compares both. */
+export const SEGMENT_MINIMUMS: Readonly<
+  Record<CoinSegment, { liquidityUsd: number; feesUsd: number; tvlUsd: number; users: number }>
+> = {
+  SMALL_CAP: { liquidityUsd: 50_000, feesUsd: 10_000, tvlUsd: 100_000, users: 500 },
+  MID_CAP: { liquidityUsd: 500_000, feesUsd: 100_000, tvlUsd: 5_000_000, users: 5000 },
+}
+
+export function describeExclusion(exclusion: Exclusion, segment: CoinSegment): string {
+  switch (exclusion) {
+    case 'CRITICAL_SECURITY':
+      return 'The security check has a critical finding.'
+    case 'LOW_LIQUIDITY':
+      return `Less than $${formatCount(SEGMENT_MINIMUMS[segment].liquidityUsd)} liquidity.`
+    case 'HIGH_SELL_TAX':
+      return 'More than 10% tax on selling.'
+  }
 }
 
 export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
@@ -40,6 +63,7 @@ export const rejectCodeLabels: Readonly<Record<RejectCode, string>> = {
   NO_PRODUCT: 'No product',
   NOT_TRADABLE: 'Not tradable',
   TOO_LARGE: 'Too large',
+  TOO_SMALL: 'Too small',
   COPY_OR_WRAPPED: 'Copy or wrapped asset',
   USAGE_COLLAPSED: 'Usage collapsed',
 }

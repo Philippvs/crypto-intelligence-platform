@@ -3,6 +3,7 @@ import { createRoute, useCanGoBack, useNavigate, useRouter } from '@tanstack/rea
 import * as v from 'valibot'
 
 import { useAuth } from '../auth/AuthProvider'
+import { coinSegments } from '../data/moonshotSchemas'
 import { coinLists, coinOrders } from '../data/moonshotViews'
 import { optionalSearchParam } from '../data/schemas'
 import { MoonshotCoinPage } from '../pages/MoonshotCoinPage'
@@ -10,6 +11,8 @@ import { MoonshotPage } from '../pages/MoonshotPage'
 import { rootRoute } from './root'
 
 const moonshotSearchParams = v.object({
+  /** Default is small caps. */
+  segment: optionalSearchParam(v.picklist(coinSegments)),
   /** Default is all coins that are not hidden. */
   list: optionalSearchParam(v.picklist(coinLists)),
   /** Default is the best score. */
@@ -28,8 +31,16 @@ const MoonshotRoute: React.FunctionComponent = () => {
   return (
     <MoonshotPage
       userId={userId}
+      segment={search.segment ?? 'SMALL_CAP'}
       list={search.list ?? 'all'}
       order={search.sort ?? 'score'}
+      onSegmentChange={(segment) => {
+        void navigate({
+          to: '/moonshot',
+          search: { ...search, segment: segment === 'SMALL_CAP' ? undefined : segment },
+          resetScroll: false,
+        })
+      }}
       onListChange={(list) => {
         void navigate({
           to: '/moonshot',

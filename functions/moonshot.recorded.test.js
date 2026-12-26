@@ -48,8 +48,13 @@ async function rate(coin) {
       ? loaded
       : await loadFigures(sources, coin, { ...loaded.figures, coinMarketCap: listing }, now)
   const rated = { ...coin, figures: { ...figures, development: coin.development } }
-  const score = scoreOf(rated.figures, coin.facts)
-  return { ...rated, symbol: loaded.names.symbol, score, ...stageOf({ ...rated, score }) }
+  const score = scoreOf(rated.figures, coin.facts, 'SMALL_CAP')
+  return {
+    ...rated,
+    symbol: loaded.names.symbol,
+    score,
+    ...stageOf({ ...rated, score }, 'SMALL_CAP'),
+  }
 }
 
 /* Checked by hand on the pages of the sources. Change a line only if the new value is right. */

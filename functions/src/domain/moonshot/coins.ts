@@ -6,11 +6,12 @@ import { findWarnings } from './dataCheck'
 import { MoonshotError } from './errors'
 import { loadFigures } from './figures'
 import { coinIdOf, contentId, identityKeyOfUrl, normalizeUrl } from './identity'
-import type { finishSearchSchema, saveCoinSchema } from './inputs'
+import type { finishSearchSchema, listCoinsSchema, saveCoinSchema } from './inputs'
 import type {
   CoinFacts,
   CoinLinks,
   CoinMark,
+  CoinSegment,
   MoonshotCoin,
   MoonshotSearch,
   NoteAuthor,
@@ -23,12 +24,15 @@ import type {
   TokenAddress,
 } from './model'
 import { scoreOf } from './score'
+import { DEFAULT_SEGMENT, newCoinProblem, segmentAfterRefresh, segmentNames } from './segments'
 import { hasPositiveSign, isReviewDue, stageOf } from './stage'
 
 /** Enough for about two weeks of daily searches. */
 const REMEMBERED_SEARCHES = 14
-/** Rejections last longer than reports, and there can be several searches per day. */
-const SEARCHES_WITH_REJECTIONS = 90
+/** Rejections last longer than reports. Counts the searches of all groups together. */
+const SEARCHES_WITH_REJECTIONS = 180
+/** Facts about a token that do not depend on the size a search is looking for. */
+const SHARED_CODES: readonly RejectCode[] = ['CONFIRMED_SCAM', 'COPY_OR_WRAPPED']
 const MAX_LISTED_REJECTIONS = 300
 const DAY_MS = 24 * 60 * 60 * 1000
 /** After that nobody will miss a candidate that no search picked up again. */
@@ -40,6 +44,7 @@ const RECHECK_DAYS: Readonly<Record<RejectCode, number | null>> = {
   NOT_TRADABLE: 14,
   NO_PRODUCT: 30,
   TOO_LARGE: 30,
+  TOO_SMALL: 30,
   USAGE_COLLAPSED: 30,
 }
 
@@ -47,21 +52,26 @@ function notFound(coinId: string): MoonshotError {
   return new MoonshotError('NOT_FOUND', `No coin has the id "${coinId}".`)
 }
 
-/** Calculates score and stage, and remembers the score together with the price of that day. */
+export const segmentOf = ({ segment }: { segment?: CoinSegment }): CoinSegment =>
+  segment ?? DEFAULT_SEGMENT
+
+/** Decides the group, calculates score and stage, and remembers the score together with the price of that day. */
 function withScore(
   coin: Omit<MoonshotCoin, 'score'>,
   now: Date,
 ): { coin: MoonshotCoin; score: StoredScore } {
-  const score = scoreOf(coin.figures, coin.facts)
+  const segment = segmentAfterRefresh(segmentOf(coin), coin.figures)
+  const score = scoreOf(coin.figures, coin.facts, segment)
   const savedAt = now.toISOString()
   return {
-    coin: { ...coin, score, ...stageOf({ ...coin, score }) },
+    coin: { ...coin, segment, score, ...stageOf({ ...coin, score }, segment) },
     score: {
       id: `${coin.id}_${savedAt.slice(0, 10)}`,
       coinId: coin.id,
       savedAt,
       priceUsd: coin.figures.market.priceUsd,
       marketCapUsd: coin.figures.market.marketCapUsd,
+      segment,
       score,
     },
   }
@@ -102,6 +112,16 @@ function hiddenByUser(name: string): MoonshotError {
   )
 }
 
+/** One search must not overwrite the research of another one. */
+function requireSegment(coin: MoonshotCoin, segment: CoinSegment): void {
+  const own = segmentOf(coin)
+  if (own === segment) return
+  throw new MoonshotError(
+    'CONFLICT',
+    `${coin.name} (${coin.id}) belongs to the ${segmentNames[own]}, and the search for them keeps it up to date. Leave it out.`,
+  )
+}
+
 function withoutNote(coin: MoonshotCoin): Omit<MoonshotCoin, 'note'> {
   const copy: Omit<MoonshotCoin, 'note'> & { note?: unknown } = { ...coin }
   delete copy.note
@@ -111,6 +131,21 @@ function withoutNote(coin: MoonshotCoin): Omit<MoonshotCoin, 'note'> {
 function normalizeToken({ chain: rawChain, contractAddress }: TokenAddress): TokenAddress {
   const chain = normalizeChain(rawChain)
   return { chain, contractAddress: normalizeContractAddress(chain, contractAddress).address }
+}
+
+/** What a search has to know: everything of its own group, and only shared facts of the others. */
+function searchesFor(segment: CoinSegment, searches: readonly MoonshotSearch[]): MoonshotSearch[] {
+  return searches.map((search) =>
+    segmentOf(search) === segment
+      ? search
+      : {
+          ...search,
+          openCandidates: [],
+          rejected: search.rejected.filter(
+            (entry) => 'tokens' in entry && SHARED_CODES.includes(entry.code),
+          ),
+        },
+  )
 }
 
 /** Tokens that need no new check today, newest rejection first, each token once. */
@@ -159,15 +194,22 @@ function openCandidatesOf(
 }
 
 /** Short form for an agent that has to know what is already there. */
-export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
-  const [coins, searches, dataCheck] = await Promise.all([
+export async function listCoinsForGrok(
+  ctx: MoonshotContext,
+  { segment }: z.output<typeof listCoinsSchema>,
+): Promise<object> {
+  const [allCoins, allSearches, dataCheck] = await Promise.all([
     ctx.store.listCoins(),
     ctx.store.listSearches(SEARCHES_WITH_REJECTIONS),
     ctx.store.getDataCheck(),
   ])
   const now = ctx.now()
+  const coins = allCoins.filter((coin) => segmentOf(coin) === segment)
+  const ownIds = new Set(coins.map(({ id }) => id))
+  const searches = searchesFor(segment, allSearches)
   return {
     now: now.toISOString(),
+    segment,
     coins: coins
       .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
       .map((coin) => ({
@@ -187,12 +229,16 @@ export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
         isCapped: coin.score.isCapped,
         reviewedAt: coin.reviewedAt,
       })),
+    coinsOfOtherSegments: allCoins
+      .filter(({ id }) => !ownIds.has(id))
+      .map(({ name, chain, contractAddress }) => ({ name, chain, contractAddress })),
     dataWarnings: (dataCheck?.warnings ?? []).flatMap(({ coinId, detail }) =>
-      coinId === null ? [] : [{ coinId, detail }],
+      coinId === null || !ownIds.has(coinId) ? [] : [{ coinId, detail }],
     ),
-    openCandidates: openCandidatesOf(searches, coins, now),
+    openCandidates: openCandidatesOf(searches, allCoins, now),
     rejectedTokens: activeRejections(searches, now),
     lastSearches: searches
+      .filter((search) => segmentOf(search) === segment)
       .slice(0, REMEMBERED_SEARCHES)
       .map(({ finishedAt, summary, sourcesFailed }) => ({ finishedAt, summary, sourcesFailed })),
   }
@@ -234,6 +280,7 @@ export async function saveCoin(
 
   const known = await ctx.store.getCoin(id)
   if (known?.mark === 'HIDDEN') throw hiddenByUser(known.name)
+  if (known !== null) requireSegment(known, input.segment)
   const { figures, names } = await loadFigures(
     ctx.sources,
     {
@@ -247,6 +294,8 @@ export async function saveCoin(
     known?.figures ?? null,
     ctx.now(),
   )
+  const sizeProblem = known === null ? newCoinProblem(input.segment, figures) : null
+  if (sizeProblem !== null) throw new MoonshotError('VALIDATION', sizeProblem)
   if (known === null && !hasPositiveSign({ figures, facts, productUrl })) {
     throw new MoonshotError(
       'VALIDATION',
@@ -257,9 +306,11 @@ export async function saveCoin(
 
   return ctx.store.changeCoin(id, projectKeys, (current, sameProject) => {
     if (current?.mark === 'HIDDEN') throw hiddenByUser(current.name)
+    if (current !== null) requireSegment(current, input.segment)
     const other = sameProject.at(0)
     if (other !== undefined) {
       if (other.mark === 'HIDDEN') throw hiddenByUser(other.name)
+      requireSegment(other, input.segment)
       throw new MoonshotError(
         'CONFLICT',
         `${other.name} (${other.id}) already uses this website or X account. Update that coin on ${other.chain} instead, or correct the links.`,
@@ -281,6 +332,7 @@ export async function saveCoin(
       productUrl,
       otherAddresses,
       holderLabels,
+      segment: input.segment,
       figures,
       mark: current?.mark ?? 'NONE',
       note: current?.note ?? null,

@@ -1,11 +1,21 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { z } from 'zod'
 
-import { getCoinWithNotes, markCoin, refreshCoin, saveNote } from '../domain/moonshot/coins'
+import {
+  getCoinWithNotes,
+  markCoin,
+  refreshCoin,
+  saveNote,
+  segmentOf,
+} from '../domain/moonshot/coins'
 import type { MoonshotContext } from '../domain/moonshot/context'
 import * as inputs from '../domain/moonshot/inputs'
+import { COIN_SEGMENTS } from '../domain/moonshot/model'
 import { toErrorResult } from '../mcp/moonshotTools'
 import { CHATGPT_SCOPE } from './config'
+
+/** Enough to find the last search of every group. */
+const RECENT_SEARCHES = 20
 
 const INSTRUCTIONS = `This server gives you the coins that the AI agent Grok found for the user's app "Tenor", section Moonshot Lab. You research them together with the user and keep the note of each coin.
 
@@ -28,7 +38,7 @@ type ToolSpec<Schema extends z.ZodObject> = {
 /** Tools for ChatGPT, on behalf of one signed-in user whose role was already checked. */
 export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   const server = new McpServer(
-    { name: 'tenor-moonshot-lab', version: '2.2.0' },
+    { name: 'tenor-moonshot-lab', version: '2.3.0' },
     { instructions: INSTRUCTIONS },
   )
 
@@ -64,17 +74,22 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
   register('list_coins', {
     title: 'List coins',
     description:
-      'Use this first. Returns all coins with score, main risk, key figures, mark and whether there is a note, best score first, plus the report of the last search by Grok.',
+      'Use this first. Returns all coins with score, main risk, key figures, mark and whether there is a note, best score first, plus the reports of the last search by Grok for each group (null: none yet). segment is the group of a coin, SMALL_CAP or MID_CAP. Each group has its own scale, so never compare scores of both groups.',
     schema: inputs.noInputSchema,
     writes: false,
     run: async () => {
       const [coins, searches] = await Promise.all([
         ctx.store.listCoins(),
-        ctx.store.listSearches(1),
+        ctx.store.listSearches(RECENT_SEARCHES),
       ])
       return {
         now: ctx.now().toISOString(),
-        lastSearch: searches.at(0) ?? null,
+        lastSearches: Object.fromEntries(
+          COIN_SEGMENTS.map((segment) => [
+            segment,
+            searches.find((search) => segmentOf(search) === segment) ?? null,
+          ]),
+        ),
         coins: coins
           .sort((a, b) => (b.score.total ?? -1) - (a.score.total ?? -1))
           .map((coin) => ({
@@ -83,6 +98,7 @@ export function createChatGptMcpServer(ctx: MoonshotContext): McpServer {
             symbol: coin.symbol,
             chain: coin.chain,
             description: coin.description,
+            segment: segmentOf(coin),
             mark: coin.mark,
             score: coin.score.total,
             dataPercent: coin.score.dataPercent,

@@ -509,10 +509,16 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     {
       title: 'List growing protocols',
       description:
-        'Searches all projects on DefiLlama for small ones with a token whose users paid at least 25 percent more fees in the last 30 days than in the 30 days before, and whose last week kept that pace. Strongest growth first; growthPercent null means new, without earlier fees. Each entry has website, symbol, chain and contractAddress (often of one chain only; null: find it by symbol and check the official site), marketCapUsd (null: unknown, so check it), tvlUsd, fees, averageMonth1yUsd and feeMultiple (market cap divided by yearly fees, low is cheap). These are candidates, not recommendations: growth can come from one large user, rewards or a single event, and a month far below averageMonth1yUsd is only a recovery. matches counts all hits, withoutToken those without a known token. Read-only.',
+        'Searches all projects on DefiLlama for small ones (or those between minMarketCapUsd and maxMarketCapUsd) with a token whose users paid at least 25 percent more fees in the last 30 days than in the 30 days before, and whose last week kept that pace. Strongest growth first; growthPercent null means new, without earlier fees. Each entry has website, symbol, chain and contractAddress (often of one chain only; null: find it by symbol and check the official site), marketCapUsd (null: unknown, so check it), tvlUsd, fees, averageMonth1yUsd and feeMultiple (market cap divided by yearly fees, low is cheap). These are candidates, not recommendations: growth can come from one large user, rewards or a single event, and a month far below averageMonth1yUsd is only a recovery. matches counts all hits, withoutToken those without a known token. Read-only.',
       inputSchema: {
         minFees30dUsd: z.number().min(1000).max(1e9).optional().describe('Default 10,000'),
         minGrowthPercent: z.number().min(0).max(10_000).optional().describe('Default 25'),
+        minMarketCapUsd: z
+          .number()
+          .min(0)
+          .max(1e12)
+          .optional()
+          .describe('Leaves out smaller projects and those with an unknown market cap'),
         maxMarketCapUsd: z
           .number()
           .min(100_000)

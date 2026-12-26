@@ -18,19 +18,26 @@ import { userRoleSchema } from './schemas'
 
 export type MoonshotOverview = {
   coins: MoonshotCoin[]
-  /** Null before the first search. */
-  lastSearch: MoonshotSearch | null
+  /** Newest first. */
+  searches: MoonshotSearch[]
   /** Null before the first refresh of all coins. */
   dataCheck: DataCheck | null
   /** Stored coins that do not match the expected format. */
   unreadable: number
 }
 
+/** Enough to find the last search of every group. */
+const RECENT_SEARCHES = 20
+
 export async function getMoonshotOverview(): Promise<MoonshotOverview> {
   const [coins, searches, check] = await Promise.all([
     getDocs(collection(firestore, 'moonshotCoins')),
     getDocs(
-      query(collection(firestore, 'moonshotSearches'), orderBy('finishedAt', 'desc'), limit(1)),
+      query(
+        collection(firestore, 'moonshotSearches'),
+        orderBy('finishedAt', 'desc'),
+        limit(RECENT_SEARCHES),
+      ),
     ),
     getDoc(doc(firestore, 'moonshotChecks', 'latest')),
   ])
@@ -38,11 +45,13 @@ export async function getMoonshotOverview(): Promise<MoonshotOverview> {
     const parsed = v.safeParse(moonshotCoinSchema, row.data())
     return parsed.success ? [parsed.output] : []
   })
-  const search = v.safeParse(moonshotSearchSchema, searches.docs.at(0)?.data())
   const dataCheck = v.safeParse(dataCheckSchema, check.data())
   return {
     coins: readable,
-    lastSearch: search.success ? search.output : null,
+    searches: searches.docs.flatMap((row) => {
+      const parsed = v.safeParse(moonshotSearchSchema, row.data())
+      return parsed.success ? [parsed.output] : []
+    }),
     dataCheck: dataCheck.success ? dataCheck.output : null,
     unreadable: coins.size - readable.length,
   }

@@ -24,6 +24,42 @@ const REPOSITORIES = {
 
 const COINS = [
   {
+    segment: 'MID_CAP',
+    hours: 20,
+    chain: 'ethereum',
+    contractAddress: address('f'),
+    token: {
+      name: 'Meridian Rail',
+      symbol: 'MRDN',
+      market: {
+        priceUsd: 2.14,
+        marketCapUsd: 312_000_000,
+        fdvUsd: 428_000_000,
+        liquidityUsd: 6_800_000,
+        volume24hUsd: 9_400_000,
+      },
+      security: { ...CLEAN_SECURITY, holderCount: 48_200 },
+      usage: {
+        url: 'https://defillama.com',
+        tvlUsd: 240_000_000,
+        tvlChange7dPercent: 1.8,
+        fees: {
+          last7dUsd: 900_000,
+          last30dUsd: 3_600_000,
+          averageMonthBeforeUsd: 3_100_000,
+          activeDays: 700,
+        },
+        revenue: { last30dUsd: 1_200_000 },
+      },
+      trading: { uniqueTraders24h: 940, circulatingPercent: 72.9 },
+    },
+    description: 'Moves stablecoins between banks and blockchains for a small fee.',
+    thesis: 'Users pay 3.6 million USD fees in 30 days, and a third of it goes to token holders.',
+    mainRisk: 'Two large customers pay most of the fees',
+    productUrl: 'https://app.meridian-rail.example',
+    facts: NO_FACTS,
+  },
+  {
     hours: 30,
     chain: 'ethereum',
     contractAddress: address('a'),
@@ -160,6 +196,7 @@ export async function seedMoonshotDemo(store) {
     const ctx = { store, now, sources: createFakeSources(tokens, now, REPOSITORIES) }
     const site = `https://${token.name.toLowerCase().replace(' ', '-')}.example`
     const { coin } = await saveCoin(ctx, {
+      segment: 'SMALL_CAP',
       productUrl: null,
       otherAddresses: [],
       holderLabels: [],
@@ -193,8 +230,19 @@ export async function seedMoonshotDemo(store) {
     ],
   })
   await finishSearch(
+    { store, now: () => hoursAgo(4) },
+    {
+      segment: 'MID_CAP',
+      summary: 'Checked 17 larger projects. Meridian Rail is new.',
+      rejected: [],
+      sourcesFailed: [],
+      openCandidates: [],
+    },
+  )
+  await finishSearch(
     { store, now: () => hoursAgo(5) },
     {
+      segment: 'SMALL_CAP',
       summary: 'Checked 42 projects on DefiLlama and DEX Screener. Quietmail is new.',
       rejected: [
         {

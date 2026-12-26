@@ -140,6 +140,16 @@ test('versions of one project are added up, double counted ones left out', async
   assert.deepEqual([group.fees30dUsd, group.marketCapUsd, group.tvlUsd], [80_000, 7_000_000, 2000])
 })
 
+test('with a lower limit small and unknown market caps are left out', async () => {
+  const caps = [99_999_999, 100_000_000, null]
+  const { service } = setup(
+    caps.map((_cap, index) => fees(String(index))),
+    caps.map((mcap, index) => listed(String(index), { mcap })),
+  )
+  const range = { minMarketCapUsd: 100_000_000, maxMarketCapUsd: 1_000_000_000 }
+  assert.deepEqual(slugsOf(await service.listGrowing(range)), ['p1'])
+})
+
 test('limits can be changed and the strongest growth comes first', async () => {
   const { service, paths } = setup(
     [fees('1', { total60dto30d: 33_000 }), fees('2'), fees('3', { total60dto30d: 10_000 })],

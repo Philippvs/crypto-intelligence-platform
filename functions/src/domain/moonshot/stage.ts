@@ -1,10 +1,9 @@
-import type { CoinFigures, CoinStage, MoonshotCoin, OpenPoint } from './model'
+import type { CoinFigures, CoinSegment, CoinStage, MoonshotCoin, OpenPoint } from './model'
 import { hasFewOwners } from './score'
+import { SEGMENT_RULES } from './segments'
 
 /** Below this share of checked points a score says more about the gaps than about the coin. */
 export const MIN_DATA_PERCENT = 60
-/** Any one of these shows that a product is really used. */
-const MIN_USAGE = { feesUsd: 10_000, tvlUsd: 100_000, users: 500 } as const
 /** Fees of the last month compared with an average month of the 90 days before. */
 const COLLAPSED_FEES_SHARE = 0.2
 /** A launch week says nothing about lasting use. */
@@ -34,9 +33,10 @@ function hasUsage(coin: Usage): boolean {
   return Object.values(usageOf(coin)).some((value) => value > 0)
 }
 
-function hasEnoughUsage(coin: Usage): boolean {
+function hasEnoughUsage(coin: Usage, segment: CoinSegment): boolean {
+  const { minUsage } = SEGMENT_RULES[segment]
   const { fees, tvl, users } = usageOf(coin)
-  return fees >= MIN_USAGE.feesUsd || tvl >= MIN_USAGE.tvlUsd || users >= MIN_USAGE.users
+  return fees >= minUsage.feesUsd || tvl >= minUsage.tvlUsd || users >= minUsage.users
 }
 
 function hasCollapsed({ figures: { usage } }: Usage): boolean {
@@ -62,7 +62,10 @@ export function hasPositiveSign(coin: {
 }
 
 /** Names everything that has to be cleared up before the coin counts as checked. */
-export function stageOf(coin: Rated): { stage: CoinStage; openPoints: OpenPoint[] } {
+export function stageOf(
+  coin: Rated,
+  segment: CoinSegment,
+): { stage: CoinStage; openPoints: OpenPoint[] } {
   const { figures, score } = coin
   const checks: [OpenPoint, boolean][] = [
     ['EXCLUDED', score.exclusions.length > 0],
@@ -70,7 +73,7 @@ export function stageOf(coin: Rated): { stage: CoinStage; openPoints: OpenPoint[
     ['MARKET_CAP_CONFLICT', figures.hasMarketCapConflict === true],
     ['NO_PRODUCT_PROOF', (coin.productUrl ?? null) === null],
     ['NO_USAGE_FIGURE', !hasUsage(coin)],
-    ['LITTLE_USAGE', hasUsage(coin) && !hasEnoughUsage(coin)],
+    ['LITTLE_USAGE', hasUsage(coin) && !hasEnoughUsage(coin, segment)],
     ['TOO_NEW', isTooNew(coin)],
     ['USAGE_COLLAPSED', hasCollapsed(coin)],
     ['CONCENTRATED', hasFewOwners(figures)],
