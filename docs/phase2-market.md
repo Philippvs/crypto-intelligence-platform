@@ -13,6 +13,7 @@
 | `list_dex_pools`          | GeckoTerminal trending, new and top pools                         |
 | `get_token_profile`       | GeckoTerminal links, trust score and holders                      |
 | `get_dex_price_history`   | GeckoTerminal hourly or daily prices                              |
+| `get_github_activity`     | GitHub commits, people and releases of a project                  |
 | `check_token_security`    | GoPlus contract risks, taxes, owner and holders                   |
 
 Optional `persist: true` appends a document to `marketSnapshots` (never overwrites).
@@ -34,6 +35,15 @@ Binance: `GET https://api.binance.com/api/v3/ticker/price?symbol=XRPUSDT`
 DEX Screener (no API key, at most 30 pools per answer): `GET https://api.dexscreener.com/latest/dex/search?q=…` and `GET https://api.dexscreener.com/token-pairs/v1/{chain}/{address}`. [Reference](https://docs.dexscreener.com/api/reference), [terms](https://docs.dexscreener.com/api/api-terms-and-conditions).
 
 GeckoTerminal (no API key, about 10 calls per minute, beta): `https://api.geckoterminal.com/api/v2`. [Reference](https://api.geckoterminal.com/docs/index.html).
+
+GitHub: `https://api.github.com`, 60 calls per hour without a key and 5,000 with one. The secret `GITHUB_TOKEN` must exist to deploy; the value `none` means no key. To use a key, create a fine-grained token (public repositories only, no permissions), then:
+
+```bash
+firebase functions:secrets:set GITHUB_TOKEN --project cryptointelligenceplatform
+firebase deploy --only functions:mcp --project cryptointelligenceplatform
+```
+
+[Reference](https://docs.github.com/rest).
 
 CoinMarketCap: `GET https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest`, plus `/v2/cryptocurrency/info` to find an address. It needs a key ([create one](https://coinmarketcap.com/api/dashboard/api-keys/)), stored as a secret:
 

@@ -16,6 +16,7 @@ import {
   MCP_TOOL_GET_DEFI_PROTOCOL,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_DEX_PRICE_HISTORY,
+  MCP_TOOL_GET_GITHUB_ACTIVITY,
   MCP_TOOL_GET_TOKEN_PROFILE,
   MCP_TOOL_LIST_DEX_POOLS,
   MCP_TOOL_GET_SPOT_PRICE,
@@ -46,6 +47,12 @@ function createTestDeps() {
     coinMarketCapService: {
       async getMarket(input) {
         if (input.symbol === undefined) throw new Error('Give exactly one')
+        return { found: true, input }
+      },
+    },
+    gitHubService: {
+      async getActivity(input) {
+        if (input.url === 'limit') throw new Error('The GitHub limit is used up.')
         return { found: true, input }
       },
     },
@@ -224,6 +231,7 @@ test('tools/list returns all tools', async () => {
         MCP_TOOL_LIST_DEX_POOLS,
         MCP_TOOL_GET_TOKEN_PROFILE,
         MCP_TOOL_GET_DEX_PRICE_HISTORY,
+        MCP_TOOL_GET_GITHUB_ACTIVITY,
         MCP_TOOL_SEARCH_DEX_TOKENS,
         MCP_TOOL_LIST_ANALYSES,
         MCP_TOOL_LIST_TELEGRAM_MESSAGES,
@@ -377,6 +385,22 @@ test('GeckoTerminal tools pass on results and errors of the service', async () =
     })
     assert.equal(failed.isError, true)
     assert.match(failed.content[0].text, /Wait one minute/)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('get_github_activity passes on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const name = MCP_TOOL_GET_GITHUB_ACTIVITY
+    const input = { url: 'https://github.com/acme' }
+    const good = await client.callTool({ name, arguments: input })
+    assert.deepEqual(JSON.parse(good.content[0].text), { found: true, input })
+    const failed = await client.callTool({ name, arguments: { url: 'limit' } })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /limit is used up/)
   } finally {
     await client.close()
     await server.close()

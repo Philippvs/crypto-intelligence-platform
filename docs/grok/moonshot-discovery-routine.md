@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.1.0-geckoterminal`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.2.0-github`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -46,6 +46,7 @@ Copy the contract address from the official site or a block explorer. Many token
 - get_defi_protocol: TVL, fees and revenue. Not listed there is normal for young projects; then look for usage elsewhere.
 - get_token_profile: links to the official site, trust score and holders.
 - get_dex_price_history: only for coins you want to save. A price that already rose many times leaves less room to grow; a steady fall needs a reason.
+- get_github_activity: only for coins you want to save, with the GitHub link from the official site. Is someone building, and is it more than one person? Use it for the points of product and team. No public code is unknown, not bad. A fork needs a reason.
 - get_cmc_market: circulating supply and total volume. Call it once per coin.
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Save a coin only if it has a working product, real usage, and a valuation that leaves room to grow. Everything else goes into rejected.
@@ -77,6 +78,7 @@ IF A TOOL FAILS
 - INTERNAL or a timeout: repeat exactly the same call, at most 3 times. Repeating never creates duplicates.
 - VALIDATION: correct the named field once.
 - GeckoTerminal says that its limit is used up: go on with other work and repeat the call after one minute. It serves list_dex_pools, get_token_profile and get_dex_price_history.
+- GitHub says that its limit is used up: go on without it and do not count that against the coin.
 - One failing coin must not stop the others.
 
 Answer the user in German, short and in simple words: new coins with score and biggest risk, changed coins, and what you rejected most often and why.

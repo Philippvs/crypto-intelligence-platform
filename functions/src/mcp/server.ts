@@ -7,6 +7,7 @@ import type { DefiLlamaService } from '../domain/defillama/service'
 import type { DexScreenerService } from '../domain/dexscreener/service'
 import { POOL_LISTS } from '../domain/geckoterminal/client'
 import type { GeckoTerminalService } from '../domain/geckoterminal/service'
+import type { GitHubService } from '../domain/github/service'
 import type { GoPlusService } from '../domain/goplus/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
@@ -26,6 +27,7 @@ import {
   MCP_TOOL_GET_DEFI_PROTOCOL,
   MCP_TOOL_GET_DEX_PRICE_HISTORY,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
+  MCP_TOOL_GET_GITHUB_ACTIVITY,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_GET_TOKEN_PROFILE,
   MCP_TOOL_LIST_ANALYSES,
@@ -46,6 +48,7 @@ export type McpServerDeps = {
   defiLlamaService: DefiLlamaService
   goPlusService: GoPlusService
   geckoTerminalService: GeckoTerminalService
+  gitHubService: GitHubService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -590,6 +593,31 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         return jsonToolResult(await deps.geckoTerminalService.getPriceHistory(input))
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'GeckoTerminal failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_GITHUB_ACTIVITY,
+    {
+      title: 'Get GitHub activity',
+      description:
+        'Shows whether a project is really being built. Pass the GitHub link from its official site: an account link picks the most relevant repository and lists up to 5 others, a repository link checks that one. Returns the account (website, X, age, repositoriesPushed90d, which counts at most 100) and the repository: commits90d on the main branch, authors90d, topAuthorPercent90d, contributors, latestRelease, stars, forks, age, isArchived and isFork (a copy of another project, which also inherits its history). commits90d and contributors stop at 100, so 100 means 100 or more. Compare account.website with the official site: a link in one direction only proves nothing. Some teams publish all work through one account, so a single author next to many contributors is not a one-person project. Stars can be bought and commits can be faked. found false or null means unknown, not bad, because many projects keep their code private. key "rejected" means the GitHub key is wrong or expired; tell the user. Without a key only about 12 calls per hour are possible, so use it only for coins you want to save. Read-only.',
+      inputSchema: {
+        url: z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .describe('For example https://github.com/Uniswap or https://github.com/Uniswap/v4-core'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.gitHubService.getActivity(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'GitHub failed')
       }
     },
   )
