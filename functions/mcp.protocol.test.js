@@ -11,18 +11,28 @@ import {
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
   MCP_TOOL_GET_APP_INFO,
+  MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
   MCP_TOOL_LIST_TELEGRAM_MESSAGES,
   MCP_TOOL_LIST_TRADE_SETUPS,
   MCP_TOOL_SAVE_ANALYSIS,
   MCP_TOOL_SAVE_TRADE_SETUPS,
+  MCP_TOOL_SEARCH_DEX_TOKENS,
   MOONSHOT_TOOLS,
 } from './lib/mcp/constants.js'
 import { createMcpServer } from './lib/mcp/server.js'
 
 function createTestDeps() {
   return {
+    dexScreenerService: {
+      async searchTokens({ query, limit }) {
+        return { tokens: [{ symbol: query }], limit }
+      },
+      async getTokenMarket() {
+        throw new Error('DEX Screener answered with status 429')
+      },
+    },
     youtubeService: {
       async fetchAndStoreAnalystVideos({ query }) {
         return {
@@ -171,7 +181,9 @@ test('tools/list returns all tools', async () => {
         MCP_TOOL_FETCH_ANALYST_VIDEOS,
         MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
         MCP_TOOL_GET_APP_INFO,
+        MCP_TOOL_GET_DEX_TOKEN_MARKET,
         MCP_TOOL_GET_SPOT_PRICE,
+        MCP_TOOL_SEARCH_DEX_TOKENS,
         MCP_TOOL_LIST_ANALYSES,
         MCP_TOOL_LIST_TELEGRAM_MESSAGES,
         MCP_TOOL_LIST_TRADE_SETUPS,
@@ -232,6 +244,31 @@ test('fetch_telegram_messages returns stored messages from the service', async (
     const parsed = JSON.parse(text.text)
     assert.equal(parsed.stored, 1)
     assert.equal(parsed.messages[0].text, 'signal from @signals')
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('DEX tools pass on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const found = await client.callTool({
+      name: MCP_TOOL_SEARCH_DEX_TOKENS,
+      arguments: { query: 'ACME', limit: 3 },
+    })
+    assert.equal(found.isError ?? false, false)
+    assert.deepEqual(JSON.parse(found.content[0].text), {
+      tokens: [{ symbol: 'ACME' }],
+      limit: 3,
+    })
+
+    const failed = await client.callTool({
+      name: MCP_TOOL_GET_DEX_TOKEN_MARKET,
+      arguments: { chain: 'base', contractAddress: '0x1' },
+    })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /status 429/)
   } finally {
     await client.close()
     await server.close()

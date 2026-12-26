@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import type { AnalysisService } from '../domain/analyses/service'
+import type { DexScreenerService } from '../domain/dexscreener/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
 import type { TelegramService } from '../domain/telegram/service'
@@ -15,18 +16,21 @@ import {
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
   MCP_TOOL_GET_APP_INFO,
+  MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
   MCP_TOOL_LIST_TELEGRAM_MESSAGES,
   MCP_TOOL_LIST_TRADE_SETUPS,
   MCP_TOOL_SAVE_ANALYSIS,
   MCP_TOOL_SAVE_TRADE_SETUPS,
+  MCP_TOOL_SEARCH_DEX_TOKENS,
 } from './constants'
 import { registerMoonshotTools } from './moonshotTools'
 import { errorToolResult, jsonToolResult } from './toolResult'
 
 export type McpServerDeps = {
   youtubeService: YoutubeService
+  dexScreenerService: DexScreenerService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -360,6 +364,68 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         return jsonToolResult(result)
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'Zone comparison failed')
+      }
+    },
+  )
+
+  const dexAnnotations = {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: true,
+  }
+
+  server.registerTool(
+    MCP_TOOL_SEARCH_DEX_TOKENS,
+    {
+      title: 'Search DEX tokens',
+      description:
+        'Searches DEX Screener by name, symbol or contract address and returns matching tokens with chain, contractAddress, price, liquidity, volume and link, most liquid first. Many tokens copy the name of another one: names, symbols and even high liquidity never prove that a token is the real one, so compare contractAddress with the official site. The list can be incomplete and its sums cover only the pools of this search; use get_dex_token_market for the figures of one token. Read-only, stores nothing.',
+      inputSchema: {
+        query: z.string().trim().min(1).max(200).describe('Name, symbol or contract address'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(30)
+          .optional()
+          .describe('Number of tokens (default 10, max 30)'),
+      },
+      annotations: dexAnnotations,
+    },
+    async ({ query, limit }) => {
+      try {
+        return jsonToolResult(await deps.dexScreenerService.searchTokens({ query, limit }))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'DEX Screener failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_DEX_TOKEN_MARKET,
+    {
+      title: 'Get DEX token market',
+      description:
+        'Returns DEX Screener figures for one token on one chain: priceUsd, marketCapUsd, fdvUsd, liquidityUsd, volume24hUsd, buys24h, sells24h, oldestPoolCreatedAt, asOf and url. Price, market cap and FDV come from the most liquid pool; liquidity, volume, buys and sells are sums over the pools found in which the token is the base token. Figures cover DEX pools on this chain only, not centralized exchanges. null means unknown, not 0. If poolsMayBeMissing is true, the sums are a lower bound. If marketCapUsd equals fdvUsd, check the circulating supply elsewhere. found false means DEX Screener knows no such pool. Read-only: to keep figures in Moonshot Lab, save the url as a source and call upsert_moonshot_token.',
+      inputSchema: {
+        chain: z
+          .string()
+          .trim()
+          .min(1)
+          .max(60)
+          .describe('For example ethereum, base or solana; other:<name> for a chain not listed'),
+        contractAddress: z.string().trim().min(1).max(300),
+      },
+      annotations: dexAnnotations,
+    },
+    async ({ chain, contractAddress }) => {
+      try {
+        return jsonToolResult(
+          await deps.dexScreenerService.getTokenMarket({ chain, contractAddress }),
+        )
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'DEX Screener failed')
       }
     },
   )

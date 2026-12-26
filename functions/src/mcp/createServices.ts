@@ -1,7 +1,10 @@
 import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
+import { createDexScreenerClient } from '../domain/dexscreener/client'
+import { createDexScreenerService } from '../domain/dexscreener/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
 import { createMarketSnapshotRepository } from '../domain/market/repository'
+import { createResilientFetch } from '../domain/market/resilientFetch'
 import { createMarketService } from '../domain/market/service'
 import { createMoonshotContext } from '../domain/moonshot/createMoonshotContext'
 import { createTelegramUserClient } from '../domain/telegram/client'
@@ -77,6 +80,9 @@ export function createMcpServerDeps(
 
   return {
     youtubeService,
+    dexScreenerService: createDexScreenerService({
+      client: createDexScreenerClient(createResilientFetch()),
+    }),
     analysisService,
     marketService,
     telegramService,

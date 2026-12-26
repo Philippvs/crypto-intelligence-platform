@@ -62,6 +62,7 @@ A new project must pass all five points:
 5. Room to grow: valuation, dilution and competition do not already rule it out
 If you see that a stored project without a tradable token has launched since, update it with its new projectPhase and token.
 Save at most 3 new projects per run, usually 0 or 1. Put every other candidate into screenedOut with the point it failed. Keep this list while you search: naming them only in the summary is not enough.
+For DEX figures use search_dex_tokens to find chain and address, then get_dex_token_market. Compare the address with the official site: many tokens copy a name, and a copy can show more liquidity than the real token. An answer counts as dex-screener queried, an error as failed.
 Note each source you opened by its id:
 - queried: you opened it in this run and got an answer
 - failed: it did not answer, fully or in part, including timeouts, 403 and 429. Never mention such a failure only in missingData
@@ -87,6 +88,7 @@ Call save_moonshot_source for each source you use, with runId, projectId, type, 
 - What the project says about itself is PROJECT_REPORTED.
 - If sources disagree, save both and mark the refuted one CONTRADICTED.
 Call upsert_moonshot_token once per chain, for tokens that trade with launchStatus TRADABLE. Copy contractAddress from the official site or a block explorer. Put figures in market with asOf and sourceIds. For tokens on centralized exchanges, look up total volume, not only DEX pools.
+- Take DEX figures from get_dex_token_market. Save its url as a source with type MARKET_DATA and use its asOf. Omit figures that are null. If poolsMayBeMissing is true, say in the source that liquidity and volume are a lower bound.
 - liquidityUsd is the DEX liquidity on that chain only. Never copy the pool of one chain to the token on another chain; omit it there.
 - Store total volume across all exchanges once, on the token of the main chain, and say in the source that it is a total.
 
