@@ -7,13 +7,13 @@ import { requireAdmin, type MoonshotContext } from './domain/moonshot/context'
 import { createMoonshotContext } from './domain/moonshot/createMoonshotContext'
 import { MoonshotError, type MoonshotErrorCode } from './domain/moonshot/errors'
 import { coinIdSchema, markCoinSchema, saveNoteSchema } from './domain/moonshot/inputs'
-import { githubToken } from './secrets'
+import { figureKeys, figureSecrets } from './secrets'
 
 const options = {
   region: 'europe-west8',
   timeoutSeconds: 60,
   memory: '256MiB' as const,
-  secrets: [githubToken],
+  secrets: figureSecrets,
 }
 /** GeckoTerminal allows about 10 calls per minute. Enough time for more than 200 coins. */
 const REFRESH_PAUSE_MS = 7_000
@@ -40,7 +40,7 @@ async function handleChange<Schema extends z.ZodObject>(
     )
   }
   try {
-    const ctx = createMoonshotContext(githubToken.value())
+    const ctx = createMoonshotContext(figureKeys())
     await requireAdmin(ctx, request.auth.uid)
     await change(ctx, parsed.data)
     return { ok: true }
@@ -70,7 +70,7 @@ export const refreshMoonshotFigures = onSchedule(
   { ...options, schedule: 'every 6 hours', timeoutSeconds: 1800 },
   async () => {
     const { refreshed, failed } = await refreshAllCoins(
-      createMoonshotContext(githubToken.value()),
+      createMoonshotContext(figureKeys()),
       REFRESH_PAUSE_MS,
     )
     console.log(`[moonshot] refreshed ${refreshed} coins, ${failed} failed`)

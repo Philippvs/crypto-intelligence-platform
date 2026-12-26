@@ -23,8 +23,12 @@ export const exclusionLabels: Readonly<Record<Exclusion, string>> = {
 export const openPointLabels: Readonly<Record<OpenPoint, string>> = {
   EXCLUDED: 'It gets no score at the moment, see below.',
   PRICE_CONFLICT: 'Two sources show very different prices.',
+  MARKET_CAP_CONFLICT: 'Two sources show very different market caps.',
   NO_PRODUCT_PROOF: 'No page of a working product was found.',
   NO_USAGE_FIGURE: 'No usage figure was found.',
+  LITTLE_USAGE: 'Hardly anybody uses it yet, going by fees, deposits and users.',
+  USAGE_COLLAPSED: 'Fees fell to less than a fifth of the three months before.',
+  CONCENTRATED: 'The largest holders own more than 80%, and nobody could say who they are.',
   NO_SECURITY_CHECK: 'The security check has no result.',
   LITTLE_DATA: 'Less than 60% of the points could be checked.',
 }
@@ -96,7 +100,7 @@ const criteria: Readonly<
   revenue: { label: 'Revenue in 30 days', format: formatUsd },
   tvl: { label: 'Money deposited', format: formatUsd },
   users: { label: 'Active users in 30 days', format: formatCount },
-  feesTrend: { label: 'Fees, last week against the month', format: formatPercent },
+  feesTrend: { label: 'Fees, last month against the 3 before', format: formatPercent },
   feeMultiple: {
     label: 'Market cap compared with yearly fees',
     format: (value) =>

@@ -13,6 +13,7 @@ import type {
   MoonshotCoin,
   MoonshotSearch,
   NoteAuthor,
+  OpenCandidate,
   RejectCode,
   RejectedCandidate,
   ResearchedFact,
@@ -29,6 +30,8 @@ const REMEMBERED_SEARCHES = 14
 const SEARCHES_WITH_REJECTIONS = 90
 const MAX_LISTED_REJECTIONS = 300
 const DAY_MS = 24 * 60 * 60 * 1000
+/** After that nobody will miss a candidate that no search picked up again. */
+const OPEN_CANDIDATE_DAYS = 14
 /** Null: these facts never change. */
 const RECHECK_DAYS: Readonly<Record<RejectCode, number | null>> = {
   CONFIRMED_SCAM: null,
@@ -129,6 +132,31 @@ function activeRejections(searches: readonly MoonshotSearch[], now: Date): objec
     .slice(0, MAX_LISTED_REJECTIONS)
 }
 
+/** What the last searches left without a decision. The newest word about a token counts. */
+function openCandidatesOf(
+  searches: readonly MoonshotSearch[],
+  coins: readonly MoonshotCoin[],
+  now: Date,
+): OpenCandidate[] {
+  const keyOf = ({ chain, contractAddress }: TokenAddress) => `${chain}|${contractAddress}`
+  const decided = new Set(
+    coins.flatMap((coin) => [coin, ...(coin.otherAddresses ?? [])]).map(keyOf),
+  )
+  const open: OpenCandidate[] = []
+  for (const { finishedAt, rejected, openCandidates = [] } of searches) {
+    if (now.getTime() - Date.parse(finishedAt) >= OPEN_CANDIDATE_DAYS * DAY_MS) continue
+    for (const token of rejected.flatMap((entry) => ('tokens' in entry ? entry.tokens : []))) {
+      decided.add(keyOf(token))
+    }
+    for (const candidate of openCandidates) {
+      if (decided.has(keyOf(candidate))) continue
+      decided.add(keyOf(candidate))
+      open.push(candidate)
+    }
+  }
+  return open
+}
+
 /** Short form for an agent that has to know what is already there. */
 export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
   const [coins, searches] = await Promise.all([
@@ -157,6 +185,7 @@ export async function listCoinsForGrok(ctx: MoonshotContext): Promise<object> {
         isCapped: coin.score.isCapped,
         reviewedAt: coin.reviewedAt,
       })),
+    openCandidates: openCandidatesOf(searches, coins, now),
     rejectedTokens: activeRejections(searches, now),
     lastSearches: searches
       .slice(0, REMEMBERED_SEARCHES)
@@ -279,6 +308,11 @@ export async function finishSearch(
         recheckAt: days === null ? null : new Date(now.getTime() + days * DAY_MS).toISOString(),
       }
     }),
+    openCandidates: input.openCandidates.map(({ name, reason, ...token }) => ({
+      name,
+      reason,
+      ...normalizeToken(token),
+    })),
   }
   await ctx.store.saveSearch(search)
   return { search }

@@ -3,6 +3,9 @@ import type { DefiLlamaClient, LlamaMetric, LlamaProtocol, LlamaSummary } from '
 const PARENT_PREFIX = 'parent#'
 const METRICS: readonly LlamaMetric[] = ['fees', 'revenue', 'holdersRevenue', 'dexVolume']
 const MAX_LISTED = 10
+const DAY_SECONDS = 24 * 60 * 60
+const MONTH_DAYS = 30
+const COMPARED_DAYS = 90
 
 /** One project with all its versions, such as Aave V2 and Aave V3. */
 type Project = { slug: string; versions: LlamaProtocol[] }
@@ -12,6 +15,8 @@ export type DefiMetric = {
   last7dUsd: number | null
   last30dUsd: number | null
   last1yUsd: number | null
+  /** Average of 30 days within the 90 days before the last 30; null below 30 such days. */
+  averageMonthBeforeUsd: number | null
 }
 
 export type DefiProtocol = {
@@ -106,6 +111,21 @@ function nameOf(project: Project): string {
     .join(' ')
 }
 
+function averageMonthBefore(chart: LlamaSummary['totalDataChart']): number | null {
+  const days = [...(chart ?? [])].sort(([a], [b]) => a - b)
+  const first = days.at(0)
+  const last = days.at(-1)
+  if (first === undefined || last === undefined) return null
+  const end = last[0] - MONTH_DAYS * DAY_SECONDS
+  const start = Math.max(first[0] - DAY_SECONDS, end - COMPARED_DAYS * DAY_SECONDS)
+  const length = Math.round((end - start) / DAY_SECONDS)
+  if (length < MONTH_DAYS) return null
+  const total = days
+    .filter(([time]) => time > start && time <= end)
+    .reduce((sum, [, usd]) => sum + (usd ?? 0), 0)
+  return Number(((total / length) * MONTH_DAYS).toFixed(2))
+}
+
 function toMetric(summary: LlamaSummary | null): DefiMetric | null {
   if (summary === null) return null
   return {
@@ -113,6 +133,7 @@ function toMetric(summary: LlamaSummary | null): DefiMetric | null {
     last7dUsd: summary.total7d ?? null,
     last30dUsd: summary.total30d ?? null,
     last1yUsd: summary.total1y ?? null,
+    averageMonthBeforeUsd: averageMonthBefore(summary.totalDataChart),
   }
 }
 

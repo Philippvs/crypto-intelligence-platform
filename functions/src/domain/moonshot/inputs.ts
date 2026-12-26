@@ -64,7 +64,7 @@ export const saveCoinSchema = z.strictObject({
     .max(15)
     .default([])
     .describe(
-      'Large holders that are no single seller. Never the treasury, the team or a guess; leave those out',
+      'Large holders that are no single seller. A documented vesting contract counts also when its tokens belong to the team or investors. Never a treasury, a wallet of the team or a guess; leave those out',
     ),
   facts: z
     .strictObject({
@@ -99,6 +99,19 @@ export const finishSearchSchema = z.strictObject({
       'Only candidates with a proven reason. Missing data is no reason: save such a coin, the server puts it on the watchlist',
     ),
   sourcesFailed: z.array(line(400)).max(30).describe('Sources that did not answer'),
+  openCandidates: z
+    .array(
+      z.strictObject({
+        name: line(120),
+        ...tokenAddress,
+        reason: line(300).describe('Why it is interesting and why there is no decision yet'),
+      }),
+    )
+    .max(40)
+    .default([])
+    .describe(
+      'Interesting candidates that you neither saved nor rejected. The next search gets them back',
+    ),
 })
 
 export const markCoinSchema = coinIdSchema.extend({

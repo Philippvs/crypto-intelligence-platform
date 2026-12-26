@@ -13,7 +13,7 @@ import {
  * Increase this with every change of weights or scales, so that stored scores stay comparable.
  * The next refresh calculates all coins again.
  */
-export const SCORE_FORMULA = 2
+export const SCORE_FORMULA = 3
 
 export const MIN_LIQUIDITY_USD = 50_000
 export const MAX_SELL_TAX_PERCENT = 10
@@ -35,7 +35,7 @@ export const SCALES = {
     fees: { max: 12, zero: 10_000, full: 1_000_000, steps: 'log' },
     revenue: { max: 8, zero: 5_000, full: 500_000, steps: 'log' },
     tvl: { max: 5, zero: 100_000, full: 50_000_000, steps: 'log' },
-    feesTrend: { max: 5, zero: -30, full: 30, steps: 'linear' },
+    feesTrend: { max: 5, zero: -50, full: 50, steps: 'linear' },
   },
   upside: {
     feeMultiple: { max: 15, zero: 100, full: 5, steps: 'log' },
@@ -105,9 +105,8 @@ function rateUsage({ usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
   const scales = SCALES.usage
   const fees = usage?.fees30dUsd ?? null
   const revenue = usage?.revenue30dUsd ?? null
-  const week = usage?.fees7dUsd ?? null
-  const trend =
-    fees === null || fees <= 0 || week === null ? null : (week / 7 / (fees / 30) - 1) * 100
+  const before = usage?.feesAverageMonthBeforeUsd ?? null
+  const trend = fees === null || !before ? null : (fees / before - 1) * 100
   const tvl = rate('tvl', scales.tvl, usage?.tvlUsd ?? null)
   const users = rate('users', USERS, facts.activeUsers30d?.value ?? null, true)
   const useUsers = users.value !== null && (tvl.value === null || users.points > tvl.points)
@@ -124,8 +123,13 @@ function rateUsage({ usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
   ]
 }
 
-function rateUpside({ market, usage }: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
-  const valuation = market.marketCapUsd ?? market.fdvUsd
+function valuationOf({ market, hasMarketCapConflict }: CoinFigures): number | null {
+  return hasMarketCapConflict === true ? null : (market.marketCapUsd ?? market.fdvUsd)
+}
+
+function rateUpside(figures: CoinFigures, facts: CoinFacts): ScoreCriterion[] {
+  const { usage } = figures
+  const valuation = valuationOf(figures)
   const loaded = usage?.fees30dUsd ?? null
   const fees = loaded ?? facts.fees30dUsd?.value ?? null
   const yearly = fees === null ? null : (fees / 30) * DAYS_PER_YEAR
@@ -145,9 +149,13 @@ function rateUpside({ market, usage }: CoinFigures, facts: CoinFacts): ScoreCrit
  * GeckoTerminal compares only with tokens that exist today. Tokens that can still be created dilute
  * the holders too, so the lower share counts.
  */
-function circulatingPercentOf({ market, trading }: CoinFigures, facts: CoinFacts): number | null {
+function circulatingPercentOf(
+  { market, trading, hasMarketCapConflict }: CoinFigures,
+  facts: CoinFacts,
+): number | null {
   const known = trading?.circulatingPercent ?? null
   const maxSupply = facts.maxSupply?.value ?? null
+  if (hasMarketCapConflict === true) return known
   if (known === null || maxSupply === null || !market.marketCapUsd || !market.priceUsd) return known
   return Math.min(known, percentOf(market.marketCapUsd / market.priceUsd, maxSupply) ?? known)
 }
@@ -185,8 +193,9 @@ function rateDevelopment({ development }: CoinFigures): ScoreCriterion[] {
   ]
 }
 
-function rateTrading({ market, trading }: CoinFigures): ScoreCriterion[] {
-  const liquidityShare = percentOf(market.liquidityUsd, market.marketCapUsd ?? market.fdvUsd)
+function rateTrading(figures: CoinFigures): ScoreCriterion[] {
+  const { market, trading } = figures
+  const liquidityShare = percentOf(market.liquidityUsd, valuationOf(figures))
   return [
     rate('liquidityShare', SCALES.trading.liquidityShare, liquidityShare),
     rate('traders', SCALES.trading.traders, trading?.uniqueTraders24h ?? null),

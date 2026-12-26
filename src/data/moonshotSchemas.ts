@@ -40,8 +40,12 @@ export type Exclusion = v.InferOutput<typeof exclusionSchema>
 const openPointSchema = v.picklist([
   'EXCLUDED',
   'PRICE_CONFLICT',
+  'MARKET_CAP_CONFLICT',
   'NO_PRODUCT_PROOF',
   'NO_USAGE_FIGURE',
+  'LITTLE_USAGE',
+  'USAGE_COLLAPSED',
+  'CONCENTRATED',
   'NO_SECURITY_CHECK',
   'LITTLE_DATA',
 ])
@@ -158,11 +162,12 @@ const rejectCodeSchema = v.picklist([
   'USAGE_COLLAPSED',
 ])
 export type RejectCode = v.InferOutput<typeof rejectCodeSchema>
+const tokenFields = { name: text, chain: text, contractAddress: text }
 const rejectionSchema = v.object({
   code: rejectCodeSchema,
   reason: text,
   url: text,
-  tokens: v.array(v.object({ name: text, chain: text, contractAddress: text })),
+  tokens: v.array(v.object(tokenFields)),
 })
 /** From before the watchlist. */
 const oldRejectionSchema = v.object({ name: text, reason: text, url: v.optional(text) })
@@ -172,5 +177,6 @@ export const moonshotSearchSchema = v.object({
   summary: text,
   rejected: v.array(v.union([rejectionSchema, oldRejectionSchema])),
   sourcesFailed: v.array(text),
+  openCandidates: v.optional(v.array(v.object({ ...tokenFields, reason: text })), []),
 })
 export type MoonshotSearch = v.InferOutput<typeof moonshotSearchSchema>

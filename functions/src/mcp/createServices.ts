@@ -94,6 +94,6 @@ export function createMcpServerDeps(
     marketService,
     telegramService,
     tradeSetupService,
-    moonshot: createMoonshotContext(apiKeys.github),
+    moonshot: createMoonshotContext(apiKeys),
   }
 }

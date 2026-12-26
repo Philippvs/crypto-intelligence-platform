@@ -500,6 +500,81 @@ test('new figures move a coin between watchlist and validated', async (t) => {
   assert.equal((await ctx.store.getCoin(id)).stage, 'VALIDATED')
 })
 
+test('little, collapsed or concentrated usage keeps a coin on the watchlist', async (t) => {
+  const { save, tokens } = await setup(t)
+  const { usage } = tokens[ACME]
+  const openPoints = async () => (await save()).coin.openPoints
+  const fees = (last30dUsd, averageMonthBeforeUsd) => ({
+    ...usage,
+    fees: { last7dUsd: 1, last30dUsd, averageMonthBeforeUsd },
+  })
+  tokens[ACME].usage = fees(9999, null)
+  assert.deepEqual(await openPoints(), ['LITTLE_USAGE'])
+  tokens[ACME].usage = { ...fees(9999, null), tvlUsd: 100_000 }
+  assert.deepEqual(await openPoints(), [])
+  tokens[ACME].usage = fees(19_999, 100_000)
+  assert.deepEqual(await openPoints(), ['USAGE_COLLAPSED'])
+  tokens[ACME].usage = fees(20_000, 100_000)
+  assert.deepEqual(await openPoints(), [])
+
+  const [holder] = CLEAN_SECURITY.topHolders
+  tokens[ACME].security = { ...CLEAN_SECURITY, topHolders: [{ ...holder, percent: 80.1 }] }
+  assert.deepEqual(await openPoints(), ['CONCENTRATED'])
+})
+
+test('users found by Grok can show usage', async (t) => {
+  const { save, tokens } = await setup(t)
+  delete tokens[ACME].usage
+  const openPoints = async (value) => {
+    const activeUsers30d = { value, source: 'https://stats.acme-proofs.example/' }
+    const facts = { ...coinInput().facts, activeUsers30d }
+    return (await save(coinInput({ facts }))).coin.openPoints
+  }
+  assert.ok((await openPoints(499)).includes('LITTLE_USAGE'))
+  assert.ok(!(await openPoints(500)).includes('LITTLE_USAGE'))
+})
+
+test('a market cap that another source contradicts is named and not scored', async (t) => {
+  const { save, ctx, tokens, sources, advance } = await setup(t)
+  tokens[ACME].coinMarketCap = { marketCapUsd: 12_000_000, selfReportedMarketCapUsd: null }
+  const { id, openPoints } = (await save()).coin
+  assert.deepEqual(openPoints, [])
+
+  // CoinMarketCap costs credits, so it is asked once a day.
+  tokens[ACME].coinMarketCap = { marketCapUsd: null, selfReportedMarketCapUsd: 10_000_000 }
+  advance(DAY - 1)
+  await refreshAllCoins(ctx)
+  assert.equal(sources.coinMarketCap.calls.length, 1)
+  advance(1)
+  await refreshAllCoins(ctx)
+  const disputed = await ctx.store.getCoin(id)
+  assert.ok(disputed.openPoints.includes('MARKET_CAP_CONFLICT'))
+  assert.equal(disputed.score.parts.upside.points, 0)
+  assert.match(disputed.figures.problems.join(), /market cap.*CoinMarketCap 10000000/)
+
+  // A busy source changes nothing.
+  sources.failing.add('coinMarketCap')
+  advance(DAY)
+  await refreshAllCoins(ctx)
+  const busy = await ctx.store.getCoin(id)
+  assert.ok(busy.openPoints.includes('MARKET_CAP_CONFLICT'))
+  assert.match(busy.figures.problems.join(), /CoinMarketCap failed/)
+})
+
+test('only a larger market cap on another chain is a contradiction', async (t) => {
+  const { save, tokens } = await setup(t)
+  tokens[OTHER].symbol = 'ACME'
+  const otherAddresses = [{ chain: 'arbitrum', contractAddress: OTHER }]
+  const conflict = async (marketCapUsd) => {
+    Object.assign(tokens[OTHER].market, { priceUsd: 0.5, marketCapUsd })
+    const { coin } = await save(coinInput({ otherAddresses }))
+    return coin.openPoints.includes('MARKET_CAP_CONFLICT')
+  }
+  // A chain can hold only a part of all tokens.
+  assert.equal(await conflict(1_000_000), false)
+  assert.equal(await conflict(60_000_000), true)
+})
+
 test('a coin from before the watchlist can still be refreshed', async (t) => {
   const { save, ctx } = await setup(t)
   const { coin } = await save()
@@ -556,6 +631,32 @@ test('a rejection names tokens by address and ends after a while', async (t) => 
     (await rejected()).map(({ name }) => name),
     ['Big Coin'],
   )
+})
+
+test('candidates without a decision come back in the next search', async (t) => {
+  const { mcp, save, advance } = await setup(t)
+  const candidate = (name, contractAddress) => ({
+    name,
+    chain: 'Base',
+    contractAddress,
+    reason: 'No time to check it.',
+  })
+  const open = async () => (await mcp.call(TOOL.listCoins)).openCandidates.map(({ name }) => name)
+  const third = '0x5555555555555555555555555555555555555555'
+  await mcp.call(
+    TOOL.finishSearch,
+    searchInput({
+      rejected: [],
+      openCandidates: [candidate('Acme', ACME), candidate('Copy', COPY), candidate('Third', third)],
+    }),
+  )
+  assert.deepEqual(await open(), ['Acme', 'Copy', 'Third'])
+  advance(DAY)
+  await save()
+  await mcp.call(TOOL.finishSearch, searchInput())
+  assert.deepEqual(await open(), ['Third'])
+  advance(14 * DAY)
+  assert.deepEqual(await open(), [])
 })
 
 test('missing data is no reason to reject', async (t) => {

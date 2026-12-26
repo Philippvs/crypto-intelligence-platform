@@ -1,3 +1,4 @@
+import type { CoinMarketCapService } from '../coinmarketcap/service'
 import type { DefiLlamaService } from '../defillama/service'
 import type { DexScreenerService } from '../dexscreener/service'
 import type { GeckoTerminalService } from '../geckoterminal/service'
@@ -8,6 +9,7 @@ import { identityKeyOfUrl } from './identity'
 import type {
   CoinDevelopment,
   CoinFigures,
+  CoinListing,
   CoinMarket,
   CoinSecurity,
   CoinTrading,
@@ -21,6 +23,7 @@ export type FigureSources = {
   dexScreener: Pick<DexScreenerService, 'getTokenMarket'>
   goPlus: Pick<GoPlusService, 'checkToken'>
   defiLlama: Pick<DefiLlamaService, 'getProtocol'>
+  coinMarketCap: Pick<CoinMarketCapService, 'getMarket'>
   geckoTerminal: Pick<GeckoTerminalService, 'getTokenTrading'>
   gitHub: Pick<GitHubService, 'getActivity'>
 }
@@ -36,8 +39,11 @@ type Loaded<Value> = { value: Value | null; problem?: string }
 
 /** Code changes slowly, and GitHub allows only few calls without a key. */
 const DEVELOPMENT_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
+/** Every answer of CoinMarketCap costs credits. */
+const LISTING_MAX_AGE_MS = 24 * 60 * 60 * 1000
 
 const MAX_PRICE_FACTOR = 2
+const MAX_MARKET_CAP_FACTOR = 2
 /** Rounding can lift the market cap a little above the value of all tokens. */
 const MAX_CAP_FACTOR = 1.02
 const MIN_NAMED_HOLDER_PERCENT = 1
@@ -179,6 +185,10 @@ async function loadUsage(
         tvlChange7dPercent: protocol.tvlChange7dPercent,
         fees7dUsd: (hasFailed('fees') ? last?.fees7dUsd : protocol.fees?.last7dUsd) ?? null,
         fees30dUsd: (hasFailed('fees') ? last?.fees30dUsd : protocol.fees?.last30dUsd) ?? null,
+        feesAverageMonthBeforeUsd:
+          (hasFailed('fees')
+            ? last?.feesAverageMonthBeforeUsd
+            : protocol.fees?.averageMonthBeforeUsd) ?? null,
         revenue30dUsd:
           (hasFailed('revenue') ? last?.revenue30dUsd : protocol.revenue?.last30dUsd) ?? null,
       },
@@ -230,10 +240,10 @@ async function loadOtherChains(
           loaded.checked.push({ ...address, isSame: null })
           return
         }
-        const { priceUsd, liquidityUsd, volume24hUsd } = token
+        const { priceUsd, marketCapUsd, liquidityUsd, volume24hUsd } = token
         const isSame = isSameSymbol(token.symbol, symbol) && !contradicts(main, priceUsd)
         loaded.checked.push({ ...address, isSame })
-        if (isSame) loaded.markets.push({ ...address, liquidityUsd, volume24hUsd })
+        if (isSame) loaded.markets.push({ ...address, marketCapUsd, liquidityUsd, volume24hUsd })
         else {
           loaded.problems.push(
             `${contractAddress} on ${chain} is not the same token: name or price differ. It was not counted.`,
@@ -265,6 +275,47 @@ function withOtherChains(market: CoinMarket, others: readonly OtherChainMarket[]
     volume24hUsd: sum('volume24hUsd'),
     otherChains: [...others],
   }
+}
+
+async function loadListing(
+  sources: FigureSources,
+  { contractAddress }: Token,
+  previous: CoinListing | null,
+  now: Date,
+): Promise<Loaded<CoinListing>> {
+  if (previous !== null && now.getTime() - Date.parse(previous.asOf) < LISTING_MAX_AGE_MS) {
+    return { value: previous }
+  }
+  try {
+    const [coin] = (await sources.coinMarketCap.getMarket({ contractAddress })).coins
+    const marketCapUsd = coin?.marketCapUsd ?? coin?.selfReportedMarketCapUsd ?? null
+    return { value: { asOf: now.toISOString(), marketCapUsd } }
+  } catch (error) {
+    return { value: previous, problem: `CoinMarketCap failed: ${reasonOf(error)}` }
+  }
+}
+
+/** Says which source contradicts the market cap; undefined when none does. */
+function marketCapProblem(market: CoinMarket, listing: CoinListing | null): string | undefined {
+  const main = market.marketCapUsd
+  if (!main) return undefined
+  const others = [
+    // A lower one is normal, because a chain can hold only a part of all tokens.
+    ...(market.otherChains ?? []).map(({ chain, marketCapUsd }) => ({
+      name: `DEX Screener on ${chain}`,
+      usd: marketCapUsd ?? null,
+      isPart: true,
+    })),
+    { name: 'CoinMarketCap', usd: listing?.marketCapUsd ?? null, isPart: false },
+  ]
+  const wrong = others.find(
+    ({ usd, isPart }) =>
+      usd !== null &&
+      (usd > main * MAX_MARKET_CAP_FACTOR || (!isPart && main > usd * MAX_MARKET_CAP_FACTOR)),
+  )
+  return wrong === undefined
+    ? undefined
+    : `DEX Screener shows a market cap of ${main} USD, ${wrong.name} ${wrong.usd} USD. One of them is wrong, so the score does not use it.`
 }
 
 /** Two independent sources must roughly agree, otherwise nobody knows what the coin is worth. */
@@ -342,32 +393,40 @@ export async function loadFigures(
   previous: CoinFigures | null,
   now: Date,
 ): Promise<{ figures: CoinFigures; names?: { name: string; symbol: string } }> {
-  const [{ loadedMarket, others, security, usage }, trading, development] = await Promise.all([
-    loadMarket(sources, token).then(async (main) => {
-      const known = main.value && {
-        ...main.value,
-        otherChains: previous?.market.otherChains ?? [],
-      }
-      const [found, checked] = await Promise.all([
-        // Without the main market there is nothing to compare with, and the old figures stay.
-        loadOtherChains(
-          sources,
-          known === null ? [] : (token.otherAddresses ?? []),
-          known,
-          main.names?.symbol,
-        ),
-        loadSecurity(sources, token, main.poolAddresses ?? []),
-      ])
-      return {
-        loadedMarket: main,
-        others: found,
-        security: checked,
-        usage: await loadUsage(sources, token, found, main.names?.symbol, previous?.usage ?? null),
-      }
-    }),
-    loadTrading(sources, token),
-    loadDevelopment(sources, token, previous?.development ?? null, now),
-  ])
+  const [{ loadedMarket, others, security, usage }, trading, development, listing] =
+    await Promise.all([
+      loadMarket(sources, token).then(async (main) => {
+        const known = main.value && {
+          ...main.value,
+          otherChains: previous?.market.otherChains ?? [],
+        }
+        const [found, checked] = await Promise.all([
+          // Without the main market there is nothing to compare with, and the old figures stay.
+          loadOtherChains(
+            sources,
+            known === null ? [] : (token.otherAddresses ?? []),
+            known,
+            main.names?.symbol,
+          ),
+          loadSecurity(sources, token, main.poolAddresses ?? []),
+        ])
+        return {
+          loadedMarket: main,
+          others: found,
+          security: checked,
+          usage: await loadUsage(
+            sources,
+            token,
+            found,
+            main.names?.symbol,
+            previous?.usage ?? null,
+          ),
+        }
+      }),
+      loadTrading(sources, token),
+      loadDevelopment(sources, token, previous?.development ?? null, now),
+      loadListing(sources, token, previous?.coinMarketCap ?? null, now),
+    ])
   const hasPriceConflict = contradicts(loadedMarket.value, trading.priceUsd)
   const market: typeof loadedMarket = hasPriceConflict
     ? {
@@ -384,6 +443,7 @@ export async function loadFigures(
       `${market.problem ?? 'No market figures.'} Only coins that trade on a DEX can be listed. Check chain and contractAddress, or try again if the source failed.`,
     )
   }
+  const capProblem = marketCapProblem(currentMarket, listing.value)
   return {
     names: market.names,
     figures: {
@@ -393,8 +453,11 @@ export async function loadFigures(
       trading: trading.value ?? previous?.trading ?? null,
       development: development.value,
       hasPriceConflict,
+      coinMarketCap: listing.value,
+      hasMarketCapConflict: capProblem !== undefined,
       problems: [
-        ...[market, security, usage, trading, development].flatMap(({ problem }) =>
+        ...(capProblem === undefined ? [] : [capProblem]),
+        ...[market, security, usage, trading, development, listing].flatMap(({ problem }) =>
           problem === undefined ? [] : [problem],
         ),
         ...others.problems,

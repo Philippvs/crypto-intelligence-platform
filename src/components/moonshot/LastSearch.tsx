@@ -16,7 +16,7 @@ export const LastSearch: React.FunctionComponent<{ search: MoonshotSearch | null
       </Typography>
     )
   }
-  const { finishedAt, summary, rejected, sourcesFailed } = search
+  const { finishedAt, summary, rejected, sourcesFailed, openCandidates } = search
   return (
     <Box sx={{ maxWidth: '46rem', overflowWrap: 'anywhere' }}>
       <Typography color="text.secondary">
@@ -59,6 +59,18 @@ export const LastSearch: React.FunctionComponent<{ search: MoonshotSearch | null
                 </li>
               ),
             )}
+          </PlainList>
+        </Box>
+      ) : null}
+      {openCandidates.length > 0 ? (
+        <Box component="details" sx={{ mt: 1, '& summary': { cursor: 'pointer' } }}>
+          <summary>Left for the next search ({openCandidates.length})</summary>
+          <PlainList sx={{ mt: 1 }}>
+            {openCandidates.map(({ name, chain, contractAddress, reason }) => (
+              <li key={`${chain}|${contractAddress}`}>
+                {name} on {chainLabel(chain)}: {reason} <code>{contractAddress}</code>
+              </li>
+            ))}
           </PlainList>
         </Box>
       ) : null}

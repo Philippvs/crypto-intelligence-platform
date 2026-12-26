@@ -42,7 +42,7 @@ const COINS = [
         url: 'https://defillama.com',
         tvlUsd: 59_200_000,
         tvlChange7dPercent: 4.2,
-        fees: { last7dUsd: 700_000, last30dUsd: 3_700_000 },
+        fees: { last7dUsd: 700_000, last30dUsd: 3_700_000, averageMonthBeforeUsd: 9_000_000 },
         revenue: { last30dUsd: 296_000 },
       },
       trading: { uniqueTraders24h: 620, circulatingPercent: 32 },
@@ -193,6 +193,14 @@ export async function seedMoonshotDemo(store) {
         },
       ],
       sourcesFailed: ['Dune'],
+      openCandidates: [
+        {
+          name: 'Lanternfish',
+          chain: 'base',
+          contractAddress: address('e'),
+          reason: 'The product looks real, but there was no time to check it.',
+        },
+      ],
     },
   )
   return ids

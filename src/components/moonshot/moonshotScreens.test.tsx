@@ -3,7 +3,11 @@ import * as v from 'valibot'
 import { describe, expect, it } from 'vitest'
 
 import { coinFixture } from '../../data/moonshotCoin.fixture'
-import { moonshotSearchSchema, type MoonshotCoin } from '../../data/moonshotSchemas'
+import {
+  moonshotCoinSchema,
+  moonshotSearchSchema,
+  type MoonshotCoin,
+} from '../../data/moonshotSchemas'
 import { CoinFiguresPanel } from './CoinFiguresPanel'
 import { CoinNotePanel } from './CoinNotePanel'
 import { CoinResearch } from './CoinResearch'
@@ -156,6 +160,42 @@ it('says what is still open for a coin on the watchlist', () => {
   expect(html).toContain('No usage figure was found.')
   expect(html).toContain('Less than 60% of the points could be checked.')
   expect(renderToStaticMarkup(<CoinResearch coin={coinFixture()} />)).not.toContain('Still open')
+})
+
+it('names what speaks against a coin on the watchlist', () => {
+  const stored = JSON.parse(JSON.stringify(coinFixture())) as Record<string, unknown>
+  const coin = v.parse(moonshotCoinSchema, {
+    ...stored,
+    stage: 'WATCHLIST',
+    openPoints: ['MARKET_CAP_CONFLICT', 'LITTLE_USAGE', 'USAGE_COLLAPSED', 'CONCENTRATED'],
+  })
+  const html = renderToStaticMarkup(<CoinResearch coin={coin} />)
+  expect(html).toContain('Two sources show very different market caps.')
+  expect(html).toContain('Hardly anybody uses it yet')
+  expect(html).toContain('less than a fifth')
+  expect(html).toContain('own more than 80%')
+})
+
+it('lists what Grok left for the next search', () => {
+  const search = {
+    finishedAt: figures.market.asOf,
+    summary: 'Done.',
+    sourcesFailed: [],
+    rejected: [],
+  }
+  const render = (more: object) =>
+    renderToStaticMarkup(
+      <LastSearch search={v.parse(moonshotSearchSchema, { ...search, ...more })} />,
+    )
+  const html = render({
+    openCandidates: [
+      { name: 'Later Coin', chain: 'bsc', contractAddress: '0xdef', reason: 'No time.' },
+    ],
+  })
+  for (const text of ['Left for the next search (1)', 'Later Coin', 'BNB Chain', '0xdef']) {
+    expect(html).toContain(text)
+  }
+  expect(render({})).not.toContain('Left for the next search')
 })
 
 it('shows rejections with their proof, and old ones without an address', () => {

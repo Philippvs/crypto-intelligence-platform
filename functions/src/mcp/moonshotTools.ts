@@ -65,7 +65,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.listCoins, {
     title: 'List Moonshot coins',
     description:
-      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). stage VALIDATED means checked well enough; WATCHLIST means interesting with gaps, which openPoints names. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
+      'Call this first in every search. Returns all coins in Moonshot Lab, longest unreviewed first, the reports of the last 14 searches, and rejectedTokens: tokens by chain and contractAddress that need no new check until recheckAt (null: never). openCandidates are tokens that earlier searches left without a decision: check them first. stage VALIDATED means checked well enough; WATCHLIST means interesting, but openPoints names what is missing, contradicts itself or speaks against it. isDue true: check this coin again today. mark HIDDEN: the user does not want this coin, never save it again. mark FAVORITE: the user follows it, so check it for news first.',
     schema: inputs.noInputSchema,
     writes: false,
     run: () => listCoinsForGrok(ctx),
@@ -92,7 +92,7 @@ export function registerMoonshotTools(server: McpServer, ctx: MoonshotContext): 
   register(TOOL.finishSearch, {
     title: 'Finish a Moonshot search',
     description:
-      'Call this once at the end of every search, also when you found nothing. Stores a short report for the user and the rejected tokens, so that you do not check them again too early. Each rejection needs a code and a page that proves it. Missing data is no reason to reject: save such a coin with save_moonshot_coin instead.',
+      'Call this once at the end of every search, also when you found nothing. Stores a short report for the user and the rejected tokens, so that you do not check them again too early, and openCandidates, which the next search gets back. Each rejection needs a code and a page that proves it. Missing data is no reason to reject: save such a coin with save_moonshot_coin instead.',
     schema: inputs.finishSearchSchema,
     writes: true,
     run: (input) => finishSearch(ctx, input),

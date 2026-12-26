@@ -69,12 +69,18 @@ export type CoinStage = 'VALIDATED' | 'WATCHLIST'
 export type OpenPoint =
   | 'EXCLUDED'
   | 'PRICE_CONFLICT'
+  | 'MARKET_CAP_CONFLICT'
   | 'NO_PRODUCT_PROOF'
   | 'NO_USAGE_FIGURE'
+  | 'LITTLE_USAGE'
+  | 'USAGE_COLLAPSED'
+  | 'CONCENTRATED'
   | 'NO_SECURITY_CHECK'
   | 'LITTLE_DATA'
 
 export type OtherChainMarket = TokenAddress & {
+  /** Can cover only the tokens on that chain. Missing in older figures. */
+  marketCapUsd?: number | null
   liquidityUsd: number | null
   volume24hUsd: number | null
 }
@@ -121,8 +127,13 @@ export type CoinUsage = {
   tvlChange7dPercent: number | null
   fees7dUsd: number | null
   fees30dUsd: number | null
+  /** Average month within the 90 days before. Missing in older figures. */
+  feesAverageMonthBeforeUsd?: number | null
   revenue30dUsd: number | null
 }
+
+/** Only used to check the market cap of DEX Screener. */
+export type CoinListing = { asOf: string; marketCapUsd: number | null }
 
 export type CoinTrading = {
   asOf: string
@@ -156,6 +167,10 @@ export type CoinFigures = {
   development: CoinDevelopment | null
   /** Two sources disagree about the price, so `market` is an older value. */
   hasPriceConflict?: boolean
+  /** Missing in older figures; null while CoinMarketCap was never reached. */
+  coinMarketCap?: CoinListing | null
+  /** Nobody knows which market cap is right, so the score does not use it. */
+  hasMarketCapConflict?: boolean
   /** What could not be loaded last time, in plain words. */
   problems: string[]
 }
@@ -230,6 +245,8 @@ export type RejectedCandidate = {
 }
 /** From before the watchlist. Without an address nobody can tell which token was meant. */
 export type OldRejectedCandidate = { name: string; reason: string; url?: string }
+/** Neither saved nor rejected, so the next search has to look at it. */
+export type OpenCandidate = TokenAddress & { name: string; reason: string }
 /** Result of one search by Grok. */
 export type MoonshotSearch = {
   id: string
@@ -237,4 +254,6 @@ export type MoonshotSearch = {
   summary: string
   rejected: (RejectedCandidate | OldRejectedCandidate)[]
   sourcesFailed: string[]
+  /** Missing in older reports. */
+  openCandidates?: OpenCandidate[]
 }

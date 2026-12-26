@@ -25,6 +25,11 @@ const summarySchema = v.object({
   total7d: v.nullish(v.number()),
   total30d: v.nullish(v.number()),
   total1y: v.nullish(v.number()),
+  /** Seconds and USD, one entry per day. A broken chart must not hide the totals. */
+  totalDataChart: v.fallback(
+    v.nullish(v.array(v.tuple([v.number(), v.nullish(v.number())]))),
+    null,
+  ),
 })
 export type LlamaSummary = v.InferOutput<typeof summarySchema>
 
@@ -78,7 +83,6 @@ export function createDefiLlamaClient(
     async getSummary(metric, slug) {
       const { path, dataType } = METRIC_PATHS[metric]
       const url = new URL(`/summary/${path}/${encodeURIComponent(slug)}`, BASE_URL)
-      url.searchParams.set('excludeTotalDataChart', 'true')
       url.searchParams.set('excludeTotalDataChartBreakdown', 'true')
       if (dataType !== null) url.searchParams.set('dataType', dataType)
 

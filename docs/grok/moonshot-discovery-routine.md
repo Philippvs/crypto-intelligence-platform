@@ -6,7 +6,7 @@ One daily routine. Grok searches on its own and puts coins straight into Moonsho
 
 1. **Delete the old routines** "Moonshot Discovery" and "Moonshot Research".
 2. **Connect the server.** Skip this if Grok already uses it. Otherwise go to **Connect apps → Add a custom connector**: type Remote HTTPS, URL `https://europe-west8-cryptointelligenceplatform.cloudfunctions.net/mcp`, header `Authorization: Bearer <MCP_BEARER_TOKEN>`.
-3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.5.0-watchlist`.
+3. **Reload the tools** and allow them without asking. `get_app_info` must show version `1.6.0-validation`.
 4. **Create the routine.** Send the Bot this message, followed by the prompt below:
 
    > Create a routine "Moonshot Search" that runs every day at 07:00. Use the following text as its instructions, word for word.
@@ -34,6 +34,7 @@ STEP 1: LOAD WHAT IS THERE
 Call list_moonshot_coins.
 - mark HIDDEN: the user does not want this coin. Never save it again.
 - stage VALIDATED: checked well enough. stage WATCHLIST: interesting, and openPoints names what is missing. isDue true: check it again today, see step 5.
+- openCandidates: earlier searches left them without a decision. Check them first in step 3.
 - rejectedTokens: skip these chains and addresses. The server removes them from the list when it is time for a new check.
 
 STEP 2: SEARCH
@@ -48,26 +49,27 @@ STEP 3: CHECK EACH CANDIDATE
 Copy the contract address from the official site or a block explorer. Many tokens copy the name of another one, and a copy can even show more liquidity.
 - get_dex_token_market: trades today, normally with at least 50,000 USD liquidity on all chains together and a market cap below 100 million USD. Many tokens trade on several chains: take the chain with the most liquidity as chain and contractAddress, and put the others into otherAddresses. Never judge liquidity or volume by one chain alone.
 - check_token_security: a critical finding means that the coin gets no score, so it cannot be validated. The same goes for a tax on selling above 10 percent and for less than 50,000 USD liquidity. A finding can be wrong for a well-known project: reject as CONFIRMED_SCAM only with proof. No finding does not mean safe: look at holderCount, topHolders and creatorPercent. unknownChecks did not pass.
-- get_defi_protocol: TVL, fees and revenue. Compare the last 7 days with a quarter of the last 30 days, and mention a clear rise or fall honestly. Compare with last1yUsd too: a good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
+- get_defi_protocol: TVL, fees and revenue. Compare last30dUsd with averageMonthBeforeUsd, an average month within the 90 days before, and state the change in thesis. A good week after a collapse is no growth, and a few extreme days are no trend. Not listed there is normal for young projects; then look for usage elsewhere.
 - get_token_profile: links to the official site, trust score and holders.
 - get_dex_price_history: only for coins you want to save. A price that already rose many times leaves less room to grow; a steady fall needs a reason.
 - GitHub: copy the link from the official site into links.github; the server then checks the code itself. Call get_github_activity if you doubt that the code is their own. No public code is unknown, not bad.
-- get_cmc_market: circulating supply and total volume. Call it once per coin.
+- get_cmc_market: circulating supply and total volume. Call it once per coin. If its market cap differs from DEX Screener by more than a factor of 2, look in the documentation for the circulating supply and say in thesis which figure is more likely.
 - Read the website, the documentation and the token page yourself: product, team, investors, supply, unlock dates.
 Then decide:
-- Save it if the valuation leaves room to grow and there is at least one positive sign: a working product, usage, or active development. The server alone decides between VALIDATED and WATCHLIST. A coin on the watchlist is a good result.
+- Save it if the valuation leaves room to grow and there is at least one positive sign: a working product, usage, or active development. The server alone decides between VALIDATED and WATCHLIST; it wants real usage, no collapse, no contradiction and no few unknown holders with almost everything. A coin on the watchlist is a good result.
 - Reject it only with proof for one of these codes: CONFIRMED_SCAM, NO_PRODUCT (you looked and there is none), NOT_TRADABLE (below 50,000 USD liquidity on all chains together), TOO_LARGE (market cap above 100 million USD), COPY_OR_WRAPPED, USAGE_COLLAPSED (measured usage fell by more than 80 percent within months and did not recover).
 - No reason to reject: not listed on DefiLlama, no fees known, little revenue, no public code, a price that rose, few traders on one chain, many tokens in contracts. Write such points into mainRisk or thesis.
+- No decision yet, because time or a fact is missing? Put it into openCandidates in step 6. Never drop an interesting candidate silently.
 - Use the same measure for every coin, also for those you like.
 
 STEP 4: SAVE
-Call save_moonshot_coin for each coin you decided to save, at most 15 new ones per run, the most promising first.
+Call save_moonshot_coin for each coin you decided to save, at most 15 new ones per run, the most promising first. Any others go into openCandidates.
 - chain and contractAddress, and otherAddresses for the same token on other chains.
-- productUrl: the page on which people use the product today, not a landing page with promises. null if you found none.
-- holderLabels: large holders that are no single seller, as kind STAKING, VESTING, EXCHANGE or POOL, with the source that names exactly this address. Look at figures.security.unexplainedHolders in the answer; if one of them holds more than 10 percent, look for a page with contract addresses in the documentation and save again. Never label the team, the treasury or a guess.
+- productUrl: the page on which people use the product today, for example the app, the game or the download. Open it first. A home page counts only if the product runs on that page itself. null if you found none.
+- holderLabels: large holders that are no single seller, as kind STAKING, VESTING, EXCHANGE or POOL, with the source that names exactly this address. Look at figures.security.unexplainedHolders in the answer; for each with more than 10 percent, look for a page with contract or program addresses in the documentation, then save again. A documented vesting contract is VESTING, also when its tokens belong to the team or investors. Never label a treasury, a wallet of the team or a guess.
 - description: what it does, so that a person without technical knowledge understands it.
 - thesis: why it could grow a lot, with figures and the month they are from. Write what the project only claims as a claim.
-- mainRisk: the single biggest risk, honestly and in one short sentence.
+- mainRisk: the single biggest risk, honestly and in one short sentence of at most 200 characters.
 - links: website, x, github, docs. At least website or x. A missing github link costs points, so look for it on the official site.
 - sources: the pages you opened and used.
 - facts: each with value and source, or null. maxSupply is the largest number of tokens that can ever exist, from the documentation; always look for it, and never send the current supply instead. fees30dUsd, revenue30dUsd and activeUsers30d: the server uses them only where it finds no figure itself, and counts them half. Their source must show exactly this figure for the last 30 days. Never estimate, never convert a total into a month, and leave out rewarded or automated users.
@@ -82,6 +84,7 @@ STEP 6: FINISH
 Call finish_moonshot_search with
 - summary: what you searched, what you saved or changed and what stood out.
 - rejected: at most 60 entries, each with code, reason with figures, url of the proof, and tokens with name, chain and contractAddress. Put tokens with the same proof into one entry, at most 20. Leave out meme coins and wrapped assets from the trending lists: write only their number into summary. If you do not know the address, write the name into summary instead.
+- openCandidates: at most 40 interesting tokens that you neither saved nor rejected, with name, chain, contractAddress and reason. The next search gets them back for 14 days. Find a missing address with search_dex_tokens. No meme coins and no wrapped assets.
 - sourcesFailed: sources that did not answer.
 Call it also when you found nothing.
 
@@ -89,6 +92,7 @@ IF A TOOL FAILS
 - INTERNAL or a timeout: repeat exactly the same call, at most 3 times. Repeating never creates duplicates.
 - VALIDATION: correct the named field once.
 - GeckoTerminal says that its limit is used up: go on with other work and repeat the call after one minute. The server already waited and tried twice. It serves list_dex_pools, get_token_profile and get_dex_price_history.
+- GoPlus says that it gets too many requests: go on with other work and repeat the call after one minute.
 - GitHub says that its limit is used up: go on without it and do not count that against the coin.
 - One failing coin must not stop the others.
 

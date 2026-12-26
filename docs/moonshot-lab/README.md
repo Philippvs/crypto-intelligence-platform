@@ -7,7 +7,7 @@ Grok routine ── bearer token ──▶ function `mcp` ─────┐
 ChatGPT ── OAuth, role admin ──▶ function `chatgpt` ─┼─▶ domain/moonshot ──▶ Firestore ──▶ app
 App ── sign-in, role admin ────▶ callables ──────────┤        │
 Every 6 hours ─────────────────▶ schedule ───────────┘        └─ DEX Screener, GoPlus, DefiLlama,
-                                                               GeckoTerminal, GitHub
+                                                               GeckoTerminal, GitHub, CoinMarketCap
 ```
 
 ## Rules
@@ -16,6 +16,7 @@ Every 6 hours ─────────────────▶ schedule �
 - **Wrong prices are filtered.** Pools whose price is more than twice or less than half of the usual one do not count. If DEX Screener and GeckoTerminal still differ that much, the market figures are not used.
 - **All chains count together.** Grok names the same token on other chains. The server checks symbol and price before it adds liquidity and usage.
 - **Contradictions are not used.** A market cap above the value of all tokens makes that value unknown. A figure that DefiLlama could not load keeps its last value.
+- **Disputed market caps do not count.** If CoinMarketCap differs by more than a factor of 2, or another chain shows more than twice as much, the score uses no market cap. CoinMarketCap is asked once a day per coin, because its answers cost credits.
 - **Only coins with a DEX pool** can be listed. One project (same website or X account) is listed once.
 - **A hidden coin stays away.** Grok cannot save it again, not under another address either.
 - **The score is calculated**, see below. No agent can give points.
@@ -28,9 +29,22 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 
 | Stage     | Meaning                                                                                                                                   |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Validated | Product page, a usage figure, a security check, at least 60 % data, no exclusion, no price conflict                                       |
+| Validated | None of the open points below. It means checked well enough, not a recommendation to buy                                                  |
 | Watchlist | At least one positive sign (product, usage or code changes), but something is open. `openPoints` names it. Grok checks again after 7 days |
 | Rejected  | Never stored as a coin, only in the report of the search, with a code, a proof, and chain and contract address                            |
+
+| Open point            | Why the coin is not validated                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------- |
+| `EXCLUDED`            | It gets no score, see below                                                                  |
+| `PRICE_CONFLICT`      | DEX Screener and GeckoTerminal differ by more than a factor of 2                             |
+| `MARKET_CAP_CONFLICT` | The market cap is disputed, see above                                                        |
+| `NO_PRODUCT_PROOF`    | No product page                                                                              |
+| `NO_USAGE_FIGURE`     | No fees, revenue, deposits or users known                                                    |
+| `LITTLE_USAGE`        | Less than 10,000 USD fees in 30 days, less than 100,000 USD deposits and less than 500 users |
+| `USAGE_COLLAPSED`     | Fees of the last 30 days are below 20 % of an average month within the 90 days before        |
+| `CONCENTRATED`        | The largest holders own more than 80 %, without locked tokens, pools and labelled holders    |
+| `NO_SECURITY_CHECK`   | GoPlus has no result                                                                         |
+| `LITTLE_DATA`         | Less than 60 % of the points could be checked                                                |
 
 | Code              | Checked again after |
 | ----------------- | ------------------- |
@@ -42,6 +56,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 | `USAGE_COLLAPSED` | 30 days             |
 
 - **There is no code for missing data.** Such a coin belongs on the watchlist.
+- **Candidates without a decision** are stored with the report (`openCandidates`). Grok gets them back for 14 days, until it saves or rejects them.
 - Only the last 90 searches are read, so "never" lasts about three months with one search per day.
 - Rejections from before the watchlist name no address and block nothing.
 - Coins from before the watchlist stay on it until Grok saves them with a product page.
@@ -58,7 +73,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 |              |        | Revenue in 30 days                               |      8 | 5,000 USD    | 500,000 USD   |
 |              |        | Money deposited                                  |      5 | 100,000 USD  | 50 million    |
 |              |        | or active users in 30 days                       |      5 | 500          | 50,000        |
-|              |        | Fees of the last week against the month          |      5 | -30 %        | +30 %         |
+|              |        | Fees in 30 days against an average month before  |      5 | -50 %        | +50 %         |
 | Room to grow |     25 | Market cap compared with yearly fees             |     15 | 100 times    | 5 times       |
 |              |        | Market cap                                       |     10 | 100 million  | 5 million     |
 | Token owners |     20 | Largest holders, without locked tokens and pools |     10 | 70 %         | 20 %          |
@@ -72,6 +87,7 @@ The server decides the stage in `functions/src/domain/moonshot/stage.ts`, with e
 
 - Between both limits the points rise evenly. Money and counts rise by factors: 100,000 USD fees lie halfway between 10,000 and 1 million. Percentages and days rise in equal steps.
 - **At most 50 points** when the largest holders own more than 80 %, without locked tokens and known trading pools: a few sellers could crash the price.
+- **The fee trend** compares with the 90 days before the last 30. A younger project is measured by the days it has, but at least 30.
 - **Tokens in circulation** are compared with the largest supply that can ever exist, if Grok found it in the documentation. This can only lower the points.
 - **Missing data adds nothing.** `dataPercent` says how much of the 100 points could be checked, so a weak coin and an unknown one look different.
 - **Half points** for figures that Grok found itself (each needs a source) and for code that is a fork or whose GitHub page does not name the website or X account of the coin.
@@ -99,7 +115,7 @@ New accounts cannot be created in production, because sign-up is disabled in Fir
 | `moonshotCoins`        | One document per token: research, facts, score, figures, mark, newest note |
 | `moonshotNotes`        | Every version of every note                                                |
 | `moonshotScoreHistory` | Score, values and price per coin and day; only the server reads it         |
-| `moonshotSearches`     | Report and rejected candidates of each search                              |
+| `moonshotSearches`     | Report, rejected and open candidates of each search                        |
 
 Types: `functions/src/domain/moonshot/model.ts`. Clients read through the security rules; only the server writes.
 

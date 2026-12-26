@@ -118,6 +118,14 @@ export function createFakeSources(tokens, now = () => new Date(), repositories =
         }
       },
     },
+    coinMarketCap: {
+      calls: [],
+      async getMarket({ contractAddress }) {
+        this.calls.push(contractAddress)
+        const coin = tokenOf('coinMarketCap', contractAddress)?.coinMarketCap
+        return { found: coin !== undefined, coins: coin === undefined ? [] : [coin] }
+      },
+    },
     geckoTerminal: {
       async getTokenTrading({ contractAddress }) {
         const trading = tokenOf('geckoTerminal', contractAddress)?.trading ?? null
@@ -284,5 +292,6 @@ export const searchInput = (overrides = {}) => ({
     },
   ],
   sourcesFailed: ['Dune'],
+  openCandidates: [],
   ...overrides,
 })

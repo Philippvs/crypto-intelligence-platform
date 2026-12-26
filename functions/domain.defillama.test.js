@@ -61,7 +61,13 @@ test('versions of one project are added up', async () => {
   const result = await service.getProtocol({
     contractAddress: AAVE.toUpperCase().replace('0X', '0x'),
   })
-  const metric = { last24hUsd: 1, last7dUsd: 7, last30dUsd: 30, last1yUsd: 365 }
+  const metric = {
+    last24hUsd: 1,
+    last7dUsd: 7,
+    last30dUsd: 30,
+    last1yUsd: 365,
+    averageMonthBeforeUsd: null,
+  }
   assert.deepEqual(result, {
     source: 'DefiLlama',
     asOf: '2026-12-26T12:00:00.000Z',
@@ -99,7 +105,24 @@ test('versions of one project are added up', async () => {
       '/summary/dexs/aave null',
     ],
   )
-  assert.equal(urls[1].searchParams.get('excludeTotalDataChart'), 'true')
+  assert.equal(urls[1].searchParams.get('excludeTotalDataChartBreakdown'), 'true')
+})
+
+test('the 90 days before the last month give an average month', async () => {
+  const averageOf = async (days) => {
+    const DAY_SECONDS = 86_400
+    const totalDataChart = days.map((usd, index) => [1_790_000_000 + index * DAY_SECONDS, usd])
+    const { service } = setup(() => ({ body: { ...SUMMARY, totalDataChart } }))
+    return (await service.getProtocol({ name: 'Aave' })).protocol.fees.averageMonthBeforeUsd
+  }
+  const daysOf = (count, usd) => Array(count).fill(usd)
+  // Older days and the last 30 do not count.
+  assert.equal(await averageOf([...daysOf(50, 999), ...daysOf(90, 10), ...daysOf(30, 1)]), 300)
+  // A young project is measured by the days it has, a very young one not at all.
+  assert.equal(await averageOf([...daysOf(40, 10), ...daysOf(30, 1)]), 300)
+  assert.equal(await averageOf([...daysOf(29, 10), ...daysOf(30, 1)]), null)
+  assert.equal(await averageOf([...daysOf(45, 10), ...daysOf(45, null), ...daysOf(30, 1)]), 150)
+  assert.equal(await averageOf([]), null)
 })
 
 test('an address with a chain prefix matches, and missing figures stay null', async () => {

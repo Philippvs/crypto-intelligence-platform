@@ -29,8 +29,8 @@ export const CoinResearch: React.FunctionComponent<{ coin: MoonshotCoin }> = ({ 
           Still open
         </Typography>
         <Typography sx={{ mb: 1 }}>
-          This coin is on the watchlist. Missing data does not make it bad; Grok checks it again
-          every week.
+          This coin is on the watchlist, because something is missing, contradicts itself or speaks
+          against it. Grok checks it again every week.
         </Typography>
         <PlainList>
           {coin.openPoints.map((point) => (

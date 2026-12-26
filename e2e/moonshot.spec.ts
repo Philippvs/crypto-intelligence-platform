@@ -58,6 +58,8 @@ test.describe('moonshot lab @smoke', () => {
     await expect(page.getByText('Quietmail is new.')).toBeVisible()
     await page.getByText('Checked and rejected (2)').click()
     await expect(page.getByText('Fees fell by 94 % in three months.')).toBeVisible()
+    await page.getByText('Left for the next search (1)').click()
+    await expect(page.getByText(/Lanternfish on Base/)).toBeVisible()
 
     await page.getByRole('tab', { name: 'Validated (1)' }).click()
     await expect(coinNames(page)).toHaveText(['Harbor Yield'])

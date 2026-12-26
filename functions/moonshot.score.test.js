@@ -21,6 +21,7 @@ function best() {
       tvlUsd: 50_000_000,
       fees7dUsd: 400_000,
       fees30dUsd: 1_000_000,
+      feesAverageMonthBeforeUsd: 500_000,
       revenue30dUsd: 500_000,
     },
     trading: { uniqueTraders24h: 500, circulatingPercent: 100 },
@@ -76,7 +77,13 @@ test('bad figures give 0 points but count as data', () => {
         unlockedTopHoldersPercent: 95,
         creatorPercent: 40,
       },
-      usage: { tvlUsd: 0, fees7dUsd: 0, fees30dUsd: 100, revenue30dUsd: 0 },
+      usage: {
+        tvlUsd: 0,
+        fees7dUsd: 0,
+        fees30dUsd: 100,
+        feesAverageMonthBeforeUsd: 1000,
+        revenue30dUsd: 0,
+      },
       trading: { uniqueTraders24h: 0, circulatingPercent: 5 },
       development: {
         asOf: at,
@@ -100,6 +107,28 @@ test('values between the limits rise evenly', () => {
   assert.deepEqual([fees(9_000), fees(10_000), fees(5_000_000)], [0, 0, 12])
   const holders = scoreOf(change('security', { unlockedTopHoldersPercent: 45 }), NO_FACTS)
   assert.equal(criterion(holders, 'tokens', 'topHolders').points, 5)
+})
+
+test('the trend compares the last month with the 90 days before', () => {
+  const trend = (feesAverageMonthBeforeUsd) => {
+    const score = scoreOf(change('usage', { feesAverageMonthBeforeUsd }), NO_FACTS)
+    const { value, points } = criterion(score, 'usage', 'feesTrend')
+    return [value, points]
+  }
+  assert.deepEqual(trend(1_000_000), [0, 2.5])
+  assert.deepEqual(trend(2_000_000), [-50, 0])
+  assert.deepEqual(trend(500_000), [100, 5])
+  // A good week does not replace the comparison.
+  assert.deepEqual(trend(null), [null, 0])
+  assert.deepEqual(trend(undefined), [null, 0])
+  assert.deepEqual(trend(0), [null, 0])
+})
+
+test('a disputed market cap gives no points and is no data', () => {
+  const score = scoreOf({ ...best(), hasMarketCapConflict: true }, NO_FACTS)
+  assert.equal(score.parts.upside.points, 0)
+  assert.equal(criterion(score, 'trading', 'liquidityShare').value, null)
+  assert.deepEqual([score.total, score.dataPercent], [70, 70])
 })
 
 test('each rule can exclude a coin alone', () => {

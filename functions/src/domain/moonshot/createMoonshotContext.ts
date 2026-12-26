@@ -1,3 +1,5 @@
+import { createCoinMarketCapClient } from '../coinmarketcap/client'
+import { createCoinMarketCapService } from '../coinmarketcap/service'
 import { createDefiLlamaClient } from '../defillama/client'
 import { createDefiLlamaService, type DefiLlamaService } from '../defillama/service'
 import { createDexScreenerClient } from '../dexscreener/client'
@@ -29,13 +31,18 @@ export const onchainSources: OnchainSources = {
   geckoTerminal: createGeckoTerminalService({ client: createGeckoTerminalClient() }),
 }
 
-/** Only functions that load figures need the key of GitHub. */
-export function createMoonshotContext(githubKey = ''): MoonshotContext {
+/** Only functions that load figures need the keys. */
+export function createMoonshotContext(
+  keys: { github: string; coinMarketCap: string } = { github: '', coinMarketCap: '' },
+): MoonshotContext {
   return {
     store: createFirestoreMoonshotStore(),
     sources: {
       ...onchainSources,
-      gitHub: createGitHubService({ client: createGitHubClient(githubKey) }),
+      gitHub: createGitHubService({ client: createGitHubClient(keys.github) }),
+      coinMarketCap: createCoinMarketCapService({
+        client: createCoinMarketCapClient(keys.coinMarketCap, createResilientFetch()),
+      }),
     },
     now: () => new Date(),
   }

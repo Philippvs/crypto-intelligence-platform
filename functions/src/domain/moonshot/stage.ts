@@ -1,21 +1,46 @@
 import type { CoinFigures, CoinStage, MoonshotCoin, OpenPoint } from './model'
+import { MAX_HOLDERS_PERCENT } from './score'
 
 /** Below this share of checked points a score says more about the gaps than about the coin. */
 export const MIN_DATA_PERCENT = 60
+/** Any one of these shows that a product is really used. */
+const MIN_USAGE = { feesUsd: 10_000, tvlUsd: 100_000, users: 500 } as const
+/** Fees of the last month compared with an average month of the 90 days before. */
+const COLLAPSED_FEES_SHARE = 0.2
 const DAY_MS = 24 * 60 * 60 * 1000
 const WATCHLIST_REVIEW_DAYS = 7
 
 type Rated = Pick<MoonshotCoin, 'figures' | 'facts' | 'score' | 'productUrl'>
 
-function hasUsage({ figures: { usage }, facts }: Pick<Rated, 'figures' | 'facts'>): boolean {
-  return [
-    usage?.fees30dUsd,
-    usage?.revenue30dUsd,
-    usage?.tvlUsd,
-    facts.fees30dUsd?.value,
-    facts.revenue30dUsd?.value,
-    facts.activeUsers30d?.value,
-  ].some((value) => (value ?? 0) > 0)
+type Usage = Pick<Rated, 'figures' | 'facts'>
+
+/** Highest known figure of each kind; 0 when unknown. */
+function usageOf({ figures: { usage }, facts }: Usage) {
+  const highest = (...values: (number | null | undefined)[]): number =>
+    Math.max(...values.map((value) => value ?? 0))
+  return {
+    fees: highest(
+      usage?.fees30dUsd ?? facts.fees30dUsd?.value,
+      usage?.revenue30dUsd ?? facts.revenue30dUsd?.value,
+    ),
+    tvl: highest(usage?.tvlUsd),
+    users: highest(facts.activeUsers30d?.value),
+  }
+}
+
+function hasUsage(coin: Usage): boolean {
+  return Object.values(usageOf(coin)).some((value) => value > 0)
+}
+
+function hasEnoughUsage(coin: Usage): boolean {
+  const { fees, tvl, users } = usageOf(coin)
+  return fees >= MIN_USAGE.feesUsd || tvl >= MIN_USAGE.tvlUsd || users >= MIN_USAGE.users
+}
+
+function hasCollapsed({ figures: { usage } }: Usage): boolean {
+  const fees = usage?.fees30dUsd ?? null
+  const before = usage?.feesAverageMonthBeforeUsd ?? null
+  return fees !== null && before !== null && fees < before * COLLAPSED_FEES_SHARE
 }
 
 /** Without any of these there is nothing to watch. */
@@ -29,14 +54,18 @@ export function hasPositiveSign(coin: {
   )
 }
 
-/** Names every gap instead of turning it into a bad mark. */
+/** Names everything that has to be cleared up before the coin counts as checked. */
 export function stageOf(coin: Rated): { stage: CoinStage; openPoints: OpenPoint[] } {
   const { figures, score } = coin
   const checks: [OpenPoint, boolean][] = [
     ['EXCLUDED', score.exclusions.length > 0],
     ['PRICE_CONFLICT', figures.hasPriceConflict === true],
+    ['MARKET_CAP_CONFLICT', figures.hasMarketCapConflict === true],
     ['NO_PRODUCT_PROOF', (coin.productUrl ?? null) === null],
     ['NO_USAGE_FIGURE', !hasUsage(coin)],
+    ['LITTLE_USAGE', hasUsage(coin) && !hasEnoughUsage(coin)],
+    ['USAGE_COLLAPSED', hasCollapsed(coin)],
+    ['CONCENTRATED', (figures.security?.unlockedTopHoldersPercent ?? 0) > MAX_HOLDERS_PERCENT],
     ['NO_SECURITY_CHECK', figures.security === null],
     ['LITTLE_DATA', score.dataPercent < MIN_DATA_PERCENT],
   ]
