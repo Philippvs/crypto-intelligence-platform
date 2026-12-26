@@ -1,5 +1,7 @@
 import { createAnalysisRepository } from '../domain/analyses/repository'
 import { createAnalysisService } from '../domain/analyses/service'
+import { createCoinMarketCapClient } from '../domain/coinmarketcap/client'
+import { createCoinMarketCapService } from '../domain/coinmarketcap/service'
 import { createDexScreenerClient } from '../domain/dexscreener/client'
 import { createDexScreenerService } from '../domain/dexscreener/service'
 import { createPublicMarketClient } from '../domain/market/publicMarketClient'
@@ -36,12 +38,12 @@ function isTelegramAuthConfigured(
 }
 
 export function createMcpServerDeps(
-  youtubeApiKey: string,
+  apiKeys: { youtube: string; coinMarketCap: string },
   telegramAuth?: TelegramAuthConfig,
 ): McpServerDeps {
   const analysisRepository = createAnalysisRepository()
   const youtubeService = createYoutubeService({
-    client: createYoutubeDataApiClient(youtubeApiKey),
+    client: createYoutubeDataApiClient(apiKeys.youtube),
     repository: createYoutubeVideoRepository(),
   })
   const analysisService = createAnalysisService({
@@ -80,6 +82,9 @@ export function createMcpServerDeps(
 
   return {
     youtubeService,
+    coinMarketCapService: createCoinMarketCapService({
+      client: createCoinMarketCapClient(apiKeys.coinMarketCap, createResilientFetch()),
+    }),
     dexScreenerService: createDexScreenerService({
       client: createDexScreenerClient(createResilientFetch()),
     }),

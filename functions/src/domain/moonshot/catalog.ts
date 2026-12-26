@@ -26,6 +26,7 @@ export const DISCOVERY_SOURCES: readonly SourceProvider[] = [
   { id: 'birdeye', name: 'Birdeye', area: 'ON_CHAIN' },
   { id: 'dune', name: 'Dune', area: 'ON_CHAIN' },
   { id: 'block-explorers', name: 'Block explorers', area: 'ON_CHAIN' },
+  { id: 'coinmarketcap', name: 'CoinMarketCap', area: 'RESEARCH' },
   { id: 'messari', name: 'Messari', area: 'RESEARCH' },
   { id: 'rootdata', name: 'RootData', area: 'RESEARCH' },
   { id: 'cryptorank', name: 'CryptoRank', area: 'RESEARCH' },

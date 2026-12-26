@@ -61,6 +61,7 @@ If you cannot answer a category, save no finding for it. Name the gap in step 8.
 
 STEP 5: FIGURES
 Call get_dex_token_market with chain and contractAddress for each token with DEX pools. Save its url as a source with type MARKET_DATA, use its asOf and omit figures that are null. If poolsMayBeMissing is true, say in the source that liquidity and volume are a lower bound.
+Call get_cmc_market with contractAddress once per coin for total volume, market cap and supply, and save its url as a MARKET_DATA source too. Never store selfReported figures as verified.
 Call upsert_moonshot_token with fresh market figures, asOf and sourceIds. liquidityUsd is the DEX liquidity on that chain only: never copy the pool of one chain to the token on another chain. Liquidity older than 48 hours counts as unknown in a proposal.
 
 STEP 6: RATE

@@ -11,6 +11,7 @@ import {
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
   MCP_TOOL_GET_APP_INFO,
+  MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
@@ -25,6 +26,12 @@ import { createMcpServer } from './lib/mcp/server.js'
 
 function createTestDeps() {
   return {
+    coinMarketCapService: {
+      async getMarket(input) {
+        if (input.symbol === undefined) throw new Error('Give exactly one')
+        return { found: true, input }
+      },
+    },
     dexScreenerService: {
       async searchTokens({ query, limit }) {
         return { tokens: [{ symbol: query }], limit }
@@ -181,6 +188,7 @@ test('tools/list returns all tools', async () => {
         MCP_TOOL_FETCH_ANALYST_VIDEOS,
         MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
         MCP_TOOL_GET_APP_INFO,
+        MCP_TOOL_GET_CMC_MARKET,
         MCP_TOOL_GET_DEX_TOKEN_MARKET,
         MCP_TOOL_GET_SPOT_PRICE,
         MCP_TOOL_SEARCH_DEX_TOKENS,
@@ -269,6 +277,21 @@ test('DEX tools pass on results and errors of the service', async () => {
     })
     assert.equal(failed.isError, true)
     assert.match(failed.content[0].text, /status 429/)
+  } finally {
+    await client.close()
+    await server.close()
+  }
+})
+
+test('get_cmc_market passes on results and errors of the service', async () => {
+  const { client, server } = await connectClient()
+  try {
+    const name = MCP_TOOL_GET_CMC_MARKET
+    const found = await client.callTool({ name, arguments: { symbol: 'ACME' } })
+    assert.deepEqual(JSON.parse(found.content[0].text), { found: true, input: { symbol: 'ACME' } })
+    const failed = await client.callTool({ name, arguments: {} })
+    assert.equal(failed.isError, true)
+    assert.match(failed.content[0].text, /exactly one/)
   } finally {
     await client.close()
     await server.close()

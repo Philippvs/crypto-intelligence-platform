@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 import type { AnalysisService } from '../domain/analyses/service'
+import type { CoinMarketCapService } from '../domain/coinmarketcap/service'
 import type { DexScreenerService } from '../domain/dexscreener/service'
 import type { MarketService } from '../domain/market/service'
 import type { MoonshotContext } from '../domain/moonshot/context'
@@ -16,6 +17,7 @@ import {
   MCP_TOOL_FETCH_ANALYST_VIDEOS,
   MCP_TOOL_FETCH_TELEGRAM_MESSAGES,
   MCP_TOOL_GET_APP_INFO,
+  MCP_TOOL_GET_CMC_MARKET,
   MCP_TOOL_GET_DEX_TOKEN_MARKET,
   MCP_TOOL_GET_SPOT_PRICE,
   MCP_TOOL_LIST_ANALYSES,
@@ -31,6 +33,7 @@ import { errorToolResult, jsonToolResult } from './toolResult'
 export type McpServerDeps = {
   youtubeService: YoutubeService
   dexScreenerService: DexScreenerService
+  coinMarketCapService: CoinMarketCapService
   analysisService: AnalysisService
   marketService: MarketService
   telegramService: TelegramService
@@ -368,7 +371,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
     },
   )
 
-  const dexAnnotations = {
+  const marketDataAnnotations = {
     readOnlyHint: true,
     destructiveHint: false,
     idempotentHint: true,
@@ -391,7 +394,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           .optional()
           .describe('Number of tokens (default 10, max 30)'),
       },
-      annotations: dexAnnotations,
+      annotations: marketDataAnnotations,
     },
     async ({ query, limit }) => {
       try {
@@ -417,7 +420,7 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
           .describe('For example ethereum, base or solana; other:<name> for a chain not listed'),
         contractAddress: z.string().trim().min(1).max(300),
       },
-      annotations: dexAnnotations,
+      annotations: marketDataAnnotations,
     },
     async ({ chain, contractAddress }) => {
       try {
@@ -426,6 +429,34 @@ export function createMcpServer(deps: McpServerDeps): McpServer {
         )
       } catch (error) {
         return errorToolResult(error instanceof Error ? error.message : 'DEX Screener failed')
+      }
+    },
+  )
+
+  server.registerTool(
+    MCP_TOOL_GET_CMC_MARKET,
+    {
+      title: 'Get CoinMarketCap market',
+      description:
+        'Returns CoinMarketCap figures: rank, priceUsd, marketCapUsd, fdvUsd, total 24h volume over all listed exchanges with its CEX and DEX parts, circulating, total and max supply, price changes, asOf and url. Give exactly one of contractAddress (safest), slug or symbol. A symbol can match several coins, best rank first: compare platform.contractAddress with the official site. null means unknown or not verified by CoinMarketCap, not 0. selfReported fields are claims of the project. platform names only the main chain; use get_dex_token_market for liquidity on one chain. found false means no match. Costs credits of a limited plan: look up each coin once per run. Read-only: to keep figures in Moonshot Lab, save the url as a source and call upsert_moonshot_token.',
+      inputSchema: {
+        contractAddress: z.string().trim().min(1).max(300).optional(),
+        slug: z
+          .string()
+          .trim()
+          .min(1)
+          .max(120)
+          .optional()
+          .describe('Last part of the coinmarketcap.com/currencies/… address'),
+        symbol: z.string().trim().min(1).max(30).optional().describe('For example ETH'),
+      },
+      annotations: marketDataAnnotations,
+    },
+    async (input) => {
+      try {
+        return jsonToolResult(await deps.coinMarketCapService.getMarket(input))
+      } catch (error) {
+        return errorToolResult(error instanceof Error ? error.message : 'CoinMarketCap failed')
       }
     },
   )

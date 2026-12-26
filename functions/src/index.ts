@@ -29,6 +29,7 @@ export {
 
 const mcpBearerToken = defineSecret('MCP_BEARER_TOKEN')
 const youtubeApiKey = defineSecret('YOUTUBE_API_KEY')
+const coinMarketCapApiKey = defineSecret('COINMARKETCAP_API_KEY')
 const telegramApiId = defineSecret('TELEGRAM_API_ID')
 const telegramApiHash = defineSecret('TELEGRAM_API_HASH')
 const telegramSession = defineSecret('TELEGRAM_SESSION')
@@ -279,7 +280,14 @@ export const refreshPaperTrading = onCall(
 export const mcp = onRequest(
   {
     region: 'europe-west8',
-    secrets: [mcpBearerToken, youtubeApiKey, telegramApiId, telegramApiHash, telegramSession],
+    secrets: [
+      mcpBearerToken,
+      youtubeApiKey,
+      coinMarketCapApiKey,
+      telegramApiId,
+      telegramApiHash,
+      telegramSession,
+    ],
     cors: true,
     invoker: 'public',
     timeoutSeconds: 120,
@@ -289,11 +297,14 @@ export const mcp = onRequest(
     const apiIdRaw = telegramApiId.value()
     await handleMcpHttpRequest(request, response, {
       expectedBearerToken: mcpBearerToken.value(),
-      deps: createMcpServerDeps(youtubeApiKey.value(), {
-        apiId: Number(apiIdRaw),
-        apiHash: telegramApiHash.value(),
-        session: telegramSession.value(),
-      }),
+      deps: createMcpServerDeps(
+        { youtube: youtubeApiKey.value(), coinMarketCap: coinMarketCapApiKey.value() },
+        {
+          apiId: Number(apiIdRaw),
+          apiHash: telegramApiHash.value(),
+          session: telegramSession.value(),
+        },
+      ),
     })
   },
 )

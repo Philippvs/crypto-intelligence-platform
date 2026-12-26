@@ -6,6 +6,7 @@
 | ------------------------- | ----------------------------------------------------------------- |
 | `get_spot_price`          | Binance public spot ticker (default `XRP` → `XRPUSDT`)            |
 | `compare_zones_to_market` | Load analysis zones + live price → below/inside/above + distance  |
+| `get_cmc_market`          | CoinMarketCap rank, total volume, market cap and supply           |
 | `search_dex_tokens`       | DEX Screener search by name, symbol or address                    |
 | `get_dex_token_market`    | DEX Screener price, liquidity and volume for one token on a chain |
 
@@ -26,3 +27,12 @@ No API key required for Binance public ticker. `USD` quote is mapped to `USDT` p
 Binance: `GET https://api.binance.com/api/v3/ticker/price?symbol=XRPUSDT`
 
 DEX Screener (no API key, at most 30 pools per answer): `GET https://api.dexscreener.com/latest/dex/search?q=…` and `GET https://api.dexscreener.com/token-pairs/v1/{chain}/{address}`. [Reference](https://docs.dexscreener.com/api/reference), [terms](https://docs.dexscreener.com/api/api-terms-and-conditions).
+
+CoinMarketCap: `GET https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest`, plus `/v2/cryptocurrency/info` to find an address. It needs a key ([create one](https://coinmarketcap.com/api/dashboard/api-keys/)), stored as a secret:
+
+```bash
+firebase functions:secrets:set COINMARKETCAP_API_KEY --project cryptointelligenceplatform
+firebase deploy --only functions:mcp --project cryptointelligenceplatform
+```
+
+[Reference](https://coinmarketcap.com/api/documentation/pro-api-reference/cryptocurrency/), [terms](https://coinmarketcap.com/legal/pro-api-terms-commercial/): a product that shows the data must name and link CoinMarketCap.
